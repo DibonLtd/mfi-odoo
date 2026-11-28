@@ -39,6 +39,7 @@ number.
 
 - [x] **LA-01** DECISIONS.md, TASKLIST.md and HANDOFF.md in `docs/lending-api/`; linked from README.md.
 - [x] **LA-02** API contract and stub kept in `Requirements/` (`kapu-lending.v1.yaml` 1.0.0-draft.1, `lending.json`).
+- [x] **LA-03** Contract 1.0.0-draft.3 and the built `lending-main` service followed (D-022): identity corrections, new codes, `traceparent`, unbuilt steps handled. (2026-11-28)
 
 ## Phase 1 · The connector: `mfi_lending_api` (D-002)
 

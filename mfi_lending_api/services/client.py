@@ -11,6 +11,7 @@ trace id: never a body, a name or a number (D-012).
 
 import json
 import logging
+import secrets
 import time
 from dataclasses import dataclass, field
 from urllib.parse import urlencode, urlparse
@@ -76,11 +77,15 @@ class LendingClient:
     # Plumbing
     # ------------------------------------------------------------------
 
-    def _headers(self, *, idempotency_key=None, if_match=None, content_type=None):
+    def _headers(self, *, idempotency_key=None, if_match=None, content_type=None, trace_id=None):
         headers = {
             "Authorization": f"Bearer {self.tokens.token()}",
             "Accept": f"{JSON}, {PROBLEM}",
         }
+        if trace_id:
+            # W3C trace context: the service then uses our trace id as its traceId (draft.3), so
+            # Odoo's log line and the service's problem name the same call.
+            headers["traceparent"] = f"00-{trace_id}-{secrets.token_hex(8)}-01"
         if content_type:
             headers["Content-Type"] = content_type
         if idempotency_key:
@@ -99,25 +104,29 @@ class LendingClient:
         payload = None
         if body is not None:
             payload = json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode()
+        trace_id = secrets.token_hex(16)
         headers = self._headers(idempotency_key=idempotency_key, if_match=if_match,
-                                content_type=content_type if body is not None else None)
+                                content_type=content_type if body is not None else None, trace_id=trace_id)
         started = time.monotonic()
         try:
             raw = self.transport(method, url, headers, payload,
                                  (self.cfg.connect_timeout, self.cfg.read_timeout))
         except LendingUnavailable as error:
-            _logger.warning("lending %s %s unavailable (%s) in %dms", method, template, error.reason,
-                            (time.monotonic() - started) * 1000)
+            error.trace_id = error.trace_id or trace_id
+            _logger.warning("lending %s %s unavailable (%s) in %dms trace=%s", method, template, error.reason,
+                            (time.monotonic() - started) * 1000, trace_id)
             raise
         data = self._decode(raw)
-        trace = data.get("traceId") if isinstance(data, dict) else None
+        trace = (data.get("traceId") if isinstance(data, dict) else None) or trace_id
         _logger.info("lending %s %s -> %s in %dms%s", method, template, raw.status,
                      (time.monotonic() - started) * 1000, f" trace={trace}" if trace else "")
         if raw.status >= 500:
-            raise LendingUnavailable(f"{raw.status} from the service", raw.status, trace)
+            # internal_error and the like: retry later with the same Idempotency-Key (draft.3).
+            code = data.get("code") if isinstance(data, dict) else None
+            raise LendingUnavailable(f"{raw.status} from the service", raw.status, trace, code)
         if raw.status >= 400:
             if not isinstance(data, dict) or "code" not in data:
-                raise LendingUnavailable(f"{raw.status} without a problem body", raw.status)
+                raise LendingUnavailable(f"{raw.status} without a problem body", raw.status, trace)
             raise LendingRefusal(raw.status, data)
         headers = {k.lower(): v for k, v in raw.headers.items()}
         return LendingResponse(raw.status, data if isinstance(data, dict) else {}, headers.get("etag"), headers)

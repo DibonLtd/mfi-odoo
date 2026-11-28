@@ -374,3 +374,25 @@ depend on `auth_oidc`: the session keys are the contract.
 **Consequences.**
 - When OCA publishes 20.0, compare it with this port, keep the session-token change (or contribute it upstream), and remove the copy.
 - Keycloak access tokens last minutes, so the refresh token is what keeps MFI calls working through a working day. It lasts as long as the Keycloak session.
+
+## D-022 · Contract 1.0.0-draft.3, and steps the service lists before it has built them
+
+**Decision.** Odoo follows `kapu-lending.v1.yaml` 1.0.0-draft.3 and works
+with the lending service as it is built (`lending-main`, slice 1 part 1: create,
+list, read and update a client).
+
+- **Corrections (proposal A1, Q-02).** `PATCH /v1/clients/{id}` takes the identity details: names, ID type and number, date of birth, KRA PIN. The onboarding screen opens its edit form on the field a check marked `CORRECTION_NEEDED`. Odoo checks a date of birth in the past and the KRA PIN's form before sending. If the service accepts a change that Odoo's own rules then refuse, the screen warns instead of undoing the accepted change.
+- **New codes.** `internal_error` (500) is shown with its reference and can be retried like any unavailable answer. `request_not_supported` is reported as a fault in Odoo.
+- **Tracing.** Each call sends a W3C `traceparent` whose trace id is the one Odoo logs, so one reference finds both sides.
+- **Phone in the list.** The live list no longer shows a phone: `ClientSummary` dropped it.
+- **Unbuilt steps.** The service lists `send_phone_code`, `request_document_upload` and `send_upload_link` in a draft's `actions` before it has built them; those calls answer `404 not_found`. Odoo treats a 404 on a step as "not available yet" when the client itself still reads (`_step_not_built`, `_client_exists`):
+  - the push still succeeds, and the held ID and photo stay in Odoo until uploads exist;
+  - the screen opens, with "documents not offered yet" in place of the list;
+  - a step button answers "This step is not available in the lending service yet".
+
+**Why.** The service is delivered in slices behind one contract. A 404 on a step under a client that exists says the step is missing, not that the record is. Failing the whole push or screen for it would block onboarding that the built part already supports.
+
+**Consequences.**
+- When a step is built, nothing changes in Odoo: the call succeeds and the guard is never reached.
+- If the service later answers `501 not_implemented` for unbuilt steps, as the contract describes, the message already exists (`not_implemented`).
+- Roles: the service reads only `resource_access.lending-service.roles` (`client.read`, `client.create`, `client.update`, `client.phone`, `client.documents`, `client.submit`, `client.reveal`). Staff need these client roles in Keycloak, besides their Odoo groups.

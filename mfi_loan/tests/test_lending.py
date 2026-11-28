@@ -287,6 +287,39 @@ class TestLendingOnboarding(LendingSetup):
         self.stub(sendPhoneCode="too_many_requests")
         self.assertEqual(client.mfi_lending_command("send_phone_code")["error"]["retryAfterSeconds"], 60)
 
+    # The service lists steps before it has built them (lending-main answers 404
+    # not_found under a client that exists): Odoo keeps going and says so.
+
+    def test_push_when_uploads_are_not_built(self):
+        self.stub(requestDocumentUpload="not_found")
+        result = self.amani.mfi_lending_push()
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["steps"], ["created", "contact"])
+        self.assertIn("not available in the lending service yet", " ".join(result["skipped"]))
+        self.assertEqual(self.amani.mfi_lending_sync, "in_backend")
+        held = self.amani.mfi_document_ids.filtered(lambda d: d.kind in ("national_id", "passport_photo"))
+        self.assertTrue(all(d.file for d in held))  # kept until the service stores them
+
+    def test_read_when_documents_are_not_built(self):
+        client = self._pushed()
+        self.stub(listDocuments="not_found")
+        result = client.mfi_lending_read()
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["documents"], {"items": [], "unavailable": True})
+        self.assertEqual(result["client"]["state"], "DRAFT")
+
+    def test_step_not_built_is_not_a_missing_client(self):
+        client = self._pushed()
+        self.stub(sendPhoneCode="not_found")
+        result = client.mfi_lending_command("send_phone_code")
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"]["kind"], "local")
+        self.assertIn("not available in the lending service yet", result["error"]["message"])
+        self.stub(sendPhoneCode="not_found", getClient="not_found")
+        result = client.mfi_lending_command("send_phone_code")
+        self.assertEqual(result["error"]["code"], "not_found")
+        self.assertIn("no such record", result["error"]["message"])
+
     def test_update_contact_changes_the_local_copy(self):
         client = self._pushed()
         transport = self.stub()
@@ -300,6 +333,44 @@ class TestLendingOnboarding(LendingSetup):
         self.assertEqual(patch_call["headers"]["If-Match"], '"1"')
         self.assertEqual(self.amani.phone, "0722 111 222")
         self.assertEqual(self.amani.mfi_county, "Kiambu")
+
+    def test_correction_of_identity_details(self):
+        """Contract draft.3 (plan A1): a draft returned for correction is fixed with PATCH."""
+        client = self._pushed()
+        transport = self.stub()
+        result = client.mfi_lending_command("update_contact", {"values": {
+            "middleName": "Wanjiku", "dateOfBirth": "1990-04-21", "idNumber": "23456780", "kraPin": "a123456789b"}})
+        self.assertTrue(result["ok"], result)
+        self.assertNotIn("warning", result)
+        body = json.loads([c for c in transport.calls if c["method"] == "PATCH"][0]["body"])
+        self.assertEqual(body, {"middleName": "Wanjiku", "dateOfBirth": "1990-04-21",
+                                "idNumber": "23456780", "kraPin": "A123456789B"})
+        self.assertEqual(self.amani.mfi_middle_name, "Wanjiku")
+        self.assertEqual(self.amani.name, "Amani Wanjiku Otieno")  # composed again
+        self.assertEqual(str(self.amani.mfi_date_of_birth), "1990-04-21")
+        self.assertEqual(self.amani.mfi_id_number, "23456780")
+
+    def test_correction_checked_before_sending(self):
+        client = self._pushed()
+        transport = self.stub()
+        future = client.mfi_lending_command("update_contact", {"values": {"dateOfBirth": "2999-01-01"}})
+        self.assertEqual((future["error"]["code"], future["error"]["field"]), ("invalid_field", "dateOfBirth"))
+        bad_pin = client.mfi_lending_command("update_contact", {"values": {"kraPin": "123"}})
+        self.assertEqual(bad_pin["error"]["field"], "kraPin")
+        self.assertFalse(transport.calls)  # nothing sent
+        self.stub(updateClient="client_already_exists")
+        duplicate = client.mfi_lending_command("update_contact", {"values": {"idNumber": "12345678"}})
+        self.assertEqual(duplicate["error"]["code"], "client_already_exists")
+        self.assertEqual(self.amani.mfi_id_number, "23456789")  # unchanged
+
+    def test_accepted_correction_odoo_refuses_is_a_warning(self):
+        """The service accepted it; Odoo's own rules refuse the local copy: warn, don't undo."""
+        client = self._pushed()
+        self.stub()
+        result = client.mfi_lending_command("update_contact", {"values": {"idNumber": self.client.mfi_id_number}})
+        self.assertTrue(result["ok"])
+        self.assertIn("not updated", result["warning"])
+        self.assertEqual(self.amani.mfi_id_number, "23456789")
 
     def test_update_contact_stale_version_rereads(self):
         client = self._pushed()

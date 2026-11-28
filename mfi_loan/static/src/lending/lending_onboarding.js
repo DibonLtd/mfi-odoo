@@ -50,7 +50,7 @@ export class MfiLendingOnboarding extends Component {
             code: "",
             codeSent: null,
             now: Date.now(),
-            contact: { phone: "", email: "", county: "", town: "", street: "", landmark: "" },
+            contact: { phone: "", email: "", county: "", town: "", street: "", landmark: "", firstName: "", middleName: "", lastName: "", idType: "", idNumber: "", dateOfBirth: "", kraPin: "" },
             editing: false,
             uploadType: "",
             linkTypes: [],
@@ -78,6 +78,9 @@ export class MfiLendingOnboarding extends Component {
             this.state.verifications = result.verifications || null;
             this.state.error = null;
             this.state.uploadType = this.uploadTypes[0] || "";
+            if (this.correctionField && this.can("update") && !this.state.editing) {
+                this.startEditing();
+            }
         } else {
             this.state.error = result.error;
         }
@@ -96,7 +99,7 @@ export class MfiLendingOnboarding extends Component {
         const result = await this.orm.call("res.partner", "mfi_lending_command", [[this.partnerId], "verifications"]);
         if (result.ok) {
             this.state.verifications = result.verifications;
-            if (result.verifications.state !== "VERIFYING") {
+            if (!result.verifications || result.verifications.state !== "VERIFYING") {
                 return this.load();
             }
         }
@@ -243,13 +246,29 @@ export class MfiLendingOnboarding extends Component {
     }
 
     startEditing() {
-        this.state.contact = { phone: "", email: "", county: "", town: "", street: "", landmark: "" };
+        this.state.contact = { phone: "", email: "", county: "", town: "", street: "", landmark: "", firstName: "", middleName: "", lastName: "", idType: "", idNumber: "", dateOfBirth: "", kraPin: "" };
         this.state.editing = true;
+    }
+
+    /** The field the checks asked to key in again (CORRECTION_NEEDED), if any. */
+    get correctionField() {
+        const check = (this.state.verifications?.checks || []).find((c) => c.outcome === "CORRECTION_NEEDED");
+        return check?.field || "";
+    }
+
+    fieldLabel(field) {
+        return FIELD_LABELS[field] || field;
     }
 
     async saveContact() {
         const c = this.state.contact;
         const values = {};
+        // Identity details (a correction, contract draft.3): only what was filled in.
+        for (const key of ["firstName", "middleName", "lastName", "idType", "idNumber", "dateOfBirth", "kraPin"]) {
+            if ((c[key] || "").trim()) {
+                values[key] = c[key].trim();
+            }
+        }
         if (c.phone.trim()) {
             values.phone = c.phone.trim();
         }
@@ -265,7 +284,11 @@ export class MfiLendingOnboarding extends Component {
             this.state.editing = false;
             return;
         }
-        if (await this.command("update_contact", { values }, _t("Contact details saved."))) {
+        const result = await this.command("update_contact", { values }, _t("Details saved."));
+        if (result) {
+            if (result.warning) {
+                this.notification.add(result.warning, { type: "warning", sticky: true });
+            }
             this.state.editing = false;
             await this.load();
         }

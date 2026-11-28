@@ -11,7 +11,8 @@ Last updated 2026-11-25.
 | Area | State |
 |---|---|
 | Odoo | 20.0 Enterprise (`20.0+e.20261116`) |
-| API contract | `Requirements/kapu-lending.v1.yaml`, 1.0.0-draft.1: slice 1, individual onboarding |
+| API contract | `Requirements/kapu-lending.v1.yaml`, 1.0.0-draft.3: slice 1, individual onboarding (D-022) |
+| Lending service (`lending-main`) | Built: create, list, read and update a client. Not yet: phone, documents, upload links, submit, verifications, reveal (answer 404; Odoo says "not available yet") |
 | Onboarding through the API | **Built and tested against the stub's answers**; not yet run against the real lending service |
 | Loans, approvals, payouts, repayments, collections, products | Local Odoo records, unchanged (D-001); each moves when its slice ships (TASKLIST phase 6) |
 | Sign-in | Odoo's own login. The connection runs in `static` or `service_account` mode. `token_exchange` is built but waits for Keycloak sign-in (LA-40, LA-41) |
@@ -137,7 +138,7 @@ KAPU_LENDING_STUB_URL=http://localhost:8094 … --test-tags /mfi_lending_api:Tes
 | # | Question | Why it matters to Odoo |
 |---|---|---|
 | Q-01 | The document-type catalogue: the full list of `documentType` values and which are required when | Odoo maps three of its kinds (`DOCUMENT_TYPES`); other types are uploaded by name |
-| Q-02 | Proposal A1: may name, ID number and date of birth be changed by PATCH? | A correction (`CORRECT_FIELD`) on `dateOfBirth` has no path today. The screen asks staff to check it with the client |
+| Q-02 | ~~Proposal A1: may name, ID number and date of birth be changed by PATCH?~~ **Answered in draft.3: yes.** | The screen corrects identity details (D-022) |
 | Q-03 | Plan question 3: the step-up contract for `/reveal` | Needed before Odoo can drop its local copy of personal data (LA-68, LA-80) |
 | Q-04 | Plan question 2: the upload flow. Will the upload address be HTTPS on a fixed vault host? Size limit? | Odoo sends only to listed hosts (D-015) and refuses files over 10 MB (proposed) |
 | Q-05 | Plan question 6: what a failed check shows | The screen has no "failed" outcome; `HELD` shows nothing |
@@ -162,4 +163,5 @@ KAPU_LENDING_STUB_URL=http://localhost:8094 … --test-tags /mfi_lending_api:Tes
 |---|---|
 | 2026-11-25 | Planning documents. `mfi_lending_api` connector. Onboarding in `mfi_loan`: fields, push (one and bulk), onboarding screen, live list. 55 new tests (28 connector, 24 onboarding, 3 browser); 122 in all |
 | 2026-11-25 | Reuse Odoo, first part (D-017 to D-020; TASKLIST LR-01 to LR-09): local loans booked in Accounting (loan invoice with a daily payment term, payouts, fees, default interest, settlement and write-off credit notes); repayments are standard payments applied oldest first; collections are activities; reminders are Accounting's follow-up; dashboard figures from the ledger. Deleted: instalment, payment and collection-note models, the allocation engine, the reminder cron, the report wizard. Fresh database: 119 tests pass |
+| 2026-11-28 | Contract draft.3 and `lending-main` (D-022): identity corrections by PATCH, `internal_error` and `request_not_supported`, `traceparent`, no phone in the list; steps the service has not built yet no longer fail the push or the screen |
 | 2026-11-27 | Keycloak: `auth_oidc` ported from OCA 19.0 to Odoo 20 (tokens in the session only, PKCE and nonce per sign-in); the connector renews and exchanges the session token; [KEYCLOAK.md](KEYCLOAK.md) lists what the Keycloak administrator and the MFI team must provide |

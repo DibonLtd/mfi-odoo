@@ -24,7 +24,6 @@
           "firstName" : "Amani",
           "lastName" : "Otieno",
           "idNumber" : "•••••670",
-          "phone" : "•••••678",
           "createdAt" : "2026-11-24T07:15:02Z"
         }, {
           "id" : "3c9d1f7a-2b4e-4a6c-8d0e-5f1a2b3c4d5e",
@@ -33,7 +32,6 @@
           "firstName" : "Baraka",
           "lastName" : "Mwangi",
           "idNumber" : "•••••671",
-          "phone" : "•••••902",
           "createdAt" : "2026-11-23T09:02:11Z"
         } ],
         "nextCursor" : "eyJjIjoiMjAyNi0xMS0yM1QwOTowMjoxMVoifQ.c2lnbmF0dXJl",
@@ -123,6 +121,33 @@
       }
     }
   }, {
+    "name" : "listClients: internal_error",
+    "priority" : 2,
+    "request" : {
+      "method" : "GET",
+      "urlPathPattern" : "/v1/clients",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "internal_error"
+        }
+      }
+    },
+    "response" : {
+      "status" : 500,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:internal_error",
+        "title" : "Something went wrong",
+        "status" : 500,
+        "detail" : "The service failed. Retry later; quote the traceId if it persists.",
+        "instance" : "/v1/clients",
+        "code" : "internal_error",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
     "name" : "listClients: default",
     "priority" : 5,
     "request" : {
@@ -142,7 +167,6 @@
           "firstName" : "Amani",
           "lastName" : "Otieno",
           "idNumber" : "•••••670",
-          "phone" : "•••••678",
           "createdAt" : "2026-11-24T07:15:02Z"
         }, {
           "id" : "3c9d1f7a-2b4e-4a6c-8d0e-5f1a2b3c4d5e",
@@ -151,7 +175,6 @@
           "firstName" : "Baraka",
           "lastName" : "Mwangi",
           "idNumber" : "•••••671",
-          "phone" : "•••••902",
           "createdAt" : "2026-11-23T09:02:11Z"
         } ],
         "nextCursor" : "eyJjIjoiMjAyNi0xMS0yM1QwOTowMjoxMVoifQ.c2lnbmF0dXJl",
@@ -378,6 +401,33 @@
         "detail" : "This person's roles do not include the permission client.create.",
         "instance" : "/v1/clients",
         "code" : "not_permitted",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
+    "name" : "createClient: internal_error",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/clients",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "internal_error"
+        }
+      }
+    },
+    "response" : {
+      "status" : 500,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:internal_error",
+        "title" : "Something went wrong",
+        "status" : 500,
+        "detail" : "The service failed. Retry later; quote the traceId if it persists.",
+        "instance" : "/v1/clients",
+        "code" : "internal_error",
         "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
       }
     }
@@ -790,6 +840,33 @@
       }
     }
   }, {
+    "name" : "getClient: internal_error",
+    "priority" : 2,
+    "request" : {
+      "method" : "GET",
+      "urlPathPattern" : "/v1/clients/[^/]+",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "internal_error"
+        }
+      }
+    },
+    "response" : {
+      "status" : 500,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:internal_error",
+        "title" : "Something went wrong",
+        "status" : 500,
+        "detail" : "The service failed. Retry later; quote the traceId if it persists.",
+        "instance" : "/v1/clients",
+        "code" : "internal_error",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
     "name" : "getClient: not_found",
     "priority" : 2,
     "request" : {
@@ -1112,6 +1189,33 @@
       }
     }
   }, {
+    "name" : "updateClient: internal_error",
+    "priority" : 2,
+    "request" : {
+      "method" : "PATCH",
+      "urlPathPattern" : "/v1/clients/[^/]+",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "internal_error"
+        }
+      }
+    },
+    "response" : {
+      "status" : 500,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:internal_error",
+        "title" : "Something went wrong",
+        "status" : 500,
+        "detail" : "The service failed. Retry later; quote the traceId if it persists.",
+        "instance" : "/v1/clients",
+        "code" : "internal_error",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
     "name" : "updateClient: not_found",
     "priority" : 2,
     "request" : {
@@ -1163,6 +1267,35 @@
         "instance" : "/v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/submit",
         "code" : "wrong_state",
         "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
+    "name" : "updateClient: client_already_exists",
+    "priority" : 2,
+    "request" : {
+      "method" : "PATCH",
+      "urlPathPattern" : "/v1/clients/[^/]+",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "client_already_exists"
+        }
+      }
+    },
+    "response" : {
+      "status" : 409,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:client_already_exists",
+        "title" : "Client already exists",
+        "status" : 409,
+        "detail" : "A client with this ID or from this lead already exists.",
+        "instance" : "/v1/clients",
+        "code" : "client_already_exists",
+        "field" : "idNumber",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736",
+        "existingClientId" : "0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11"
       }
     }
   }, {
@@ -1420,6 +1553,33 @@
         "detail" : "This person's roles do not include the permission client.create.",
         "instance" : "/v1/clients",
         "code" : "not_permitted",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
+    "name" : "sendPhoneCode: internal_error",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/clients/[^/]+/phone-verification",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "internal_error"
+        }
+      }
+    },
+    "response" : {
+      "status" : 500,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:internal_error",
+        "title" : "Something went wrong",
+        "status" : 500,
+        "detail" : "The service failed. Retry later; quote the traceId if it persists.",
+        "instance" : "/v1/clients",
+        "code" : "internal_error",
         "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
       }
     }
@@ -1711,6 +1871,33 @@
       }
     }
   }, {
+    "name" : "confirmPhoneCode: internal_error",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/clients/[^/]+/phone-verification/confirm",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "internal_error"
+        }
+      }
+    },
+    "response" : {
+      "status" : 500,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:internal_error",
+        "title" : "Something went wrong",
+        "status" : 500,
+        "detail" : "The service failed. Retry later; quote the traceId if it persists.",
+        "instance" : "/v1/clients",
+        "code" : "internal_error",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
     "name" : "confirmPhoneCode: not_found",
     "priority" : 2,
     "request" : {
@@ -1925,6 +2112,33 @@
         "detail" : "This person's roles do not include the permission client.create.",
         "instance" : "/v1/clients",
         "code" : "not_permitted",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
+    "name" : "listDocuments: internal_error",
+    "priority" : 2,
+    "request" : {
+      "method" : "GET",
+      "urlPathPattern" : "/v1/clients/[^/]+/documents",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "internal_error"
+        }
+      }
+    },
+    "response" : {
+      "status" : 500,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:internal_error",
+        "title" : "Something went wrong",
+        "status" : 500,
+        "detail" : "The service failed. Retry later; quote the traceId if it persists.",
+        "instance" : "/v1/clients",
+        "code" : "internal_error",
         "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
       }
     }
@@ -2175,6 +2389,33 @@
       }
     }
   }, {
+    "name" : "requestDocumentUpload: internal_error",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/clients/[^/]+/documents",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "internal_error"
+        }
+      }
+    },
+    "response" : {
+      "status" : 500,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:internal_error",
+        "title" : "Something went wrong",
+        "status" : 500,
+        "detail" : "The service failed. Retry later; quote the traceId if it persists.",
+        "instance" : "/v1/clients",
+        "code" : "internal_error",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
     "name" : "requestDocumentUpload: not_found",
     "priority" : 2,
     "request" : {
@@ -2403,6 +2644,33 @@
         "detail" : "This person's roles do not include the permission client.create.",
         "instance" : "/v1/clients",
         "code" : "not_permitted",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
+    "name" : "completeDocumentUpload: internal_error",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/clients/[^/]+/documents/[^/]+/complete",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "internal_error"
+        }
+      }
+    },
+    "response" : {
+      "status" : 500,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:internal_error",
+        "title" : "Something went wrong",
+        "status" : 500,
+        "detail" : "The service failed. Retry later; quote the traceId if it persists.",
+        "instance" : "/v1/clients",
+        "code" : "internal_error",
         "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
       }
     }
@@ -2663,6 +2931,33 @@
         "detail" : "This person's roles do not include the permission client.create.",
         "instance" : "/v1/clients",
         "code" : "not_permitted",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
+    "name" : "sendUploadLink: internal_error",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/clients/[^/]+/upload-links",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "internal_error"
+        }
+      }
+    },
+    "response" : {
+      "status" : 500,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:internal_error",
+        "title" : "Something went wrong",
+        "status" : 500,
+        "detail" : "The service failed. Retry later; quote the traceId if it persists.",
+        "instance" : "/v1/clients",
+        "code" : "internal_error",
         "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
       }
     }
@@ -2948,6 +3243,33 @@
         "detail" : "This person's roles do not include the permission client.create.",
         "instance" : "/v1/clients",
         "code" : "not_permitted",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
+    "name" : "submitClient: internal_error",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/clients/[^/]+/submit",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "internal_error"
+        }
+      }
+    },
+    "response" : {
+      "status" : 500,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:internal_error",
+        "title" : "Something went wrong",
+        "status" : 500,
+        "detail" : "The service failed. Retry later; quote the traceId if it persists.",
+        "instance" : "/v1/clients",
+        "code" : "internal_error",
         "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
       }
     }
@@ -3334,6 +3656,33 @@
       }
     }
   }, {
+    "name" : "getVerifications: internal_error",
+    "priority" : 2,
+    "request" : {
+      "method" : "GET",
+      "urlPathPattern" : "/v1/clients/[^/]+/verifications",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "internal_error"
+        }
+      }
+    },
+    "response" : {
+      "status" : 500,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:internal_error",
+        "title" : "Something went wrong",
+        "status" : 500,
+        "detail" : "The service failed. Retry later; quote the traceId if it persists.",
+        "instance" : "/v1/clients",
+        "code" : "internal_error",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
     "name" : "getVerifications: not_found",
     "priority" : 2,
     "request" : {
@@ -3513,6 +3862,33 @@
         "detail" : "This person's roles do not include the permission client.create.",
         "instance" : "/v1/clients",
         "code" : "not_permitted",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
+    "name" : "revealClientFields: internal_error",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/clients/[^/]+/reveal",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "internal_error"
+        }
+      }
+    },
+    "response" : {
+      "status" : 500,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:internal_error",
+        "title" : "Something went wrong",
+        "status" : 500,
+        "detail" : "The service failed. Retry later; quote the traceId if it persists.",
+        "instance" : "/v1/clients",
+        "code" : "internal_error",
         "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
       }
     }

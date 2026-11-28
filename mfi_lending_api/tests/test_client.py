@@ -100,7 +100,9 @@ class TestLendingClient(LendingCase):
                 continue
             with self.subTest(mapping=mapping["name"]):
                 self.stub(**{operation_of(mapping): example})
-                with self.assertRaises(LendingRefusal) as caught:
+                # 5xx (internal_error) is an outage: retried later with the same key (draft.3)
+                expected = LendingUnavailable if response["status"] >= 500 else LendingRefusal
+                with self.assertRaises(expected) as caught:
                     call(self.client())
                 error = caught.exception
                 self.assertEqual(error.code, response["jsonBody"]["code"])
@@ -109,7 +111,8 @@ class TestLendingClient(LendingCase):
                 self.assertTrue(error.message(self.env))
                 self.assertIn(error.trace_id, error.message(self.env))
                 seen.add(error.code)
-        self.assertEqual(seen, set(REFUSAL_MESSAGES) - {"not_implemented"})
+        # not_implemented and request_not_supported have no stub mapping of their own
+        self.assertEqual(seen, set(REFUSAL_MESSAGES) - {"not_implemented", "request_not_supported"})
 
     def test_refusal_extras(self):
         self.stub(createClient="client_already_exists", submitClient="documents_missing",
@@ -288,3 +291,28 @@ class TestLendingConfig(LendingCase):
                 patch.object(auth.requests, "post", return_value=denied), self.assertRaises(LendingRefusal):
             auth.token_provider(cfg, session).token()
         self.assertNotIn(auth.SUBJECT_TOKEN_KEY, session)
+
+    def test_traceparent_names_the_call(self):
+        """draft.3: send W3C traceparent and the service's traceId is ours, so logs line up."""
+        transport = self.stub()
+        self.client().get_client(CLIENT_ID)
+        header = transport.calls[0]["headers"]["traceparent"]
+        version, trace_id, span_id, flags = header.split("-")
+        self.assertEqual((version, flags, len(trace_id), len(span_id)), ("00", "01", 32, 16))
+
+        def down(*args):
+            raise LendingUnavailable("timeout")
+
+        with patch.object(LendingClient, "transport", staticmethod(down)), self.assertRaises(LendingUnavailable) as caught:
+            self.client().get_client(CLIENT_ID)
+        self.assertEqual(len(caught.exception.trace_id), 32)  # our own reference, quotable
+        self.assertIn(caught.exception.trace_id, caught.exception.message(self.env))
+
+    def test_internal_error_keeps_the_service_code(self):
+        self.stub(getClient="internal_error")
+        with self.assertRaises(LendingUnavailable) as caught:
+            self.client().get_client(CLIENT_ID)
+        error = caught.exception
+        self.assertEqual((error.status, error.code), (500, "internal_error"))
+        self.assertIn("failed", error.message(self.env))
+        self.assertIn(error.trace_id, error.message(self.env))

@@ -16,6 +16,8 @@ import logging
 import re
 
 from odoo import fields
+from odoo.tools.translate import LazyTranslate
+from odoo.exceptions import UserError, ValidationError
 from odoo.tools import BinaryBytes
 
 from odoo.addons.mfi_lending_api.services import LendingClient, LendingError, LendingRefusal
@@ -23,6 +25,7 @@ from odoo.addons.mfi_lending_api.services import LendingClient, LendingError, Le
 from ..models import rules
 
 _logger = logging.getLogger(__name__)
+_lt = LazyTranslate(__name__)
 
 # Odoo's client document kinds and the API's document types (D-014: the
 # catalogue is not fixed yet; change it here only).
@@ -34,6 +37,17 @@ DOCUMENT_TYPES = {
 KIND_OF_TYPE = {api: kind for kind, api in DOCUMENT_TYPES.items()}
 DOCUMENT_TYPE_RE = re.compile(r"^[A-Z][A-Z0-9_]{1,49}$")  # the service's catalogue names
 ID_TYPES = {"national_id": "NATIONAL_ID", "alien_id": "ALIEN_ID", "passport": "PASSPORT"}
+# What a draft's correction may change (contract draft.3, plan A1): API field -> Odoo field.
+IDENTITY_FIELDS = {
+    "firstName": "mfi_first_name",
+    "middleName": "mfi_middle_name",
+    "lastName": "mfi_last_name",
+    "idType": "mfi_id_type",
+    "idNumber": "mfi_id_number",
+    "dateOfBirth": "mfi_date_of_birth",
+    "kraPin": "mfi_kra_pin",
+}
+KRA_PIN_RE = re.compile(r"^[A-Z][0-9]{9}[A-Z]$")  # the contract's pattern
 UPLOAD_CONTENT_TYPES = ("image/jpeg", "image/png", "application/pdf")
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # proposed; the vault's own limit applies (vault §4)
 
@@ -127,6 +141,15 @@ def _document_payload(document):
 # Results
 # ----------------------------------------------------------------------
 
+# The service lists a step in `actions` before it has built it: its call answers
+# 404 not_found while the client itself exists (lending-main, slice 1 part 1).
+STEP_NOT_BUILT = _lt("This step is not available in the lending service yet. Nothing was lost: it can be done once the service offers it.")
+
+
+def _step_not_built(error):
+    return error.code == "not_found" and error.status == 404
+
+
 def failure(env, error):
     return {"ok": False, "error": error.as_dict(env)}
 
@@ -190,9 +213,11 @@ class Onboarding:
                 if patch:
                     self.client.update_client(self.client_id, patch, if_match=current.etag)
                     steps.append("contact")
-                uploaded, skipped = self._upload_held_documents()
-                if uploaded:
-                    steps.append("documents")
+                skipped = []
+                if "request_document_upload" in (current.data.get("actions") or []):
+                    uploaded, skipped = self._upload_held_documents()
+                    if uploaded:
+                        steps.append("documents")
             else:
                 skipped = []
         except LendingError as error:
@@ -257,7 +282,14 @@ class Onboarding:
                 skipped.append(reason)
                 continue
             content, content_type = payload
-            self.upload(DOCUMENT_TYPES[document.kind], content, content_type, local_document=document)
+            try:
+                self.upload(DOCUMENT_TYPES[document.kind], content, content_type, local_document=document)
+            except LendingRefusal as error:
+                if not _step_not_built(error):
+                    raise
+                # The service lists the action but has not built uploads yet: keep the files here.
+                skipped.append(self.env._(STEP_NOT_BUILT))
+                break
             uploaded += 1
         return uploaded, skipped
 
@@ -268,11 +300,18 @@ class Onboarding:
     def read(self):
         try:
             client = self.client.get_client(self.client_id)
-            documents = self.client.list_documents(self.client_id)
         except LendingError as error:
             return failure(self.env, error)
-        self._documents_seen(documents.data.get("items") or [])
-        result = {"ok": True, "client": client.data, "documents": documents.data}
+        try:
+            documents = self.client.list_documents(self.client_id).data
+        except LendingRefusal as error:
+            if not _step_not_built(error):
+                return failure(self.env, error)
+            documents = {"items": [], "unavailable": True}
+        except LendingError as error:
+            return failure(self.env, error)
+        self._documents_seen(documents.get("items") or [])
+        result = {"ok": True, "client": client.data, "documents": documents}
         if client.data.get("state") not in ("DRAFT", "LAPSED"):
             result.update(self.verifications())
         return result
@@ -280,6 +319,10 @@ class Onboarding:
     def verifications(self):
         try:
             return {"ok": True, "verifications": self.client.get_verifications(self.client_id).data}
+        except LendingRefusal as error:
+            if _step_not_built(error):
+                return {"ok": True, "verifications": None}
+            return failure(self.env, error)
         except LendingError as error:
             return failure(self.env, error)
 
@@ -303,12 +346,16 @@ class Onboarding:
     # Commands from the onboarding screen
     # ------------------------------------------------------------------
 
-    def _command(self, fn):
+    def _command(self, fn, step=False):
+        """``step``: a call on a step of an existing client (phone, documents, submit),
+        which the service may not have built yet."""
         if not rules.allowed(self.env, "lending.push"):
             return local_failure(self.env._("You do not have permission to do this."))
         try:
             return dict(fn() or {}, ok=True)
         except LendingRefusal as error:
+            if step and _step_not_built(error) and self._client_exists():
+                return local_failure(self.env._(STEP_NOT_BUILT))
             result = failure(self.env, error)
             if error.code == "stale_version":
                 fresh = self.read()  # D-007: show what changed
@@ -318,10 +365,43 @@ class Onboarding:
         except LendingError as error:
             return failure(self.env, error)
 
+    def _client_exists(self):
+        """Tell a step the service has not built (404 on the step) from a client it
+        no longer has (404 on the client too)."""
+        try:
+            self.client.get_client(self.client_id)
+        except LendingError:
+            return False
+        return True
+
     def update_contact(self, values):
-        """Change contact details (merge patch), then the temporary local copy (D-004)."""
+        """Change a draft's details (merge patch), then the temporary local copy (D-004).
+
+        Contact details always; since contract draft.3 (plan A1) also the identity
+        details, so a draft returned for correction is fixed here. Empty values are
+        left unchanged: a required field can't be cleared."""
         def run():
             patch, local = {}, {}
+            for api_key, field_name in IDENTITY_FIELDS.items():
+                value = (values.get(api_key) or "").strip() if isinstance(values.get(api_key), str) else values.get(api_key)
+                if not value:
+                    continue
+                if api_key == "idType":
+                    if value not in ID_TYPES:
+                        raise LendingRefusal(400, {"code": "invalid_field", "field": "idType"})
+                    patch[api_key], local[field_name] = ID_TYPES[value], value
+                elif api_key == "dateOfBirth":
+                    born = fields.Date.to_date(value)
+                    if not born or born >= fields.Date.context_today(self.partner):
+                        raise LendingRefusal(400, {"code": "invalid_field", "field": "dateOfBirth"})
+                    patch[api_key], local[field_name] = fields.Date.to_string(born), born
+                elif api_key == "kraPin":
+                    pin = value.upper()
+                    if not KRA_PIN_RE.match(pin):
+                        raise LendingRefusal(400, {"code": "invalid_field", "field": "kraPin"})
+                    patch[api_key], local[field_name] = pin, pin
+                else:
+                    patch[api_key], local[field_name] = value, value
             if "phone" in values:
                 phone = e164(values["phone"])
                 if not phone:
@@ -334,13 +414,23 @@ class Onboarding:
                 address = values["address"] or {}
                 patch["address"] = {k: address.get(k) or None for k in ("county", "town", "street", "landmark")}
                 local.update({f"mfi_{k}": address.get(k) or False for k in ("county", "town", "street", "landmark")})
+            if not patch:
+                return {}
             current = self.client.get_client(self.client_id)
             response = self.client.update_client(self.client_id, patch, if_match=current.etag)
+            result = {"client": response.data}
             if local:
-                self._sudo_write(local)
-            rules.audit(self.env, "client.contact_updated", self.partner,
+                # The service has accepted it: if Odoo's own rules refuse the local copy, say
+                # so rather than undo an accepted change.
+                try:
+                    with self.env.cr.savepoint():
+                        self._sudo_write(local)
+                except (ValidationError, UserError) as error:
+                    result["warning"] = self.env._(
+                        "Saved in the lending service, but Odoo's copy was not updated: %s", error.args[0])
+            rules.audit(self.env, "client.details_updated", self.partner,
                         {"fields": ", ".join(sorted(patch)), "lending_id": self.client_id})
-            return {"client": response.data}
+            return result
         return self._command(run)
 
     def send_phone_code(self):
@@ -349,7 +439,7 @@ class Onboarding:
             response = self._run("sendPhoneCode", {"at": fields.Datetime.now().isoformat()},
                                  lambda key: self.client.send_phone_code(client_id, idempotency_key=key))
             return {"sent": response.data}
-        return self._command(run)
+        return self._command(run, step=True)
 
     def confirm_phone(self, code):
         def run():
@@ -359,7 +449,7 @@ class Onboarding:
                                  lambda key: self.client.confirm_phone_code(client_id, code_, idempotency_key=key))
             rules.audit(self.env, "client.phone_confirmed", self.partner, {"lending_id": client_id})
             return {"confirmed": response.data}
-        return self._command(run)
+        return self._command(run, step=True)
 
     def upload(self, document_type, content, content_type, local_document=None):
         """Request an upload address, send the file there, say it is sent. The file
@@ -391,7 +481,7 @@ class Onboarding:
             if len(content) > MAX_UPLOAD_BYTES:
                 return {"skipped": _("The file is larger than 10 MB.")}
             return {"document": self.upload(document_type, content, content_type)}
-        result = self._command(run)
+        result = self._command(run, step=True)
         if result.get("skipped"):
             return local_failure(result["skipped"])
         return result
@@ -405,7 +495,7 @@ class Onboarding:
                                  lambda key: self.client.send_upload_link(client_id, types, channel,
                                                                           idempotency_key=key))
             return {"sent": response.data}
-        return self._command(run)
+        return self._command(run, step=True)
 
     def submit(self):
         def run():
@@ -416,7 +506,7 @@ class Onboarding:
                                                                        if_match=current.etag))
             rules.audit(self.env, "client.submitted", self.partner, {"lending_id": client_id})
             return {"client": response.data}
-        return self._command(run)
+        return self._command(run, step=True)
 
 
 def decode_upload(data):

@@ -116,6 +116,40 @@
                             </div>
                             <div class="card-body" t-else="">
                                 <p class="small text-muted">Fill in only what changes. A new phone must be confirmed again.</p>
+                                <div t-if="this.correctionField" class="alert alert-warning py-1 small">
+                                    The checks ask to key in again: <b t-out="this.fieldLabel(this.correctionField)"/>. Check it on the
+                                    original document, with the client.
+                                </div>
+                                <div class="small fw-bold mb-1">Identity</div>
+                                <div class="row g-2 mb-2">
+                                    <div class="col-6"><label class="form-label small" for="mfi_lending_firstName">First name</label>
+                                        <input id="mfi_lending_firstName" type="text" t-attf-class="form-control form-control-sm {{ this.correctionField === 'firstName' ? 'is-invalid' : '' }}"
+                                               t-att-value="this.state.contact.firstName" t-on-input="(ev) => this.state.contact.firstName = ev.target.value"/></div>
+                                    <div class="col-6"><label class="form-label small" for="mfi_lending_middleName">Middle name</label>
+                                        <input id="mfi_lending_middleName" type="text" t-attf-class="form-control form-control-sm {{ this.correctionField === 'middleName' ? 'is-invalid' : '' }}"
+                                               t-att-value="this.state.contact.middleName" t-on-input="(ev) => this.state.contact.middleName = ev.target.value"/></div>
+                                    <div class="col-6"><label class="form-label small" for="mfi_lending_lastName">Last name</label>
+                                        <input id="mfi_lending_lastName" type="text" t-attf-class="form-control form-control-sm {{ this.correctionField === 'lastName' ? 'is-invalid' : '' }}"
+                                               t-att-value="this.state.contact.lastName" t-on-input="(ev) => this.state.contact.lastName = ev.target.value"/></div>
+                                    <div class="col-6"><label class="form-label small" for="mfi_lending_idType">ID type</label>
+                                        <select id="mfi_lending_idType" class="form-select form-select-sm"
+                                                t-on-change="(ev) => this.state.contact.idType = ev.target.value">
+                                            <option value="" t-att-selected="!this.state.contact.idType">unchanged</option>
+                                            <option value="national_id" t-att-selected="this.state.contact.idType === 'national_id'">National ID</option>
+                                            <option value="alien_id" t-att-selected="this.state.contact.idType === 'alien_id'">Alien ID</option>
+                                            <option value="passport" t-att-selected="this.state.contact.idType === 'passport'">Passport</option>
+                                        </select></div>
+                                    <div class="col-6"><label class="form-label small" for="mfi_lending_idNumber">ID number</label>
+                                        <input id="mfi_lending_idNumber" type="text" t-attf-class="form-control form-control-sm {{ this.correctionField === 'idNumber' ? 'is-invalid' : '' }}"
+                                               t-att-value="this.state.contact.idNumber" t-on-input="(ev) => this.state.contact.idNumber = ev.target.value"/></div>
+                                    <div class="col-6"><label class="form-label small" for="mfi_lending_dateOfBirth">Date of birth</label>
+                                        <input id="mfi_lending_dateOfBirth" type="date" t-attf-class="form-control form-control-sm {{ this.correctionField === 'dateOfBirth' ? 'is-invalid' : '' }}"
+                                               t-att-value="this.state.contact.dateOfBirth" t-on-input="(ev) => this.state.contact.dateOfBirth = ev.target.value"/></div>
+                                    <div class="col-6"><label class="form-label small" for="mfi_lending_kraPin">KRA PIN</label>
+                                        <input id="mfi_lending_kraPin" type="text" placeholder="A123456789B" t-attf-class="form-control form-control-sm {{ this.correctionField === 'kraPin' ? 'is-invalid' : '' }}"
+                                               t-att-value="this.state.contact.kraPin" t-on-input="(ev) => this.state.contact.kraPin = ev.target.value"/></div>
+                                </div>
+                                <div class="small fw-bold mb-1">Contact</div>
                                 <div class="mb-2"><label class="form-label small" for="mfi_lending_phone">Phone</label>
                                     <input id="mfi_lending_phone" class="form-control form-control-sm" placeholder="0712 345 678"
                                            t-att-value="this.state.contact.phone" t-on-input="(ev) => this.state.contact.phone = ev.target.value"/></div>
@@ -188,6 +222,9 @@
                                         </tr>
                                     </tbody>
                                 </table>
+                                <p t-elif="this.state.documents and this.state.documents.unavailable" class="text-muted small">
+                                    The lending service does not offer documents yet. Files kept in Odoo are sent once it does.
+                                </p>
                                 <p t-else="" class="text-muted small">No documents yet.</p>
 
                                 <div t-if="this.can('request_document_upload')" class="d-flex flex-wrap gap-2 align-items-center mb-3">
@@ -255,7 +292,7 @@
                                 </li>
                             </ul>
                             <div t-if="this.state.verifications.nextStep === 'CORRECT_FIELD'" class="card-footer small">
-                                A detail needs correcting. It was keyed from the ID document: check it with the client, correct it, then submit again.
+                                A detail needs correcting. Use <b>Change</b> to key it in again from the original document, with the client, then submit again.
                             </div>
                         </div>
                     </div>
@@ -284,18 +321,17 @@
                 <t t-call="mfi_loan.LendingError" error="this.state.error"/>
                 <p class="small text-muted">Read live from the lending service, personal details masked. Clients created in Odoo open their onboarding.</p>
                 <table class="table table-hover align-middle">
-                    <thead><tr><th>Name</th><th>ID</th><th>Phone</th><th>State</th><th>Created</th><th>In Odoo</th></tr></thead>
+                    <thead><tr><th>Name</th><th>ID</th><th>State</th><th>Created</th><th>In Odoo</th></tr></thead>
                     <tbody>
                         <tr t-foreach="this.state.items" t-as="item" t-key="item.id"
                             t-att-class="{ 'cursor-pointer': item.odoo }" t-on-click="() => this.open(item)">
                             <td><t t-out="item.firstName or ''"/> <t t-out="item.lastName or ''"/></td>
                             <td t-out="item.idNumber or ''"/>
-                            <td t-out="item.phone or ''"/>
                             <td><span t-attf-class="badge text-bg-{{ this.tones[item.state] or 'secondary' }}" t-out="this.stateLabel(item.state)"/></td>
                             <td class="small text-muted" t-out="this.created(item)"/>
                             <td><t t-if="item.odoo" t-out="item.odoo.clientNo"/><span t-else="" class="text-muted">—</span></td>
                         </tr>
-                        <tr t-if="!this.state.items.length and !this.state.loading"><td colspan="6" class="text-muted">No clients.</td></tr>
+                        <tr t-if="!this.state.items.length and !this.state.loading"><td colspan="5" class="text-muted">No clients.</td></tr>
                     </tbody>
                 </table>
                 <div class="d-flex gap-2">

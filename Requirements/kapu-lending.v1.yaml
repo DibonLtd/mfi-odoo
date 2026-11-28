@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Kapu lending staff API
-  version: 1.0.0-draft.1
+  version: 1.0.0-draft.3
   summary: The calls the Odoo staff workspace makes to Kapu lending. Slice 1, individual onboarding.
   description: |
     Draft for review (staff-api-plan.md, slice 1; conventions in docs/tasks/step-2-conventions.md).
@@ -26,7 +26,10 @@ info:
 
     **Errors** are problem details (RFC 9457). Branch on `code`, show text for it in English or Swahili,
     and highlight `field` when there is one. `detail` is for developers and never holds personal data.
-    Quote `traceId` when reporting a problem.
+    Quote `traceId` when reporting a problem. Send a W3C `traceparent` header and the `traceId` is yours.
+    Two codes can come from any call: `internal_error` (500: the service failed; retry later with the
+    same `Idempotency-Key`) and `request_not_supported` (405, 406 or 415: a method, `Accept` or
+    `Content-Type` this path doesn't take, which means a bug on the caller's side).
 
     **Reads** are live: never store them. Each carries `fetchedAt`. Personal data is masked in lists
     and default reads: ID number, phone and KRA PIN keep their last 3 characters (`•••••345`), a date of
@@ -81,6 +84,7 @@ paths:
         '400': { $ref: '#/components/responses/BadCursor' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/NotPermitted' }
+        '500': { $ref: '#/components/responses/InternalError' }
     post:
       tags: [Clients]
       operationId: createClient
@@ -120,6 +124,7 @@ paths:
                 idempotency_key_required: { $ref: '#/components/examples/IdempotencyKeyRequired' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/NotPermitted' }
+        '500': { $ref: '#/components/responses/InternalError' }
         '409':
           description: The client already exists, or the first request with this key is still running
           content:
@@ -158,15 +163,21 @@ paths:
                 held: { $ref: '#/components/examples/ClientHeld' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/NotPermitted' }
+        '500': { $ref: '#/components/responses/InternalError' }
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
       tags: [Clients]
       operationId: updateClient
-      summary: Update a draft client's contact and business details
+      summary: Edit a draft client
       description: |
-        Only while `DRAFT`. JSON merge patch (RFC 7396): send only what changes; `null` clears a field.
-        A changed phone must be confirmed again. Whether names, ID and date of birth can be changed here
-        is plan proposal A1, not yet decided.
+        Only while `DRAFT`. JSON merge patch (RFC 7396): send only what changes; `null` clears a field; an
+        object (`address`, `nextOfKin`, `business`) is merged into the one there, field by field.
+
+        Every field `POST` takes can be changed except `leadRef`, `type` and `consentToChecks` (plan A1,
+        accepted 26 Nov), so a draft returned for correction can be fixed here. A required field can't be
+        cleared. A changed phone must be confirmed again. A changed ID is checked for duplicates like a
+        new client (409 `client_already_exists`). A field not listed in `UpdateClient` is refused with 400
+        `invalid_field`, naming it.
       parameters:
         - $ref: '#/components/parameters/IfMatch'
       requestBody:
@@ -176,6 +187,7 @@ paths:
             schema: { $ref: '#/components/schemas/UpdateClient' }
             examples:
               contact: { $ref: '#/components/examples/UpdateClient' }
+              correction: { $ref: '#/components/examples/UpdateClientCorrection' }
       responses:
         '200':
           description: The updated client
@@ -189,8 +201,16 @@ paths:
         '400': { $ref: '#/components/responses/BadInput' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/NotPermitted' }
+        '500': { $ref: '#/components/responses/InternalError' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/WrongState' }
+        '409':
+          description: The client is no longer a draft, or another client already has the ID keyed in
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                wrong_state: { $ref: '#/components/examples/WrongState' }
+                client_already_exists: { $ref: '#/components/examples/ClientAlreadyExists' }
         '412': { $ref: '#/components/responses/StaleVersion' }
         '428': { $ref: '#/components/responses/IfMatchRequired' }
 
@@ -215,6 +235,7 @@ paths:
         '400': { $ref: '#/components/responses/IdempotencyKeyRequired' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/NotPermitted' }
+        '500': { $ref: '#/components/responses/InternalError' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/WrongState' }
         '429':
@@ -255,6 +276,7 @@ paths:
         '400': { $ref: '#/components/responses/BadInput' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/NotPermitted' }
+        '500': { $ref: '#/components/responses/InternalError' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/WrongState' }
         '422':
@@ -284,6 +306,7 @@ paths:
                 documents: { $ref: '#/components/examples/DocumentList' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/NotPermitted' }
+        '500': { $ref: '#/components/responses/InternalError' }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       tags: [Documents]
@@ -312,6 +335,7 @@ paths:
         '400': { $ref: '#/components/responses/BadInput' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/NotPermitted' }
+        '500': { $ref: '#/components/responses/InternalError' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/WrongState' }
         '422':
@@ -344,6 +368,7 @@ paths:
         '400': { $ref: '#/components/responses/IdempotencyKeyRequired' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/NotPermitted' }
+        '500': { $ref: '#/components/responses/InternalError' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/WrongState' }
 
@@ -375,6 +400,7 @@ paths:
         '400': { $ref: '#/components/responses/BadInput' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/NotPermitted' }
+        '500': { $ref: '#/components/responses/InternalError' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/WrongState' }
 
@@ -404,6 +430,7 @@ paths:
         '400': { $ref: '#/components/responses/IdempotencyKeyRequired' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/NotPermitted' }
+        '500': { $ref: '#/components/responses/InternalError' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: Not ready to submit, or not a draft
@@ -439,6 +466,7 @@ paths:
                 held: { $ref: '#/components/examples/VerificationsHeld' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/NotPermitted' }
+        '500': { $ref: '#/components/responses/InternalError' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   /v1/clients/{clientId}/reveal:
@@ -471,6 +499,7 @@ paths:
         '400': { $ref: '#/components/responses/IdempotencyKeyRequired' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/NotPermitted' }
+        '500': { $ref: '#/components/responses/InternalError' }
         '501':
           description: Not built yet
           content:
@@ -555,6 +584,13 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
           examples:
             not_permitted: { $ref: '#/components/examples/NotPermitted' }
+    InternalError:
+      description: The service failed. Retry later with the same `Idempotency-Key`; quote `traceId` if it persists
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            internal_error: { $ref: '#/components/examples/InternalError' }
     NotFound:
       description: No such client or document
       content:
@@ -646,6 +682,8 @@ components:
         - if_match_required
         - too_many_requests
         - not_implemented
+        - request_not_supported
+        - internal_error
     Problem:
       type: object
       description: RFC 9457 problem details. Branch on `code`.
@@ -690,16 +728,20 @@ components:
         location: { $ref: '#/components/schemas/Address' }
     CreateClient:
       type: object
+      description: |
+        Only these fields; any other is refused with 400 `invalid_field`, naming it. Email, address, next
+        of kin and business come by `PATCH`.
       required: [type, firstName, lastName, idType, idNumber, dateOfBirth, phone, consentToChecks]
+      additionalProperties: false
       properties:
-        leadRef: { type: [string, 'null'], description: The Odoo lead this client is made from }
+        leadRef: { type: [string, 'null'], maxLength: 100, description: The Odoo lead this client is made from }
         type: { type: string, enum: [INDIVIDUAL] }
         firstName: { type: string, maxLength: 100 }
         middleName: { type: [string, 'null'], maxLength: 100 }
         lastName: { type: string, maxLength: 100 }
         idType: { $ref: '#/components/schemas/IdType' }
         idNumber: { type: string, maxLength: 20, description: As keyed from the ID document }
-        dateOfBirth: { type: string, format: date }
+        dateOfBirth: { type: string, format: date, description: Not in the future }
         kraPin:
           type: [string, 'null']
           pattern: '^[A-Z][0-9]{9}[A-Z]$'
@@ -712,9 +754,22 @@ components:
           description: The client agreed to the identity checks. Must be true.
     UpdateClient:
       type: object
-      description: Send only what changes; null clears a field.
+      description: |
+        Send only what changes; null clears a field. firstName, lastName, idType, idNumber, dateOfBirth
+        and phone are required on a client, so they can be changed but not cleared.
+      additionalProperties: false
       properties:
-        phone: { type: string, description: A changed phone must be confirmed again }
+        firstName: { type: string, maxLength: 100 }
+        middleName: { type: [string, 'null'], maxLength: 100 }
+        lastName: { type: string, maxLength: 100 }
+        idType: { $ref: '#/components/schemas/IdType' }
+        idNumber: { type: string, maxLength: 20, description: As keyed from the ID document }
+        dateOfBirth: { type: string, format: date, description: Not in the future }
+        kraPin:
+          type: [string, 'null']
+          pattern: '^[A-Z][0-9]{9}[A-Z]$'
+          description: Setting one makes the KRA PIN certificate a required document
+        phone: { type: string, description: 'E.164. A changed phone must be confirmed again' }
         email: { type: [string, 'null'] }
         address: { oneOf: [ { $ref: '#/components/schemas/Address' }, { type: 'null' } ] }
         nextOfKin: { oneOf: [ { $ref: '#/components/schemas/NextOfKin' }, { type: 'null' } ] }
@@ -759,6 +814,10 @@ components:
         fetchedAt: { type: string, format: date-time }
     ClientSummary:
       type: object
+      description: |
+        A row of the client list. It carries no phone, not even masked (decided 26 Nov): a list of clients
+        and their numbers is what an officer would take to poach them. One client's read shows the phone,
+        masked.
       required: [id, state]
       properties:
         id: { type: string, format: uuid }
@@ -767,7 +826,6 @@ components:
         firstName: { type: [string, 'null'] }
         lastName: { type: [string, 'null'] }
         idNumber: { type: [string, 'null'], description: Masked }
-        phone: { type: [string, 'null'], description: Masked }
         createdAt: { type: string, format: date-time }
     ClientPage:
       type: object
@@ -905,6 +963,11 @@ components:
         address: { county: Nairobi, town: Kasarani, street: Mwiki Road, landmark: Opposite the market }
         nextOfKin: { name: Zawadi Otieno, relationship: Sister, phone: '+254722000111' }
         business: { type: Grocery, location: { county: Nairobi, town: Kasarani, street: Mwiki Road, landmark: null } }
+    UpdateClientCorrection:
+      summary: A name corrected to the ID document
+      value:
+        middleName: Wanjiku
+        lastName: Otieno
     ClientDraft:
       value:
         id: 0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11
@@ -1028,8 +1091,8 @@ components:
     ClientPage:
       value:
         items:
-          - { id: 0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11, state: DRAFT, leadRef: odoo-lead-1042, firstName: Amani, lastName: Otieno, idNumber: •••••670, phone: •••••678, createdAt: '2026-11-24T07:15:02Z' }
-          - { id: 3c9d1f7a-2b4e-4a6c-8d0e-5f1a2b3c4d5e, state: HELD, leadRef: odoo-lead-1057, firstName: Baraka, lastName: Mwangi, idNumber: •••••671, phone: •••••902, createdAt: '2026-11-23T09:02:11Z' }
+          - { id: 0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11, state: DRAFT, leadRef: odoo-lead-1042, firstName: Amani, lastName: Otieno, idNumber: •••••670, createdAt: '2026-11-24T07:15:02Z' }
+          - { id: 3c9d1f7a-2b4e-4a6c-8d0e-5f1a2b3c4d5e, state: HELD, leadRef: odoo-lead-1057, firstName: Baraka, lastName: Mwangi, idNumber: •••••671, createdAt: '2026-11-23T09:02:11Z' }
         nextCursor: eyJjIjoiMjAyNi0xMS0yM1QwOTowMjoxMVoifQ.c2lnbmF0dXJl
         fetchedAt: '2026-11-24T08:00:00Z'
     PhoneCodeSent:
@@ -1135,3 +1198,8 @@ components:
       value: { type: 'urn:kapu:problem:too_many_requests', title: Too many codes sent, status: 429, detail: "Wait before sending another code.", instance: /v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification, code: too_many_requests, field: null, traceId: 4bf92f3577b34da6a3ce929d0e0e4736, retryAfterSeconds: 60 }
     NotImplemented:
       value: { type: 'urn:kapu:problem:not_implemented', title: Not built yet, status: 501, detail: "Revealing fields needs step-up, which is not yet specified (plan question 3).", instance: /v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/reveal, code: not_implemented, field: null, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    RequestNotSupported:
+      summary: 405, 406 or 415. Not listed on each call; it means a bug in the caller
+      value: { type: 'urn:kapu:problem:request_not_supported', title: Request not supported, status: 405, detail: "This path does not take this method.", instance: /v1/clients, code: request_not_supported, field: null, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    InternalError:
+      value: { type: 'urn:kapu:problem:internal_error', title: Something went wrong, status: 500, detail: "The service failed. Retry later; quote the traceId if it persists.", instance: /v1/clients, code: internal_error, field: null, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }

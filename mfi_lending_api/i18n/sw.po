@@ -254,3 +254,21 @@ msgstr "Aina ya faili"
 #: code:addons/mfi_lending_api/services/errors.py:0
 msgid "Page"
 msgstr "Ukurasa"
+
+#. module: mfi_lending_api
+#. odoo-python
+#: code:addons/mfi_lending_api/services/errors.py:0
+msgid "The lending service did not accept how Odoo sent this request. This is a fault in Odoo: report it with the reference."
+msgstr "Huduma ya mikopo haikukubali jinsi Odoo ilivyotuma ombi hili. Hii ni hitilafu ya Odoo: iripoti pamoja na kumbukumbu."
+
+#. module: mfi_lending_api
+#. odoo-python
+#: code:addons/mfi_lending_api/services/errors.py:0
+msgid "The lending service failed while doing this. Nothing was done twice: try again shortly, and report it with the reference if it persists."
+msgstr "Huduma ya mikopo imeshindwa kufanya hili. Hakuna kilichofanywa mara mbili: jaribu tena baada ya muda mfupi, na uiripoti pamoja na kumbukumbu tatizo likiendelea."
+
+#. module: mfi_lending_api
+#. odoo-python
+#: code:addons/mfi_lending_api/services/errors.py:0
+msgid "Lead"
+msgstr "Mwongozo"

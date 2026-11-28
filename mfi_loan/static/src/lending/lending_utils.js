@@ -70,6 +70,7 @@ export const FIELD_LABELS = {
     firstName: _t("First name"),
     middleName: _t("Middle name"),
     lastName: _t("Last name"),
+    idType: _t("ID type"),
     idNumber: _t("ID number"),
     dateOfBirth: _t("Date of birth"),
     kraPin: _t("KRA PIN"),

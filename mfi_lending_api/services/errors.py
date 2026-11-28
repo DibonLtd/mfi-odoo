@@ -39,6 +39,8 @@ REFUSAL_MESSAGES = {
     "if_match_required": _lt("The request was sent without its version. This is a fault in Odoo: report it with the reference."),
     "too_many_requests": _lt("Too many codes have been sent. Wait before sending another."),
     "not_implemented": _lt("The lending service does not offer this yet."),
+    "request_not_supported": _lt("The lending service did not accept how Odoo sent this request. This is a fault in Odoo: report it with the reference."),
+    "internal_error": _lt("The lending service failed while doing this. Nothing was done twice: try again shortly, and report it with the reference if it persists."),
 }
 UNKNOWN_REFUSAL = _lt("The lending service refused the request.")
 UNAVAILABLE = _lt("The lending service could not be reached. Nothing was lost: try again shortly.")
@@ -56,6 +58,7 @@ FIELD_LABELS = {
     "phone": _lt("Phone"),
     "email": _lt("Email"),
     "consentToChecks": _lt("Consent to checks"),
+    "leadRef": _lt("Lead"),
     "code": _lt("Code"),
     "address": _lt("Address"),
     "nextOfKin": _lt("Next of kin"),
@@ -120,15 +123,15 @@ class LendingRefusal(LendingError):
 class LendingUnavailable(LendingError):
     """No usable answer: try again later, with the same key."""
 
-    def __init__(self, reason, status=None, trace_id=None):
+    def __init__(self, reason, status=None, trace_id=None, code=None):
         self.reason = reason  # technical, for logs only
         self.status = status
         self.trace_id = trace_id
-        self.code = "unavailable"
+        self.code = code or "unavailable"  # the service's own code when it sent one (internal_error)
         super().__init__(reason)
 
     def message(self, env):
-        text = env._(UNAVAILABLE)
+        text = env._(REFUSAL_MESSAGES.get(self.code, UNAVAILABLE))
         if self.trace_id:
             text = f"{text} {env._(REFERENCE) % self.trace_id}"
         return text
