@@ -8,13 +8,15 @@ from . import rules
 CLIENT_DOCUMENT_KINDS = [
     ("national_id", "National ID"),
     ("passport_photo", "Passport photo"),
-    ("mpesa_statement", "M-Pesa statement (6 months)"),
-    ("bank_statement", "Bank statement (6 months)"),
     ("business_registration", "Business registration certificate"),
     ("kra_certificate", "KRA PIN certificate"),
     ("other", "Other"),
 ]
+# Statements belong to one application: each application needs fresh ones.
+STATEMENT_KINDS = ("mpesa_statement", "bank_statement")
 LOAN_DOCUMENT_KINDS = [
+    ("mpesa_statement", "M-Pesa statement (6 months)"),
+    ("bank_statement", "Bank statement (6 months)"),
     ("logbook", "Logbook"),
     ("ntsa_report", "NTSA verification report"),
     ("valuation_report", "Valuation report"),
@@ -33,7 +35,7 @@ NAME_PARTS = ("mfi_first_name", "mfi_middle_name", "mfi_last_name")
 LOCKED_AFTER_PUSH = {
     "name", *NAME_PARTS, "mfi_client_type", "mfi_id_type", "mfi_id_number", "mfi_date_of_birth",
     "mfi_kra_pin", "phone", "email", "mfi_county", "mfi_town", "mfi_street", "mfi_landmark",
-    "mfi_consent_to_checks", "is_mfi_client",
+    "mfi_consent_to_checks", "is_mfi_client", "mfi_lead_id",
 }
 
 
@@ -150,6 +152,9 @@ class ResPartner(models.Model):
         help="Whether this client has been created in the lending service. Its state there is read live.")
     mfi_lending_pushed_at = fields.Datetime("Sent at", readonly=True, copy=False)
     mfi_lending_pushed_by = fields.Many2one("res.users", "Sent by", readonly=True, copy=False)
+    # The CRM opportunity the client was onboarded from; sent as leadRef (crm_lead.py).
+    mfi_lead_id = fields.Many2one("crm.lead", "Onboarded from", readonly=True, copy=False,
+                                  index="btree_not_null", ondelete="set null")
 
     _mfi_lending_client_unique = models.Constraint(
         "unique(mfi_lending_client_id)",
@@ -223,8 +228,6 @@ class ResPartner(models.Model):
                     missing.append(self.env._("National ID"))
                 if "passport_photo" not in kinds:
                     missing.append(self.env._("Passport photo"))
-            if not kinds & {"mpesa_statement", "bank_statement"}:
-                missing.append(self.env._("M-Pesa or bank statement (6 months)"))
             partner.mfi_documents_missing = ", ".join(missing)
             partner.mfi_documents_complete = not missing
 
@@ -289,6 +292,10 @@ class ResPartner(models.Model):
                 vals.update(mfi_consent_at=fields.Datetime.now(), mfi_consent_by=self.env.uid)
         partners = super().create(vals_list)
         partners._assign_mfi_client_no()
+        for partner in partners.filtered(lambda p: p.is_mfi_client and p.mfi_lead_id):
+            lead = partner.mfi_lead_id.sudo()
+            if not lead.partner_id.is_mfi_client:
+                lead.partner_id = partner
         rules.audit(self.env, "client.created", partners.filtered("is_mfi_client"))
         return partners
 

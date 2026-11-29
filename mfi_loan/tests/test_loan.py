@@ -5,7 +5,7 @@ from freezegun import freeze_time
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import tagged
 
-from .common import MfiCase
+from .common import FILE, MfiCase
 
 
 @tagged("post_install", "-at_install")
@@ -58,6 +58,9 @@ class TestLoan(MfiCase):
             loan.action_submit()
         loan.write({"vehicle_reg_no": "KDA 1A", "vehicle_make": "Toyota", "vehicle_model": "Vitz",
                     "vehicle_year": "2015"})
+        with self.assertRaisesRegex(UserError, "statement"):
+            loan.action_submit()
+        loan.write({"document_ids": [(0, 0, {"kind": "mpesa_statement", "file": FILE, "file_name": "s.pdf"})]})
         loan.action_submit()
         self.assertEqual(loan.state, "pending_information")
 

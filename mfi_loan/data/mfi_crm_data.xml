@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- Onboarding opens once an opportunity is qualified. Change it per stage in
+         CRM > Configuration > Stages ("Ready for onboarding"). -->
+    <record id="crm.stage_lead2" model="crm.stage" forcecreate="False">
+        <field name="mfi_onboarding" eval="True"/>
+    </record>
+    <record id="crm.stage_lead3" model="crm.stage" forcecreate="False">
+        <field name="mfi_onboarding" eval="True"/>
+    </record>
+    <record id="crm.stage_lead4" model="crm.stage" forcecreate="False">
+        <field name="mfi_onboarding" eval="True"/>
+    </record>
+</odoo>

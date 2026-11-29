@@ -4,6 +4,7 @@ from . import mfi_fee
 from . import res_company
 from . import res_partner
 from . import res_partner_lending
+from . import crm_lead
 from . import account
 from . import mfi_loan
 from . import mfi_collection

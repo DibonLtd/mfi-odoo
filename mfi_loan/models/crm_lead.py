@@ -1,0 +1,136 @@
+"""CRM as the front of onboarding: an enquiry is a lead, worked through the
+pipeline; once qualified it is onboarded as a client, then gets loan
+applications, as an opportunity gets quotations in Sales. The client keeps
+the opportunity it came from, sent to the lending service as ``leadRef``."""
+
+from odoo import api, fields, models
+from odoo.exceptions import UserError
+
+from . import rules
+
+LEAD_REF_PREFIX = "odoo-lead-"
+
+
+def lead_ref(lead):
+    """The reference the lending service keeps for an Odoo lead (contract: leadRef)."""
+    return f"{LEAD_REF_PREFIX}{lead.id}" if lead else None
+
+
+def split_name(name):
+    """First, middle and last name from one name."""
+    parts = (name or "").split()
+    if len(parts) < 2:
+        return (parts[0] if parts else False), False, False
+    return parts[0], " ".join(parts[1:-1]) or False, parts[-1]
+
+
+class CrmStage(models.Model):
+    _inherit = "crm.stage"
+
+    mfi_onboarding = fields.Boolean(
+        "Ready for onboarding",
+        help="Opportunities in this stage can be onboarded as microfinance clients.")
+
+
+class CrmLead(models.Model):
+    _inherit = "crm.lead"
+
+    mfi_lead_ref = fields.Char("Lead reference", compute="_compute_mfi_lead_ref",
+                               help="Sent to the lending service with the client made from this lead.")
+    mfi_can_onboard = fields.Boolean(related="stage_id.mfi_onboarding")
+    mfi_is_client = fields.Boolean("Onboarded", compute="_compute_mfi_is_client")
+    mfi_loan_ids = fields.One2many("mfi.loan", "lead_id", "Loan applications")
+    mfi_loan_count = fields.Integer(compute="_compute_mfi_loan_count")
+
+    def _compute_mfi_lead_ref(self):
+        for lead in self:
+            lead.mfi_lead_ref = lead_ref(lead) if lead.id else False
+
+    @api.depends("partner_id.is_mfi_client")
+    def _compute_mfi_is_client(self):
+        for lead in self:
+            lead.mfi_is_client = lead.partner_id.sudo().is_mfi_client
+
+    @api.depends("mfi_loan_ids")
+    def _compute_mfi_loan_count(self):
+        counts = dict(self.env["mfi.loan"].sudo()._read_group(
+            [("lead_id", "in", self.ids)], ["lead_id"], ["__count"]))
+        for lead in self:
+            lead.mfi_loan_count = counts.get(lead, 0)
+
+    def _mfi_client_form(self, res_id=False, context=None):
+        return {
+            "type": "ir.actions.act_window",
+            "res_model": "res.partner",
+            "view_mode": "form",
+            "views": [(self.env.ref("mfi_loan.mfi_client_view_form").id, "form")],
+            "res_id": res_id,
+            "context": context or {},
+        }
+
+    def action_mfi_onboard(self):
+        """Open a new client form filled from the opportunity. Saving it links the two."""
+        self.ensure_one()
+        rules.check(self.env, "clients.write")
+        if self.mfi_is_client:
+            return self.action_mfi_open_client()
+        if not self.active or self.type != "opportunity" or not self.stage_id.mfi_onboarding:
+            raise UserError(self.env._(
+                "Move the opportunity to a stage that is ready for onboarding (Qualified) first."))
+        context = {"default_is_mfi_client": True, "default_mfi_client_type": "individual",
+                   "mfi_lead_id": self.id}
+        return dict(self._mfi_client_form(context=context), name=self.env._("Onboard client"))
+
+    def _mfi_client_defaults(self):
+        """A new client's details, from the opportunity (ResPartner.default_get).
+
+        Through default_get rather than default_* context keys, which would also
+        fill the form's lines (a next of kin's phone and email)."""
+        self.ensure_one()
+        name = self.contact_name or self.partner_id.name or self.partner_name
+        first, middle, last = split_name(name)
+        values = {
+            "name": name, "mfi_first_name": first, "mfi_middle_name": middle, "mfi_last_name": last,
+            "phone": self.phone or self.partner_id.phone,
+            "email": self.email_from or self.partner_id.email,
+            "mfi_town": self.city or self.partner_id.city,
+            "mfi_lead_id": self.id,
+        }
+        return {key: value for key, value in values.items() if value}
+
+    def action_mfi_open_client(self):
+        self.ensure_one()
+        return self._mfi_client_form(res_id=self.partner_id.id)
+
+    def action_mfi_new_loan(self):
+        self.ensure_one()
+        rules.check(self.env, "loans.create")
+        if not self.mfi_is_client:
+            raise UserError(self.env._("Onboard the client first."))
+        context = {"default_partner_id": self.partner_id.id, "default_lead_id": self.id}
+        if self.expected_revenue > 0:
+            context["default_principal"] = self.expected_revenue
+        return {"type": "ir.actions.act_window", "res_model": "mfi.loan", "view_mode": "form",
+                "name": self.env._("New loan application"), "context": context}
+
+    def action_mfi_view_loans(self):
+        self.ensure_one()
+        action = self.env["ir.actions.act_window"]._for_xml_id("mfi_loan.action_mfi_loan")
+        action["domain"] = [("lead_id", "=", self.id)]
+        action["context"] = {"default_partner_id": self.partner_id.id, "default_lead_id": self.id}
+        return action
+
+
+class ResPartner(models.Model):
+    _inherit = "res.partner"
+
+    @api.model
+    def default_get(self, fields):
+        values = super().default_get(fields)
+        lead_id = self.env.context.get("mfi_lead_id")
+        if lead_id and values.get("is_mfi_client"):
+            lead = self.env["crm.lead"].browse(lead_id).exists()
+            if lead:
+                defaults = lead._mfi_client_defaults()
+                values.update({k: v for k, v in defaults.items() if k in fields})
+        return values

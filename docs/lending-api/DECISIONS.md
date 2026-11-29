@@ -396,3 +396,66 @@ list, read and update a client).
 - When a step is built, nothing changes in Odoo: the call succeeds and the guard is never reached.
 - If the service later answers `501 not_implemented` for unbuilt steps, as the contract describes, the message already exists (`not_implemented`).
 - Roles: the service reads only `resource_access.lending-service.roles` (`client.read`, `client.create`, `client.update`, `client.phone`, `client.documents`, `client.submit`, `client.reveal`). Staff need these client roles in Keycloak, besides their Odoo groups.
+
+## D-023 · CRM in front of onboarding; the client keeps its lead (`leadRef`)
+
+**Decision.** An enquiry is a CRM lead, worked through Odoo's own pipeline.
+Once the opportunity reaches a stage marked **Ready for onboarding**
+(Qualified, Proposition and Won by default; set per stage in CRM →
+Configuration → Stages), **Onboard client** opens a new client form filled from
+it: name split into first, middle and last, phone, email, town. Saving it links
+both ways: the opportunity's customer is the client, and the client keeps the
+opportunity (`mfi_lead_id`, "Onboarded from"). Then **New loan application**
+on the opportunity opens an application for that client, with the
+opportunity's expected revenue as the amount. Applications are counted on the
+opportunity, as quotations are in Sales.
+
+- **`leadRef`.** "Create in lending service" sends `leadRef: "odoo-lead-<id>"` for a client onboarded from an opportunity (contract: `CreateClient.leadRef`, at most 100 characters), and nothing for one that was not. The opportunity shows its reference. Like the identity details, it cannot change once the client is in the service.
+- **Dependency.** `mfi_loan` now depends on `crm` (closes the "Blocked by" of LA-69).
+- **Rights.** Onboarding and new applications need the same Microfinance roles as on the client form. The opportunity fields on the client and the loan show only to people with CRM access.
+- **Not automatic.** Nothing marks the opportunity won or lost: the officer does, as in Sales.
+
+**Why.** Reuse Odoo's CRM (pipeline, activities, lost reasons, reports)
+instead of a lead model of our own. The lending service refuses a second
+client made from the same lead and names the first, so a reference that never
+changes is enough to find it.
+
+**Consequences.** On upgrade, CRM is installed if it was not, and a migration
+marks Qualified, Proposition and Won as ready for onboarding.
+
+## D-024 · M-Pesa and bank statements belong to each loan application
+
+**Decision.** Statements are no longer client documents. Every loan
+application needs its own fresh 6-month M-Pesa or bank statement, attached to
+the application. It is checked when the application goes to the officer and
+again before approval ("Still outstanding"). The client's documents are the ID
+and passport photo (individual), or the registration certificate and the
+director's ID (business).
+
+**Why.** A statement shows recent cash flow. One attached to the client at
+onboarding is stale by the next loan.
+
+**Consequences.** Statements already attached to a client stay there but no
+longer count: the next application needs a fresh one. Statements were never
+sent to the lending service, so the push is unchanged.
+
+## D-025 · The lending service opens Helpdesk tickets with an Odoo API key
+
+**Decision.** A new module `mfi_helpdesk` adds `POST /api/mfi/v1/tickets` (see
+[HELPDESK-API.md](HELPDESK-API.md)). The lending service signs each call with
+the API key of a dedicated portal user in the group *Microfinance: lending
+service API (open tickets)*. The key's scope (`mfi_helpdesk`) limits it to this
+route. The ticket is written as that user, with no other rights. A ticket names
+the service's `clientId`; when Odoo has that client, it is the ticket's
+customer. An `Idempotency-Key` makes retries safe. Errors are problem details
+with `code` and `field`, as in the lending API.
+
+**Why.** Odoo 20 checks bearer API keys on a route by itself
+(`auth="bearer"`, `bearer_scope`), so no token validation needs to be built.
+The kinds of ticket (complaint, query, request) are tags, because Odoo 20's
+Helpdesk has no ticket types.
+
+**Consequences.**
+- Revoke and rotate the key in Odoo (the user's Account Security tab).
+- If the lending service wants Keycloak for every call, replace the API key with a client-credentials token checked against the realm's keys. Only the controller's authentication changes.
+- The sample data's Helpdesk tickets now use tags too: they failed silently on Odoo 20.

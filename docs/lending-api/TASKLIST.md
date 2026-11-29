@@ -173,6 +173,14 @@ standard Odoo 20, with the loan type's defaults. Nobody computes anything by han
 - [ ] **LR-27** The audit log keeps security events only. Field changes go to `tracking` and `mail_tracking`; business events to the chatter.
 - [ ] **LR-28** The next-step box reads `_application_problems` and `_checklist_problems` instead of repeating them.
 
+## Requests from Roan Capital (2026-11-29)
+
+- [x] **RC-01** Statements on each loan application, not on the client: every application needs a fresh one (D-024). (uncommitted, 2026-11-29)
+- [x] **RC-02** CRM in front of onboarding: lead, pipeline, Onboard client when qualified, New loan application, `leadRef` to the lending service (D-023, LA-69). (uncommitted, 2026-11-29)
+- [x] **RC-03** An API for the lending service to open Helpdesk tickets: `mfi_helpdesk`, `POST /api/mfi/v1/tickets` (D-025, [HELPDESK-API.md](HELPDESK-API.md)). (uncommitted, 2026-11-29)
+- [ ] **RC-04** The lending service team confirms they send `leadRef` as given, and starts calling the ticket API. Hand over HELPDESK-API.md and a key per environment.
+- [ ] **RC-05** Staging: upgrade `mfi_loan` (installs CRM), install `mfi_helpdesk`, make the integration user and its key, run the setup check in HELPDESK-API.md.
+
 ## Phase 6 and later · Slices still to come
 
 Each stays as **local Odoo records until its API exists** (D-001). Each moves
@@ -188,7 +196,7 @@ reads and commands, then migrate or retire the local records.
 - [ ] **LA-66** Partners. **Blocked by:** API slice (partners).
 - [ ] **LA-67** Guarantors (JN-05). **Blocked by:** API slice.
 - [ ] **LA-68** Reveal personal data with step-up (`/reveal`, 501 in slice 1). **Blocked by:** Q-03.
-- [ ] **LA-69** Lead conversion: a CRM lead becomes a client with `leadRef` (staff-workspace rule 5). **Blocked by:** whether CRM joins the module's dependencies.
+- [x] **LA-69** Lead conversion: a CRM lead becomes a client with `leadRef` (staff-workspace rule 5). Onboard client from a qualified opportunity, then New loan application (D-023). (uncommitted, 2026-11-29)
 - [ ] **LA-70** Business clients onboarded through the API. **Blocked by:** API slice (business clients).
 - [ ] **LA-71** Dashboard figures from the API, not local loans. **Blocked by:** LA-60 to LA-64.
 - [ ] **LA-80** Purge the temporary local copy of personal data (closes the D-004 deviation). **Blocked by:** LA-60, LA-63, LA-64, or LA-68.

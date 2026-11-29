@@ -9,6 +9,7 @@ Dibon's Odoo 20 Enterprise add-ons for microfinance, deployed on Odoo.sh.
 | `auth_oidc/` | OCA's `auth_oidc` (Keycloak sign-in), ported from 19.0 to Odoo 20 until OCA publishes 20.0; tokens kept in the session only (docs/lending-api/DECISIONS.md D-021) |
 | `requirements.txt` | Python packages Odoo.sh installs on build (`python-jose` for `auth_oidc`) |
 | `mfi_loan/` | Microfinance Loans: clients, loan applications, approvals, disbursement, repayments |
+| `mfi_helpdesk/` | An API for the lending service to open Helpdesk tickets ([HELPDESK-API](docs/lending-api/HELPDESK-API.md)) |
 | `mfi_lending_api/` | Kapu lending connector: calls the lending service's staff API (settings, sign-in, errors, command log with idempotency keys) |
 | `mfi_loan_demo/` | Kenyan sample data for `mfi_loan`; install to load it, uninstall to remove it |
 | `Requirements/` | The lending service's API contract (`kapu-lending.v1.yaml`) and its WireMock stub (`lending.json`) |
@@ -20,9 +21,11 @@ administrator and the MFI team: [docs/lending-api/KEYCLOAK.md](docs/lending-api/
 
 ## Microfinance Loans (`mfi_loan`)
 
-> **Moving to the Kapu lending service.** Clients are onboarded through the
-> lending service's API: captured in Odoo, then *Create in lending service*,
-> then the onboarding screen (phone, documents, submit, checks). Everything
+> **Moving to the Kapu lending service.** Enquiries are CRM opportunities.
+> Once qualified, *Onboard client* captures the client in Odoo; *Create in
+> lending service* sends it with the lead's reference (`leadRef`); then the
+> onboarding screen (phone, documents, submit, checks), and *New loan
+> application* from the opportunity (D-023). Everything
 > else below is still local Odoo records until its API slice ships. See
 > [docs/lending-api/HANDOFF.md](docs/lending-api/HANDOFF.md).
 
@@ -55,8 +58,8 @@ with the portal's permissions (`mfi_loan/models/rules.py`):
    make, model, year) or the land (title number, location, registered owner).
 2. *Send to officer* → *Pending information*: refused while the client's
    documents (ID and passport photo, or a business's registration and
-   director's ID; 6 months of M-Pesa or bank statements), the guarantor or
-   the security are missing.
+   director's ID), the application's own fresh 6-month M-Pesa or bank
+   statement (D-024), the guarantor or the security are missing.
 3. *Send for approval*: refused, with what is outstanding, until the loan's
    documents (logbook, NTSA report and valuation; title deed and valuation;
    or the chattels mortgage agreement), the generated agreement, the signed

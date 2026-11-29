@@ -247,7 +247,7 @@ class _Loader:
                 "mfi_mpesa_cashflow_6m": income * 150, "mfi_bank_cashflow_6m": income * 40,
                 "mfi_current_loans_count": self._rng.choice([0, 0, 1]),
                 "mfi_next_of_kin_ids": [self._kin(surname), self._kin(surname)],
-                "mfi_document_ids": self._documents(["national_id", "passport_photo", "mpesa_statement"]),
+                "mfi_document_ids": self._documents(["national_id", "passport_photo"]),
                 **self._bank(name),
             })
         return self._register(client, "client")
@@ -267,8 +267,7 @@ class _Loader:
                 "mfi_mpesa_cashflow_6m": income * 160, "mfi_bank_cashflow_6m": income * 90,
                 "mfi_contact_name": director, "mfi_contact_designation": designation,
                 "mfi_contact_id_number": self._id_number(), "mfi_contact_phone": self._phone(),
-                "mfi_document_ids": self._documents(["business_registration", "national_id", "bank_statement",
-                                                     "kra_certificate"]),
+                "mfi_document_ids": self._documents(["business_registration", "national_id", "kra_certificate"]),
                 **self._bank(name),
             })
         return self._register(client, "client")
@@ -308,6 +307,9 @@ class _Loader:
                 "guarantor_name": f"{self._rng.choice(D.OTHER_NAMES)} {self._rng.choice(D.OTHER_NAMES)}",
                 "guarantor_id_number": str(self._rng.randint(10000000, 39999999)), "guarantor_phone": self._phone(),
                 **self._security(client, category, amount),
+                # Fresh statements with every application.
+                "document_ids": self._documents(
+                    ["bank_statement" if client.mfi_client_type == "business" else "mpesa_statement"]),
             })
         self._register(loan, "loan")
         if plan == "draft":

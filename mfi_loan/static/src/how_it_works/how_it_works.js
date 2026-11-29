@@ -31,6 +31,7 @@ const JOURNEY = [
         who: "Loan Officer, Credit Manager, Head Office",
         say: "Every loan starts with a client, an individual or a business, captured once and reused for every loan.",
         points: [
+            "From a qualified CRM opportunity: Onboard client fills the form and keeps the lead",
             "ID or registration number checked for format and never accepted twice",
             "Phone number, used later to match M-Pesa payments",
             "KRA PIN, addresses, business, bank, next of kin",
@@ -54,7 +55,8 @@ const JOURNEY = [
         title: "Collect the documents", who: "Loan Officer",
         say: "Odoo refuses to move on while anything is missing, and says exactly what is outstanding.",
         points: [
-            "Client: ID and passport photo, or registration and director's ID; 6 months of statements",
+            "Client: ID and passport photo, or registration and director's ID",
+            "Application: fresh 6-month M-Pesa or bank statement, every time",
             "Loan: logbook, NTSA report and valuation; title deed and valuation; or the chattels agreement",
             "Generated agreement, signed agreement and the house visit",
             "On a first loan, the upfront fee reference",

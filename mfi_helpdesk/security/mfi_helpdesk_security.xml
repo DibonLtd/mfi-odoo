@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- For the integration user whose API key the lending service holds. It gives
+         no access to any screen or record: the API opens tickets on its behalf. -->
+    <record id="group_lending_api" model="res.groups">
+        <field name="name">Microfinance: lending service API (open tickets)</field>
+        <field name="comment">Give this group to the integration user whose API key the Kapu lending service uses to open Helpdesk tickets. Nothing else is needed.</field>
+    </record>
+</odoo>

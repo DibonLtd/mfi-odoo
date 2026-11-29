@@ -4,6 +4,7 @@ from odoo import Command, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
 from . import rules
+from .res_partner import STATEMENT_KINDS
 from .rules import APPROVAL_CHAIN, SA, TERMS, r2
 
 STATES = [
@@ -49,6 +50,8 @@ class MfiLoan(models.Model):
         "res.partner", "Client", required=True, tracking=True, index=True,
         domain=[("is_mfi_client", "=", True)],
     )
+    lead_id = fields.Many2one("crm.lead", "Opportunity", index="btree_not_null", copy=False, tracking=True,
+                              ondelete="set null", help="The CRM opportunity this application comes from.")
     product_id = fields.Many2one("mfi.product", "Loan type", required=True, tracking=True)
     product_category = fields.Selection(related="product_id.category")
     principal = fields.Monetary(required=True, tracking=True)
@@ -323,6 +326,8 @@ class MfiLoan(models.Model):
         problems = []
         if not self.partner_id.mfi_documents_complete:
             problems.append(self.env._("Missing client documents: %s", self.partner_id.mfi_documents_missing))
+        if self._statement_missing():
+            problems.append(self.env._("Attach a fresh M-Pesa or bank statement (6 months) to this application"))
         if not (self.guarantor_name and self.guarantor_id_number and self.guarantor_phone):
             problems.append(self.env._("Guarantor name, ID number and phone are required"))
         category = self.product_id.category
@@ -347,6 +352,8 @@ class MfiLoan(models.Model):
         kinds = set(self.document_ids.mapped("kind"))
         labels = dict(self.env["mfi.client.document"]._fields["kind"].selection)
         problems = [labels[k] for k in LOAN_DOCUMENTS.get(self.product_id.category, ()) if k not in kinds]
+        if self._statement_missing():
+            problems.append(self.env._("M-Pesa or bank statement (6 months)"))
         if not self.agreement_generated_at:
             problems.append(self.env._("Loan agreement generated"))
         if "signed_agreement" not in kinds:
@@ -354,6 +361,10 @@ class MfiLoan(models.Model):
         if not (self.house_visit_date and self.house_visit_officer and self.house_visit_observations):
             problems.append(self.env._("House visit verification"))
         return problems
+
+    def _statement_missing(self):
+        """Each application needs its own statements: the client's earlier ones are stale."""
+        return not set(STATEMENT_KINDS) & set(self.document_ids.mapped("kind"))
 
     def _approval_problem(self):
         """Why the current user cannot decide this loan's current stage, or False."""

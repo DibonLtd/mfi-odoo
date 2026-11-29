@@ -23,6 +23,7 @@ from odoo.tools import BinaryBytes
 from odoo.addons.mfi_lending_api.services import LendingClient, LendingError, LendingRefusal
 
 from ..models import rules
+from ..models.crm_lead import lead_ref
 
 _logger = logging.getLogger(__name__)
 _lt = LazyTranslate(__name__)
@@ -62,8 +63,9 @@ def e164(phone):
 
 
 def create_body(partner):
-    """CreateClient from the local record. Only what the API takes."""
-    return {
+    """CreateClient from the local record. Only what the API takes; ``leadRef``
+    only for a client onboarded from a CRM opportunity."""
+    body = {
         "type": "INDIVIDUAL",
         "firstName": (partner.mfi_first_name or "").strip(),
         "middleName": (partner.mfi_middle_name or "").strip() or None,
@@ -75,6 +77,10 @@ def create_body(partner):
         "phone": e164(partner.phone),
         "consentToChecks": bool(partner.mfi_consent_to_checks),
     }
+    lead = partner.sudo().mfi_lead_id
+    if lead:
+        body["leadRef"] = lead_ref(lead)
+    return body
 
 
 def contact_patch(partner):

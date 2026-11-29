@@ -1,0 +1,117 @@
+"""CRM in front of onboarding, and statements on each application."""
+
+from odoo import Command
+from odoo.exceptions import AccessError, UserError
+from odoo.tests import tagged
+
+from ..services.lending import create_body
+from .common import FILE, MfiCase
+
+
+@tagged("post_install", "-at_install")
+class TestStatementsPerApplication(MfiCase):
+
+    def test_client_is_complete_without_statements(self):
+        self.assertTrue(self.client.mfi_documents_complete, self.client.mfi_documents_missing)
+
+    def test_application_needs_its_own_statement(self):
+        loan = self._new_loan()
+        loan.sudo().document_ids.unlink()
+        # A statement on the client is an old one: it does not count.
+        self.client.write({"mfi_document_ids": [
+            Command.create({"kind": "mpesa_statement", "file": FILE, "file_name": "old.pdf"})]})
+        self.assertIn("statement", loan.checklist_missing)
+        with self.assertRaisesRegex(UserError, "statement"):
+            loan.action_submit()
+        loan.write({"document_ids": [
+            Command.create({"kind": "bank_statement", "file": FILE, "file_name": "bank.pdf"})]})
+        self.assertNotIn("statement", loan.checklist_missing)
+        loan.action_submit()
+        self.assertEqual(loan.state, "pending_information")
+
+    def test_a_new_application_starts_without_statements(self):
+        loan = self._new_loan()
+        self.assertFalse(loan.copy().document_ids)
+
+
+@tagged("post_install", "-at_install")
+class TestCrmOnboarding(MfiCase):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.officer.write({"group_ids": [Command.link(cls.env.ref("sales_team.group_sale_salesman").id)]})
+        cls.new_stage = cls.env.ref("crm.stage_lead1")
+        cls.qualified = cls.env.ref("crm.stage_lead2")
+        cls.lead = cls.env["crm.lead"].with_user(cls.officer).create({
+            "name": "Chattels loan, KES 20,000", "type": "opportunity", "stage_id": cls.new_stage.id,
+            "contact_name": "Neema Achieng Odhiambo", "phone": "0722 111 222",
+            "email_from": "neema@example.com", "city": "Kisumu", "expected_revenue": 20000,
+        })
+
+    def _onboard(self):
+        """Press Onboard client and save the form it opens."""
+        action = self.lead.with_user(self.officer).action_mfi_onboard()
+        Partner = self.env["res.partner"].with_user(self.officer).with_context(action["context"])
+        return Partner.create({"mfi_id_number": "34567890", "mfi_id_type": "national_id"})
+
+    def test_stages_ready_for_onboarding(self):
+        self.assertFalse(self.new_stage.mfi_onboarding)
+        self.assertTrue(self.qualified.mfi_onboarding)
+
+    def test_onboarding_waits_for_a_qualified_opportunity(self):
+        with self.assertRaisesRegex(UserError, "Qualified"):
+            self.lead.with_user(self.officer).action_mfi_onboard()
+
+    def test_onboard_fills_the_client_from_the_lead_and_links_both(self):
+        self.lead.stage_id = self.qualified
+        action = self.lead.with_user(self.officer).action_mfi_onboard()
+        self.assertEqual(action["res_model"], "res.partner")
+        defaults = self.env["res.partner"].with_context(action["context"]).default_get(
+            ["name", "mfi_first_name", "mfi_middle_name", "mfi_last_name", "phone", "email", "mfi_town",
+             "mfi_lead_id", "is_mfi_client"])
+        self.assertEqual((defaults["mfi_first_name"], defaults["mfi_middle_name"], defaults["mfi_last_name"]),
+                         ("Neema", "Achieng", "Odhiambo"))
+        self.assertEqual((defaults["phone"], defaults["email"], defaults["mfi_town"]),
+                         ("0722 111 222", "neema@example.com", "Kisumu"))
+        self.assertEqual(defaults["mfi_lead_id"], self.lead.id)
+        # The next of kin's lines are not filled with the client's phone.
+        self.assertNotIn("default_phone", action["context"])
+
+        client = self._onboard()
+        self.assertTrue(client.is_mfi_client)
+        self.assertEqual(client.name, "Neema Achieng Odhiambo")
+        self.assertEqual(client.mfi_lead_id, self.lead)
+        self.assertEqual(self.lead.partner_id, client)
+        self.assertTrue(self.lead.mfi_is_client)
+        # Pressed again, it opens the client.
+        again = self.lead.with_user(self.officer).action_mfi_onboard()
+        self.assertEqual(again["res_id"], client.id)
+
+    def test_lead_ref_goes_to_the_lending_service(self):
+        self.lead.stage_id = self.qualified
+        client = self._onboard()
+        self.assertEqual(self.lead.mfi_lead_ref, f"odoo-lead-{self.lead.id}")
+        self.assertEqual(create_body(client)["leadRef"], f"odoo-lead-{self.lead.id}")
+        self.assertNotIn("leadRef", create_body(self.client))
+
+    def test_loan_application_from_the_opportunity(self):
+        with self.assertRaisesRegex(UserError, "Onboard"):
+            self.lead.with_user(self.officer).action_mfi_new_loan()
+        self.lead.stage_id = self.qualified
+        client = self._onboard()
+        action = self.lead.with_user(self.officer).action_mfi_new_loan()
+        self.assertEqual(action["context"]["default_principal"], 20000)
+        loan = self._new_loan(client=client, by=self.officer)
+        loan.lead_id = self.lead
+        self.assertEqual(self.lead.mfi_loan_count, 1)
+        self.assertEqual(self.lead.with_user(self.officer).action_mfi_view_loans()["domain"],
+                         [("lead_id", "=", self.lead.id)])
+
+    def test_only_onboarding_roles_onboard(self):
+        self.lead.stage_id = self.qualified
+        salesman = self.env["res.users"].create({
+            "name": "Sales only", "login": "sales_only",
+            "group_ids": [Command.set([self.env.ref("sales_team.group_sale_salesman").id])]})
+        with self.assertRaises(AccessError):
+            self.lead.with_user(salesman).action_mfi_onboard()

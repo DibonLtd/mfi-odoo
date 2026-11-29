@@ -26,7 +26,7 @@ QUIET = {"tracking_disable": True, "mail_create_nolog": True, "mail_create_nosub
 # Deleted first to last when the sample data is removed.
 UNLOAD_ORDER = [
     "account.payment", "account.move", "account.journal", "account.account",
-    "helpdesk.ticket", "helpdesk.sla", "helpdesk.team", "helpdesk.ticket.type",
+    "helpdesk.ticket", "helpdesk.sla", "helpdesk.team", "helpdesk.tag",
     "crm.lead", "crm.team", "crm.lost.reason", "utm.source",
     "hr.employee", "hr.job", "hr.department", "hr.work.location",
 ]
@@ -210,8 +210,9 @@ class AppsLoader:
                 "name": "Resolve within 30 days, CBK reg 40 (sample)", "team_id": team.id,
                 "stage_id": solved.id, "time": 22 * hours, "exclude_stage_ids": [],
             }), "sla")
-        types = {name: self._register(self.env["helpdesk.ticket.type"].create({"name": f"{name} (sample)"}),
-                                      "ticket_type") for name in D.TICKET_TYPES}
+        # Odoo 20's Helpdesk has no ticket types: the kind is a tag.
+        types = {name: self._register(self.env["helpdesk.tag"].create({"name": f"{name} (sample)"}),
+                                      "ticket_tag") for name in D.TICKET_TYPES}
         Ticket = self.env["helpdesk.ticket"]
         tickets, reached = Ticket, {}
         for client_index, subject, kind, description, outcome, days_ago, priority in D.TICKETS:
@@ -220,7 +221,7 @@ class AppsLoader:
             with self.loader._on(opened):
                 ticket = Ticket.create({
                     "name": subject, "team_id": team.id, "partner_id": client.id,
-                    "ticket_type_id": types[kind].id, "priority": priority,
+                    "tag_ids": [Command.set(types[kind].ids)], "priority": priority,
                     "description": f"<p>{description}</p>",
                     "user_id": (staff["collections"] if "collect" in subject.lower() or "pay" in subject.lower()
                                 else staff["credit"]).id,

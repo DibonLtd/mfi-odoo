@@ -69,7 +69,7 @@ class LendingSetup(MfiCase):
             "mfi_document_ids": [
                 (0, 0, {"kind": "national_id", "file": PDF, "file_name": "id.pdf"}),
                 (0, 0, {"kind": "passport_photo", "file": PNG, "file_name": "photo.png"}),
-                (0, 0, {"kind": "mpesa_statement", "file": PDF, "file_name": "statement.pdf"}),
+                (0, 0, {"kind": "other", "file": PDF, "file_name": "tenancy.pdf"}),
             ],
             **extra,
         })
@@ -136,7 +136,7 @@ class TestLendingOnboarding(LendingSetup):
         calls = [(c["method"], c["url"].removeprefix(STUB_URL)) for c in transport.calls]
         self.assertEqual(calls[:3], [("POST", "/v1/clients"), ("GET", f"/v1/clients/{LENDING_ID}"),
                                      ("PATCH", f"/v1/clients/{LENDING_ID}")])
-        # The ID and the photo go; the M-Pesa statement is a loan document, kept local.
+        # The ID and the photo go; a kind the service does not take stays local.
         uploads = [c for c in transport.calls if c["url"].endswith("/documents")]
         self.assertEqual(sorted(json.loads(c["body"])["documentType"] for c in uploads),
                          ["CLIENT_PHOTO", "ID_DOCUMENT"])
@@ -257,8 +257,8 @@ class TestLendingOnboarding(LendingSetup):
         self.assertTrue(stored)
         self.assertFalse(any(d.file for d in stored))
         self.assertTrue(self.amani.mfi_documents_complete)  # still counts for local loans
-        statement = self.amani.mfi_document_ids.filtered(lambda d: d.kind == "mpesa_statement")
-        self.assertTrue(statement.file)
+        other = self.amani.mfi_document_ids.filtered(lambda d: d.kind == "other")
+        self.assertTrue(other.file)
 
     def test_read_shows_held_without_reasons(self):
         client = self._pushed()

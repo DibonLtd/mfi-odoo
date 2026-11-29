@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- The opportunity: onboard the client once qualified, then its loan applications
+         (as Sales' "New Quotation"). -->
+    <record id="crm_lead_view_form_mfi" model="ir.ui.view">
+        <field name="name">crm.lead.form.mfi</field>
+        <field name="model">crm.lead</field>
+        <field name="inherit_id" ref="crm.crm_lead_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//button[@name='action_set_won_rainbowman']" position="before">
+                <field name="mfi_can_onboard" invisible="1"/>
+                <field name="mfi_is_client" invisible="1"/>
+                <button name="action_mfi_onboard" type="object" string="Onboard client" class="oe_highlight"
+                        invisible="type == 'lead' or not active or mfi_is_client or not mfi_can_onboard"
+                        groups="mfi_loan.group_mfi_admin,mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_credit_manager,mfi_loan.group_mfi_loan_officer"/>
+                <button name="action_mfi_new_loan" type="object" string="New loan application" class="oe_highlight"
+                        invisible="type == 'lead' or not active or not mfi_is_client"
+                        groups="mfi_loan.group_mfi_admin,mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_credit_manager,mfi_loan.group_mfi_loan_officer"/>
+            </xpath>
+            <button name="action_schedule_meeting" position="after">
+                <button name="action_mfi_open_client" type="object" class="oe_stat_button" icon="badge"
+                        invisible="not mfi_is_client" string="Client" groups="mfi_loan.group_mfi_user"/>
+                <button name="action_mfi_view_loans" type="object" class="oe_stat_button" icon="payments"
+                        invisible="not mfi_is_client and not mfi_loan_count" groups="mfi_loan.group_mfi_user">
+                    <field name="mfi_loan_count" widget="statinfo" string="Applications"/>
+                </button>
+            </button>
+            <xpath expr="//field[@name='tag_ids']" position="after">
+                <field name="mfi_lead_ref" invisible="not id or type == 'lead'"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="crm_stage_view_form_mfi" model="ir.ui.view">
+        <field name="name">crm.stage.form.mfi</field>
+        <field name="model">crm.stage</field>
+        <field name="inherit_id" ref="crm.crm_stage_form"/>
+        <field name="arch" type="xml">
+            <field name="is_won" position="after">
+                <field name="mfi_onboarding"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="crm_stage_view_list_mfi" model="ir.ui.view">
+        <field name="name">crm.stage.list.mfi</field>
+        <field name="model">crm.stage</field>
+        <field name="inherit_id" ref="crm.crm_stage_tree"/>
+        <field name="arch" type="xml">
+            <field name="is_won" position="after">
+                <field name="mfi_onboarding" optional="show"/>
+            </field>
+        </field>
+    </record>
+</odoo>

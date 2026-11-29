@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="helpdesk_ticket_view_form_mfi" model="ir.ui.view">
+        <field name="name">helpdesk.ticket.form.mfi</field>
+        <field name="model">helpdesk.ticket</field>
+        <field name="inherit_id" ref="helpdesk.helpdesk_ticket_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='tag_ids']" position="after">
+                <field name="mfi_lending_client_id" invisible="not mfi_lending_client_id"/>
+                <field name="mfi_source_ref" invisible="not mfi_source_ref"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

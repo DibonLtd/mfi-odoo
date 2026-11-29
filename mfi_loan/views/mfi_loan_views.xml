@@ -83,6 +83,9 @@
                         <group string="Application">
                             <field name="partner_id" readonly="state not in ('draft', 'pending_information')"
                                    context="{'default_is_mfi_client': True}"/>
+                            <field name="lead_id" readonly="state not in ('draft', 'pending_information')"
+                                   domain="[('type', '=', 'opportunity'), ('partner_id', '=', partner_id)]"
+                                   options="{'no_create': True}" groups="sales_team.group_sale_salesman"/>
                             <field name="product_id" readonly="state not in ('draft', 'pending_information')"
                                    options="{'no_create': True}"/>
                             <field name="principal" readonly="state not in ('draft', 'pending_information')"/>
@@ -172,6 +175,7 @@
                                 </group>
                             </group>
                             <separator string="Loan documents"/>
+                            <p class="text-muted">Attach a fresh M-Pesa or bank statement (6 months) to every application, with the security documents.</p>
                             <field name="document_ids" context="{'default_partner_id': partner_id}"
                                    readonly="state not in ('draft', 'pending_information')">
                                 <list editable="bottom">

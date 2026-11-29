@@ -33,7 +33,7 @@ class TestControls(MfiCase, SMSCase):
         loan = self._active(self._new_loan(), days_ago=3)
         payment = self._pay(loan, 1000, "AUD1")
         actions = self._actions(loan)
-        self.assertEqual(actions.count("document.uploaded"), 2)
+        self.assertEqual(actions.count("document.uploaded"), 3)  # the statement, then two at the checklist
         self.assertEqual([a for a in actions if a != "document.uploaded"], [
             "loan.created", "loan.sent_to_officer", "loan.agreement_generated", "loan.submitted",
             "loan.approved", "loan.approved", "loan.approved", "loan.disbursed", "payment.recorded",

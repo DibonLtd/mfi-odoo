@@ -1,9 +1,9 @@
 {
     "name": "Microfinance Loans",
-    "version": "20.0.0.6.0",
+    "version": "20.0.0.7.0",
     "summary": "Clients, loan applications, approvals, disbursement and repayments for a lender",
     "description": """
-Roan Capital's lending in Odoo: clients, loan applications, approvals,
+Roan Capital's lending in Odoo: enquiries in CRM, clients, loan applications, approvals,
 disbursement, repayments and collections. Clients are onboarded through the
 Kapu lending service; loans are booked in Odoo Accounting (loan invoices with
 daily instalments, payments, default interest, follow-up reminders) until they
@@ -13,12 +13,13 @@ link. Sample data: the mfi_loan_demo module.
     "category": "Accounting/Microfinance",
     "author": "Dibon",
     "license": "LGPL-3",
-    "depends": ["mail", "contacts", "sms", "auth_totp_mail", "account_accountant", "account_followup", "mfi_lending_api"],
+    "depends": ["mail", "contacts", "sms", "auth_totp_mail", "account_accountant", "account_followup", "crm", "mfi_lending_api"],
     "data": [
         "security/mfi_security.xml",
         "security/ir.access.csv",
         "data/mfi_data.xml",
         "data/mfi_accounting_data.xml",
+        "data/mfi_crm_data.xml",
         "wizard/mfi_loan_wizard_views.xml",
         "report/mfi_loan_agreement.xml",
         "data/mfi_mail_data.xml",
@@ -30,6 +31,7 @@ link. Sample data: the mfi_loan_demo module.
         "views/mfi_guide_views.xml",
         "views/mfi_settings_views.xml",
         "views/res_partner_views.xml",
+        "views/crm_lead_views.xml",
         "views/mfi_dashboard_views.xml",
         "views/mfi_audit_views.xml",
         "data/mfi_guide_data.xml",

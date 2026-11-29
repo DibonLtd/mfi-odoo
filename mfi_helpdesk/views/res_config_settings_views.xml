@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_config_settings_view_form_mfi_helpdesk" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.mfi.helpdesk</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="mfi_lending_api.res_config_settings_view_form_mfi_lending"/>
+        <field name="arch" type="xml">
+            <block name="mfi_lending_connection" position="after">
+                <block title="Tickets from the lending service" name="mfi_helpdesk">
+                    <setting string="Helpdesk team"
+                             help="The lending service opens tickets through Odoo's API (POST /api/mfi/v1/tickets), with the API key of a user in the group 'Microfinance: lending service API'.">
+                        <field name="mfi_helpdesk_team_id" options="{'no_create': True}"/>
+                    </setting>
+                </block>
+            </block>
+        </field>
+    </record>
+</odoo>

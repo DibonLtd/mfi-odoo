@@ -45,7 +45,7 @@ class MfiCase(TransactionCase):
             "mfi_id_number": id_number,
             "mfi_document_ids": [
                 (0, 0, {"kind": kind, "file": FILE, "file_name": f"{kind}.pdf"})
-                for kind in ("national_id", "passport_photo", "mpesa_statement")
+                for kind in ("national_id", "passport_photo")
             ],
             **extra,
         })
@@ -56,6 +56,7 @@ class MfiCase(TransactionCase):
             "partner_id": (client or self.client).id, "product_id": product.id, "principal": principal,
             "term": term, "guarantor_name": "Guarantor", "guarantor_id_number": "87654321",
             "guarantor_phone": "0722000000",
+            "document_ids": [(0, 0, {"kind": "mpesa_statement", "file": FILE, "file_name": "statement.pdf"})],
         }
         if product.category == "chattels":
             vals.update(chattels_location="Thika",

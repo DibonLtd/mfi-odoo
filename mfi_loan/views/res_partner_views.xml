@@ -152,6 +152,7 @@
                             </field>
                         </page>
                         <page string="Documents" name="documents">
+                            <p class="text-muted">M-Pesa and bank statements go on each loan application: every application needs fresh ones.</p>
                             <field name="mfi_document_ids">
                                 <list editable="bottom">
                                     <field name="kind"/>
@@ -167,6 +168,7 @@
                         <page string="Lending service" name="lending" invisible="mfi_client_type == 'business'">
                             <group>
                                 <field name="mfi_lending_sync"/>
+                                <field name="mfi_lead_id" invisible="not mfi_lead_id" groups="sales_team.group_sale_salesman"/>
                                 <field name="mfi_lending_client_id" invisible="not mfi_lending_client_id"/>
                                 <field name="mfi_lending_pushed_at" invisible="not mfi_lending_pushed_at"/>
                                 <field name="mfi_lending_pushed_by" invisible="not mfi_lending_pushed_by"/>
