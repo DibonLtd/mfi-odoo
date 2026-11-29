@@ -20,6 +20,8 @@ through a password manager or another secure channel, never by email or chat.
 
 ---
 
+> **Step-by-step setup, as done on staging and to repeat on production:** [SSO-RUNBOOK.md](SSO-RUNBOOK.md).
+
 ## A · From the Keycloak administrator (DigitalOcean)
 
 1. **The realm.** Its name and its issuer URL, `https://<keycloak-host>/realms/<realm>`.
