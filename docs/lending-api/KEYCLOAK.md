@@ -118,3 +118,17 @@ Then, signed in through Keycloak, press **Test connection**.
 - **At sign-in.** Keycloak returns an access token and a refresh token. They stay in the person's Odoo session (server side), never on the user record. Odoo's own sign-in check uses a random one-time secret instead (D-021).
 - **For each MFI call.** Odoo renews the person's access token with the refresh token when it is about to expire, then exchanges it for a token addressed to the lending service. That token is kept in the session until it expires.
 - **When the Keycloak session ends** (idle or signed out), the next MFI call asks the person to sign in again. Odoo pages keep working until Odoo's own session ends.
+
+## Login page: what is shown
+
+Each way in is hidden on its own. Hidden ways still work; nothing is removed.
+
+| Way in | Switch |
+|---|---|
+| Email and password form | Settings → General Settings → Integrations → **Hide password login** |
+| Passkey button | Settings → General Settings → Integrations → **Hide passkey login** |
+| A provider's button (SSO, Odoo.com, …) | Settings → Users → OAuth Providers → **Show on login page**, per provider |
+
+- `/web/login?login_form=1` always shows every way in: an administrator's way in when Keycloak is down.
+- The password form is never hidden while no provider button is shown, so nobody is locked out.
+- Staff who don't use the MFI apps can keep signing in with a password or a passkey. Hide those only once every user has a Keycloak account.

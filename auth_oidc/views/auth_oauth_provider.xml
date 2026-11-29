@@ -12,12 +12,26 @@
                     placeholder="e.g from:to upn:email sub:user_id"
                 />
             </field>
+            <field name="enabled" position="after">
+                <field name="login_visible" />
+            </field>
             <field name="client_id" position="after">
                 <field name="client_secret" />
             </field>
             <field name="validation_endpoint" position="after">
                 <field name="token_endpoint" />
                 <field name="jwks_uri" />
+            </field>
+        </field>
+    </record>
+
+    <record model="ir.ui.view" id="view_oidc_provider_list">
+        <field name="name">auth.oidc.provider.list</field>
+        <field name="model">auth.oauth.provider</field>
+        <field name="inherit_id" ref="auth_oauth.view_oauth_provider_tree" />
+        <field name="arch" type="xml">
+            <field name="name" position="after">
+                <field name="login_visible" widget="boolean_toggle" />
             </field>
         </field>
     </record>

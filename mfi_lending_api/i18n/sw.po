@@ -272,3 +272,7 @@ msgstr "Huduma ya mikopo imeshindwa kufanya hili. Hakuna kilichofanywa mara mbil
 #: code:addons/mfi_lending_api/services/errors.py:0
 msgid "Lead"
 msgstr "Mwongozo"
+
+#. module: mfi_lending_api
+msgid "Sign in with SSO to use the lending service: log out, then use the SSO button on the login page."
+msgstr "Ingia kwa SSO ili kutumia huduma ya mikopo: toka, kisha tumia kitufe cha SSO kwenye ukurasa wa kuingia."

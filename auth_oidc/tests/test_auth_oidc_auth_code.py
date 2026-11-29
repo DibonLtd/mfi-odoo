@@ -437,13 +437,14 @@ class TestAuthOIDCAuthorizationCodeFlow(common.HttpCase):
         return session_store().get(self.opener.cookies["session_id"], keep_sid=True)
 
 
+
 @common.tagged("post_install", "-at_install")
-class TestSsoOnlyLoginPage(common.HttpCase):
-    """Dibon addition: the login page can show only the single sign-on button."""
+class TestLoginPageChoices(common.HttpCase):
+    """Dibon addition: each way in on the login page is hidden on its own."""
 
     def setUp(self):
         super().setUp()
-        self.env["auth.oauth.provider"].create({
+        self.sso = self.env["auth.oauth.provider"].create({
             "name": "Keycloak for the login page test",
             "client_id": "auth_oidc-login-page",
             "enabled": True,
@@ -454,11 +455,12 @@ class TestSsoOnlyLoginPage(common.HttpCase):
             "token_endpoint": "http://localhost:8080/realms/staff/protocol/openid-connect/token",
             "jwks_uri": "http://localhost:8080/realms/staff/protocol/openid-connect/certs",
         })
-        self.env["auth.oauth.provider"].create({
+        self.other = self.env["auth.oauth.provider"].create({
             "name": "Another provider", "client_id": "other", "enabled": True,
             "body": "Sign in with Other", "auth_endpoint": "https://other.example.invalid/auth",
             "validation_endpoint": "https://other.example.invalid/me",
         })
+        self.passkeys = "auth_passkey" in self.env.registry._init_modules
 
     def _page(self, query=""):
         self.authenticate(None, None)
@@ -466,31 +468,60 @@ class TestSsoOnlyLoginPage(common.HttpCase):
         self.assertEqual(response.status_code, 200)
         return response.text
 
-    def _sso_only(self, value):
-        self.env["res.config.settings"].create({"auth_oidc_sso_only": value}).execute()
+    def _settings(self, **values):
+        self.env["res.config.settings"].create(values).execute()
 
-    def test_full_page_by_default(self):
+    def test_everything_shown_by_default(self):
         page = self._page()
         self.assertIn('name="password"', page)
         self.assertIn("Sign in with Other", page)
         self.assertIn("Log in with SSO", page)
+        if self.passkeys:
+            self.assertIn("passkey_login_link", page)
 
-    def test_sso_only_hides_the_other_ways_in(self):
-        self._sso_only(True)
+    def test_password_hidden_alone(self):
+        self._settings(auth_oidc_hide_password=True)
+        page = self._page()
+        self.assertNotIn('name="password"', page)
+        self.assertNotIn("- or -", page)
+        self.assertIn("Log in with SSO", page)
+        self.assertIn("Sign in with Other", page)
+        if self.passkeys:
+            self.assertIn("passkey_login_link", page)
+
+    def test_passkey_hidden_alone(self):
+        self._settings(auth_oidc_hide_passkey=True)
+        page = self._page()
+        self.assertNotIn("passkey_login_link", page)
+        self.assertIn('name="password"', page)
+        self.assertIn("Sign in with Other", page)
+
+    def test_provider_hidden_alone(self):
+        self.other.login_visible = False
+        page = self._page()
+        self.assertNotIn("Sign in with Other", page)
+        self.assertIn("Log in with SSO", page)
+        self.assertIn('name="password"', page)
+        self.assertTrue(self.other.enabled)  # hidden, still usable
+
+    def test_only_sso_left(self):
+        self.other.login_visible = False
+        self._settings(auth_oidc_hide_password=True, auth_oidc_hide_passkey=True)
         page = self._page()
         self.assertIn("Log in with SSO", page)
-        self.assertNotIn('name="password"', page)
-        self.assertNotIn("Sign in with Other", page)
-        self.assertNotIn("passkey_login_link", page)
-        self.assertNotIn("- or -", page)
+        for gone in ('name="password"', "Sign in with Other", "passkey_login_link"):
+            self.assertNotIn(gone, page)
 
-    def test_administrator_can_still_reach_the_form(self):
-        self._sso_only(True)
+    def test_password_never_hidden_without_a_provider(self):
+        self.env["auth.oauth.provider"].search([]).login_visible = False
+        self._settings(auth_oidc_hide_password=True)
+        self.assertIn('name="password"', self._page())
+
+    def test_administrator_sees_everything(self):
+        self.other.login_visible = False
+        self._settings(auth_oidc_hide_password=True, auth_oidc_hide_passkey=True)
         page = self._page("?login_form=1")
         self.assertIn('name="password"', page)
         self.assertIn("Sign in with Other", page)
-
-    def test_setting_can_be_turned_off(self):
-        self._sso_only(True)
-        self._sso_only(False)
-        self.assertIn('name="password"', self._page())
+        if self.passkeys:
+            self.assertIn("passkey_login_link", page)

@@ -105,7 +105,7 @@ class TokenExchange:
         if cached and cached.get("expires", 0) - EXPIRY_MARGIN > time.time():
             return cached["token"]
         if not self.session.get(SUBJECT_TOKEN_KEY):
-            raise LendingRefusal(401, {"code": "unauthenticated", "detail": "no Keycloak sign-in in this session"})
+            raise LendingRefusal(401, {"code": "sso_required", "detail": "no Keycloak sign-in in this session"})
         client_secret = secret("client_secret")
         if not client_secret:
             raise LendingNotConfigured("the client secret (kapu_lending_client_secret in odoo.conf)")
@@ -127,7 +127,7 @@ class TokenExchange:
         is about to expire (Keycloak's are short-lived: access-keycloak S22)."""
         subject = self.session.get(SUBJECT_TOKEN_KEY)
         if not subject:
-            raise LendingRefusal(401, {"code": "unauthenticated", "detail": "no Keycloak sign-in in this session"})
+            raise LendingRefusal(401, {"code": "sso_required", "detail": "no Keycloak sign-in in this session"})
         if self.session.get(SUBJECT_EXPIRES_KEY, 0) - EXPIRY_MARGIN > time.time():
             return subject
         refresh = self.session.get(SUBJECT_REFRESH_KEY)

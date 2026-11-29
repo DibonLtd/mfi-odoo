@@ -17,7 +17,7 @@ from odoo.http import request, route
 from odoo.addons.auth_oauth.controllers.main import OAuthController, OAuthLogin
 
 from .. import session as keys
-from ..models.res_config_settings import SSO_ONLY_PARAM
+from ..models.res_config_settings import HIDE_PASSKEY_PARAM, HIDE_PASSWORD_PARAM
 
 _logger = logging.getLogger(__name__)
 
@@ -69,20 +69,24 @@ class OpenIDLogin(OAuthLogin):
     @route()
     def web_login(self, *args, **kw):
         response = super().web_login(*args, **kw)
-        if response.is_qweb and self._sso_only(kw):
-            response.qcontext["sso_only"] = True
-            response.qcontext["providers"] = [
-                p for p in response.qcontext.get("providers") or [] if p.get("flow") in OIDC_FLOWS
-            ]
+        if response.is_qweb:
+            response.qcontext.update(self._login_page_choices(kw, response.qcontext.get("providers") or []))
         return response
 
-    def _sso_only(self, kw):
-        """Single sign-on only (Dibon), unless the full page is asked for: an
-        administrator's way in when the identity provider is down. A posted
-        password form (a failed attempt) keeps showing it."""
+    def _login_page_choices(self, kw, providers):
+        """What the login page hides (Dibon): each way in on its own. Nothing is
+        hidden when the full page is asked for (an administrator's way in) or after
+        a posted password form (a failed attempt)."""
         if kw.get("login_form") or request.httprequest.method == "POST":
-            return False
-        return request.env["ir.config_parameter"].sudo().get_bool(SSO_ONLY_PARAM)
+            return {}
+        params = request.env["ir.config_parameter"].sudo()
+        shown = [p for p in providers if p.get("login_visible", True)]
+        return {
+            "providers": shown,
+            # Never hide the form while no provider is left to sign in with.
+            "hide_password": bool(shown) and params.get_bool(HIDE_PASSWORD_PARAM),
+            "hide_passkey": params.get_bool(HIDE_PASSKEY_PARAM),
+        }
 
 
 class OpenIDController(OAuthController):

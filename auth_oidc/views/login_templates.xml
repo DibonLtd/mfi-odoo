@@ -1,33 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- Single sign-on only (Dibon): hide, never remove, the other ways in. -->
-    <template id="login_sso_only" inherit_id="web.login" priority="40">
+    <!-- Dibon: each way in can be hidden on its own (never removed). -->
+    <template id="login_hide_password" inherit_id="web.login" priority="40">
         <xpath expr="//owl-component[@name='web.user_switch']" position="attributes">
-            <attribute name="t-if">not login and not sso_only</attribute>
+            <attribute name="t-if">not login and not hide_password</attribute>
         </xpath>
         <xpath expr="//form[@data-captcha='login']" position="attributes">
-            <attribute name="t-attf-class">oe_login_form #{'' if login or sso_only else 'd-none'}</attribute>
+            <attribute name="t-attf-class">oe_login_form #{'' if login or hide_password else 'd-none'}</attribute>
         </xpath>
         <xpath expr="//div[hasclass('field-login')]" position="attributes">
-            <attribute name="t-if">not sso_only</attribute>
+            <attribute name="t-if">not hide_password</attribute>
         </xpath>
         <xpath expr="//div[hasclass('o_caps_lock_warning')]" position="attributes">
-            <attribute name="t-if">not sso_only</attribute>
+            <attribute name="t-if">not hide_password</attribute>
         </xpath>
         <xpath expr="//div[hasclass('oe_login_buttons')]/button[@type='submit']" position="attributes">
-            <attribute name="t-if">not sso_only</attribute>
+            <attribute name="t-if">not hide_password</attribute>
         </xpath>
-        <xpath expr="//div[hasclass('oe_login_buttons')]/t[@t-if='debug']" position="attributes">
-            <attribute name="t-if">debug and not sso_only</attribute>
+        <xpath expr="//div[hasclass('oe_login_buttons')]/t[starts-with(@t-if, 'debug')]" position="attributes">
+            <attribute name="t-if">debug and not hide_password</attribute>
         </xpath>
     </template>
 
-    <template id="login_oauth_sso_only" inherit_id="web.login_oauth" priority="40">
+    <template id="login_oauth_hide" inherit_id="web.login_oauth" priority="40">
         <xpath expr="//div[@t-if='auth_btns']" position="before">
-            <t t-if="sso_only" t-set="auth_btns" t-value="providers or []"/>
+            <t t-if="hide_passkey" t-set="auth_btns"
+               t-value="[b for b in auth_btns if b.get('list_item_class') != 'passkey_login_link']"/>
         </xpath>
+        <!-- "or" separates the buttons from the form: not when the form is hidden -->
         <xpath expr="//div[@t-if='auth_btns']/em" position="attributes">
-            <attribute name="t-if">not sso_only</attribute>
+            <attribute name="t-if">not hide_password</attribute>
         </xpath>
     </template>
 </odoo>

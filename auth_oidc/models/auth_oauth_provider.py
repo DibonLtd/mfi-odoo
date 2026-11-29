@@ -48,6 +48,12 @@ class AuthOauthProvider(models.Model):
         string="Token URL", help="Required for OpenID Connect authorization code flow."
     )
     jwks_uri = fields.Char(string="JWKS URL", help="Required for OpenID Connect.")
+    # Dibon: hide a provider's button without disabling the provider.
+    login_visible = fields.Boolean(
+        string="Show on login page", default=True,
+        help="Off: the button is not on the login page, but the provider still "
+        "works, and its button shows at /web/login?login_form=1.",
+    )
 
     @api.ormcache("self.jwks_uri", "kid")
     def _get_keys(self, kid):

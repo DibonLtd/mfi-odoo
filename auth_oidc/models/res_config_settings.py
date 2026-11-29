@@ -1,18 +1,25 @@
-# Dibon addition to the 20.0 port: the login page can show only the OpenID Connect
-# providers. The other ways in stay installed and are only hidden.
+# Dibon addition to the 20.0 port: each way in on the login page can be hidden on
+# its own. Hidden is never removed: /web/login?login_form=1 shows them all.
 
 from odoo import fields, models
 
-SSO_ONLY_PARAM = "auth_oidc.sso_only"
+HIDE_PASSWORD_PARAM = "auth_oidc.hide_password_login"
+HIDE_PASSKEY_PARAM = "auth_oidc.hide_passkey_login"
 
 
 class ResConfigSettings(models.TransientModel):
     _inherit = "res.config.settings"
 
-    auth_oidc_sso_only = fields.Boolean(
-        string="Single sign-on only",
-        config_parameter=SSO_ONLY_PARAM,
-        help="The login page shows only the OpenID Connect providers (Keycloak). The "
-        "password form, passkeys and other providers are hidden, not removed: "
-        "an administrator still reaches them at /web/login?login_form=1.",
+    auth_oidc_hide_password = fields.Boolean(
+        string="Hide password login",
+        config_parameter=HIDE_PASSWORD_PARAM,
+        help="The login page does not show the email and password form. It still "
+        "works, and shows at /web/login?login_form=1. It is never hidden while no "
+        "provider is shown, so nobody is locked out.",
+    )
+    auth_oidc_hide_passkey = fields.Boolean(
+        string="Hide passkey login",
+        config_parameter=HIDE_PASSKEY_PARAM,
+        help="The login page does not show the passkey button. Passkeys still work, "
+        "and the button shows at /web/login?login_form=1.",
     )

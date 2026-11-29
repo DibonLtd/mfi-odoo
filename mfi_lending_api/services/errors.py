@@ -18,6 +18,7 @@ _lt = LazyTranslate(__name__)
 
 # The API's RefusalCode values (kapu-lending.v1.yaml), with what to tell staff.
 REFUSAL_MESSAGES = {
+    "sso_required": _lt("Sign in with SSO to use the lending service: log out, then use the SSO button on the login page."),
     "unauthenticated": _lt("The lending service did not accept your sign-in. Sign in again; if it persists, ask an administrator to check the connection."),
     "not_permitted": _lt("Your role in the lending service does not allow this."),
     "not_found": _lt("The lending service has no such record."),

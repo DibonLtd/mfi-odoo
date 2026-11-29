@@ -111,8 +111,9 @@ class TestLendingClient(LendingCase):
                 self.assertTrue(error.message(self.env))
                 self.assertIn(error.trace_id, error.message(self.env))
                 seen.add(error.code)
-        # not_implemented and request_not_supported have no stub mapping of their own
-        self.assertEqual(seen, set(REFUSAL_MESSAGES) - {"not_implemented", "request_not_supported"})
+        # not_implemented and request_not_supported have no stub mapping of their own;
+        # sso_required is Odoo's own (no Keycloak sign-in in the session)
+        self.assertEqual(seen, set(REFUSAL_MESSAGES) - {"not_implemented", "request_not_supported", "sso_required"})
 
     def test_refusal_extras(self):
         self.stub(createClient="client_already_exists", submitClient="documents_missing",
@@ -236,8 +237,9 @@ class TestLendingConfig(LendingCase):
                         token_url="https://kc.test/token", client_id="odoo")
         with self.assertRaises(LendingNotConfigured):
             auth.token_provider(cfg, None).token()  # a background job has no person
-        with self.assertRaises(LendingRefusal):
+        with self.assertRaises(LendingRefusal) as caught:
             auth.token_provider(cfg, {}).token()  # signed in without Keycloak
+        self.assertEqual(caught.exception.code, "sso_required")
         session = {auth.SUBJECT_TOKEN_KEY: "person-token", auth.SUBJECT_EXPIRES_KEY: __import__("time").time() + 300}
         answer = type("R", (), {"status_code": 200, "json": lambda self: {"access_token": "x1", "expires_in": 300}})()
         with patch.object(auth, "secret", return_value="s3cret"), \
