@@ -126,7 +126,7 @@ class TestCrmOnboarding(MfiCase):
     def test_the_steps_find_a_client_by_id(self):
         Partner = self.env["res.partner"].with_user(self.officer)
         self.assertEqual(Partner.mfi_client_with_id("12345678")["id"], self.client.id)
-        self.assertFalse(Partner.mfi_client_with_id("99999999"))
+        self.assertIs(Partner.mfi_client_with_id("99999999"), False)  # what the browser gets
         with self.assertRaises(AccessError):
             Partner.with_user(self.auditor).mfi_client_with_id("12345678")
 

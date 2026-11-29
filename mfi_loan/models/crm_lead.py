@@ -165,4 +165,6 @@ class ResPartner(models.Model):
         rules.check(self.env, "clients.write")
         client = self.sudo().search([("is_mfi_client", "=", True),
                                      ("mfi_id_number", "=", (id_number or "").strip())], limit=1)
-        return client and {"id": client.id, "name": client.display_name, "clientNo": client.mfi_client_no}
+        if not client:
+            return False  # not an empty recordset: the browser would read [] as "found"
+        return {"id": client.id, "name": client.display_name, "clientNo": client.mfi_client_no}
