@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Single sign-on only (Dibon): hide, never remove, the other ways in. -->
+    <template id="login_sso_only" inherit_id="web.login" priority="40">
+        <xpath expr="//owl-component[@name='web.user_switch']" position="attributes">
+            <attribute name="t-if">not login and not sso_only</attribute>
+        </xpath>
+        <xpath expr="//form[@data-captcha='login']" position="attributes">
+            <attribute name="t-attf-class">oe_login_form #{'' if login or sso_only else 'd-none'}</attribute>
+        </xpath>
+        <xpath expr="//div[hasclass('field-login')]" position="attributes">
+            <attribute name="t-if">not sso_only</attribute>
+        </xpath>
+        <xpath expr="//div[hasclass('o_caps_lock_warning')]" position="attributes">
+            <attribute name="t-if">not sso_only</attribute>
+        </xpath>
+        <xpath expr="//div[hasclass('oe_login_buttons')]/button[@type='submit']" position="attributes">
+            <attribute name="t-if">not sso_only</attribute>
+        </xpath>
+        <xpath expr="//div[hasclass('oe_login_buttons')]/t[@t-if='debug']" position="attributes">
+            <attribute name="t-if">debug and not sso_only</attribute>
+        </xpath>
+    </template>
+
+    <template id="login_oauth_sso_only" inherit_id="web.login_oauth" priority="40">
+        <xpath expr="//div[@t-if='auth_btns']" position="before">
+            <t t-if="sso_only" t-set="auth_btns" t-value="providers or []"/>
+        </xpath>
+        <xpath expr="//div[@t-if='auth_btns']/em" position="attributes">
+            <attribute name="t-if">not sso_only</attribute>
+        </xpath>
+    </template>
+</odoo>

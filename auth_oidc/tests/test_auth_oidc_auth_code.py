@@ -435,3 +435,62 @@ class TestAuthOIDCAuthorizationCodeFlow(common.HttpCase):
         from odoo.http.session import session_store  # noqa: PLC0415
 
         return session_store().get(self.opener.cookies["session_id"], keep_sid=True)
+
+
+@common.tagged("post_install", "-at_install")
+class TestSsoOnlyLoginPage(common.HttpCase):
+    """Dibon addition: the login page can show only the single sign-on button."""
+
+    def setUp(self):
+        super().setUp()
+        self.env["auth.oauth.provider"].create({
+            "name": "Keycloak for the login page test",
+            "client_id": "auth_oidc-login-page",
+            "enabled": True,
+            "body": "Log in with SSO",
+            "scope": "openid email",
+            "flow": "id_token_code",
+            "auth_endpoint": "http://localhost:8080/realms/staff/protocol/openid-connect/auth",
+            "token_endpoint": "http://localhost:8080/realms/staff/protocol/openid-connect/token",
+            "jwks_uri": "http://localhost:8080/realms/staff/protocol/openid-connect/certs",
+        })
+        self.env["auth.oauth.provider"].create({
+            "name": "Another provider", "client_id": "other", "enabled": True,
+            "body": "Sign in with Other", "auth_endpoint": "https://other.example.invalid/auth",
+            "validation_endpoint": "https://other.example.invalid/me",
+        })
+
+    def _page(self, query=""):
+        self.authenticate(None, None)
+        response = self.url_open("/web/login" + query)
+        self.assertEqual(response.status_code, 200)
+        return response.text
+
+    def _sso_only(self, value):
+        self.env["res.config.settings"].create({"auth_oidc_sso_only": value}).execute()
+
+    def test_full_page_by_default(self):
+        page = self._page()
+        self.assertIn('name="password"', page)
+        self.assertIn("Sign in with Other", page)
+        self.assertIn("Log in with SSO", page)
+
+    def test_sso_only_hides_the_other_ways_in(self):
+        self._sso_only(True)
+        page = self._page()
+        self.assertIn("Log in with SSO", page)
+        self.assertNotIn('name="password"', page)
+        self.assertNotIn("Sign in with Other", page)
+        self.assertNotIn("passkey_login_link", page)
+        self.assertNotIn("- or -", page)
+
+    def test_administrator_can_still_reach_the_form(self):
+        self._sso_only(True)
+        page = self._page("?login_form=1")
+        self.assertIn('name="password"', page)
+        self.assertIn("Sign in with Other", page)
+
+    def test_setting_can_be_turned_off(self):
+        self._sso_only(True)
+        self._sso_only(False)
+        self.assertIn('name="password"', self._page())

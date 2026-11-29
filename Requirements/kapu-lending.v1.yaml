@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Kapu lending staff API
-  version: 1.0.0-draft.3
+  version: 1.0.0-draft.6
   summary: The calls the Odoo staff workspace makes to Kapu lending. Slice 1, individual onboarding.
   description: |
     Draft for review (staff-api-plan.md, slice 1; conventions in docs/tasks/step-2-conventions.md).
@@ -21,15 +21,19 @@ info:
     first answer and never acts twice. A new key means a new action. The same key with a different body
     is refused (422 `idempotency_key_reused`).
 
-    **If-Match.** Editing a draft and submitting it send the `ETag` from the last read. If the client
-    changed since, the answer is 412 `stale_version`: read it again and show the person what changed.
+    **If-Match.** Editing a draft and submitting it send the `ETag` from the last read, exactly as given,
+    quotes included (`"3"`). If the client changed since, the answer is 412 `stale_version`: read it again
+    and show the person what changed.
 
     **Errors** are problem details (RFC 9457). Branch on `code`, show text for it in English or Swahili,
     and highlight `field` when there is one. `detail` is for developers and never holds personal data.
     Quote `traceId` when reporting a problem. Send a W3C `traceparent` header and the `traceId` is yours.
     Two codes can come from any call: `internal_error` (500: the service failed; retry later with the
     same `Idempotency-Key`) and `request_not_supported` (405, 406 or 415: a method, `Accept` or
-    `Content-Type` this path doesn't take, which means a bug on the caller's side).
+    `Content-Type` this path doesn't take, which means a bug on the caller's side). A call that needs
+    another Kapu service (identity, the vault, or Odoo's records through the back-office gateway) can
+    also answer 503 `dependency_unavailable`: that service is down or slow; nothing was done, so retry
+    shortly with the same `Idempotency-Key`.
 
     **Reads** are live: never store them. Each carries `fetchedAt`. Personal data is masked in lists
     and default reads: ID number, phone and KRA PIN keep their last 3 characters (`•••••345`), a date of
@@ -125,6 +129,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/NotPermitted' }
         '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
         '409':
           description: The client already exists, or the first request with this key is still running
           content:
@@ -164,6 +169,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/NotPermitted' }
         '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
       tags: [Clients]
@@ -176,7 +182,9 @@ paths:
         Every field `POST` takes can be changed except `leadRef`, `type` and `consentToChecks` (plan A1,
         accepted 26 Nov), so a draft returned for correction can be fixed here. A required field can't be
         cleared. A changed phone must be confirmed again. A changed ID is checked for duplicates like a
-        new client (409 `client_already_exists`). A field not listed in `UpdateClient` is refused with 400
+        new client (409 `client_already_exists`), and a changed ID type or number needs a new copy of the
+        ID: one stored before the change shows `countsTowardsChecklist: false`, and the checklist's
+        `document:ID_DOCUMENT` is not done until a new one is stored. A field not listed in `UpdateClient` is refused with 400
         `invalid_field`, naming it.
       parameters:
         - $ref: '#/components/parameters/IfMatch'
@@ -202,6 +210,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/NotPermitted' }
         '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: The client is no longer a draft, or another client already has the ID keyed in
@@ -221,7 +230,16 @@ paths:
       tags: [Phone verification]
       operationId: sendPhoneCode
       summary: Send a one-time code to the client's phone
-      description: ID-11. Resends are limited; the limits are configuration.
+      description: |
+        ID-11. The code goes to the phone on record; the identity service makes, sends and checks it.
+        A new code voids the earlier one. Codes are limited by identity, and each "not now" carries
+        `Retry-After`, `retryAfterSeconds` and `retryAt`: 429 `code_too_soon` (within a minute of the last
+        code), 429 `too_many_codes` (the working day's codes are used up), 409 `outside_working_hours`
+        (codes are sent and checked only 08:00 to 20:00 Nairobi time, Monday to Saturday, not on public
+        holidays; `send_phone_code` is still offered then, because lending doesn't know the holidays).
+        409 `wrong_state` when the phone is already confirmed or no phone is on record. 503
+        `dependency_unavailable` when identity or its messaging didn't take the code: nothing was sent
+        or counted, so retry with the same key. No body.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
@@ -236,17 +254,19 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/NotPermitted' }
         '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/WrongState' }
+        '409': { $ref: '#/components/responses/WrongStateOrOutsideWorkingHours' }
         '429':
-          description: Too many codes sent; try again after `retryAfterSeconds`
+          description: No code now; try again at `retryAt`
           headers:
             Retry-After: { $ref: '#/components/headers/RetryAfter' }
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
               examples:
-                too_many_requests: { $ref: '#/components/examples/TooManyRequests' }
+                code_too_soon: { $ref: '#/components/examples/CodeTooSoon' }
+                too_many_codes: { $ref: '#/components/examples/TooManyCodes' }
 
   /v1/clients/{clientId}/phone-verification/confirm:
     parameters:
@@ -255,7 +275,20 @@ paths:
       tags: [Phone verification]
       operationId: confirmPhoneCode
       summary: Check the code the client read out
-      description: Submit is refused until the phone is confirmed (JN-01 §3 k).
+      description: |
+        Submit is refused until the phone is confirmed (JN-01 §3 k).
+
+        **Each attempt is a new action:** send a new `Idempotency-Key` every time the person enters a
+        code (the body differs, so reusing a key is 422 `idempotency_key_reused`). Retrying the same
+        attempt after a timeout, with the same key, gets the first answer.
+
+        422 `code_incorrect` with `attemptsLeft`: ask the client to read it again; at `attemptsLeft: 0`
+        that was the last try and the code is void, so send a new one (`confirm_phone` is no longer
+        offered). 422 `code_expired`: the code has expired, or was voided after too many wrong tries;
+        send a new one. 409 `wrong_state`: no code was sent to the phone on record (a phone changed after
+        the code went out needs a new code), or the phone is already confirmed. 409
+        `outside_working_hours`: codes are checked only in working hours; the code stays valid until it
+        expires.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -277,8 +310,9 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/NotPermitted' }
         '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/WrongState' }
+        '409': { $ref: '#/components/responses/WrongStateOrOutsideWorkingHours' }
         '422':
           description: The code is wrong or has expired
           content:
@@ -295,7 +329,10 @@ paths:
       tags: [Documents]
       operationId: listDocuments
       summary: The client's documents and their state
-      description: Only `STORED` counts towards the checklist.
+      description: |
+        Read live from the vault, in any state, including uploads not yet completed. Only a `STORED`
+        document counts towards the checklist, and a copy of the ID only if it was stored after the ID type
+        or number last changed: `countsTowardsChecklist` says which.
       responses:
         '200':
           description: The client's documents
@@ -307,6 +344,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/NotPermitted' }
         '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       tags: [Documents]
@@ -314,7 +352,11 @@ paths:
       summary: Get an upload address for one document
       description: |
         Proposal, pending plan question 2. Send the file to `uploadUrl` with a PUT before
-        `uploadExpiresAt`, then call `.../complete`.
+        `uploadExpiresAt`, then call `.../complete`. Only the document types the institution's checklist
+        names, and the KRA PIN certificate (400 `invalid_field` on `documentType` otherwise); a KRA PIN
+        certificate needs the KRA PIN keyed in (422 `kra_pin_missing`). `contentType` is `image/jpeg`,
+        `image/png` or `application/pdf`. Only while `DRAFT` (409 `wrong_state`). A new upload of a type
+        already stored is allowed; any `STORED` one counts.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -336,6 +378,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/NotPermitted' }
         '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/WrongState' }
         '422':
@@ -354,7 +397,9 @@ paths:
       tags: [Documents]
       operationId: completeDocumentUpload
       summary: Say the file has been sent
-      description: The vault checks the file in quarantine; it becomes `STORED` or `REJECTED` (vault §4).
+      description: |
+        The vault checks the file in quarantine; it becomes `STORED` or `REJECTED` (vault §4). A document
+        that isn't this client's is 404. Completing one already completed returns it as it stands.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
@@ -369,6 +414,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/NotPermitted' }
         '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/WrongState' }
 
@@ -379,7 +425,12 @@ paths:
       tags: [Documents]
       operationId: sendUploadLink
       summary: Send the client a single-use upload link by SMS or email
-      description: Vault `POST /upload-links`; never WhatsApp attachments (vault §5).
+      description: |
+        Vault `POST /upload-links`; never WhatsApp attachments (vault §5). Only once the phone is confirmed,
+        since the link opens with a code sent to it (JN-01 §3 k): 409 `phone_not_confirmed` before then,
+        and `send_upload_link` is not offered. `SMS` goes to the confirmed phone; `EMAIL` to the email on
+        record (409 `wrong_state` on `email` when there is none). The documents the client sends appear in
+        `GET .../documents`. `sentTo` is masked.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -401,8 +452,9 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/NotPermitted' }
         '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/WrongState' }
+        '409': { $ref: '#/components/responses/UploadLinkRefused' }
 
   /v1/clients/{clientId}/submit:
     parameters:
@@ -431,6 +483,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/NotPermitted' }
         '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: Not ready to submit, or not a draft
@@ -467,6 +520,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/NotPermitted' }
         '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   /v1/clients/{clientId}/reveal:
@@ -591,6 +645,33 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
           examples:
             internal_error: { $ref: '#/components/examples/InternalError' }
+    UploadLinkRefused:
+      description: The phone is not confirmed, the client is not a draft, or there is no email for `EMAIL`
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            phone_not_confirmed: { $ref: '#/components/examples/UploadLinkPhoneNotConfirmed' }
+            wrong_state: { $ref: '#/components/examples/NoEmailOnRecord' }
+    DependencyUnavailable:
+      description: A Kapu service this call needs is down or slow; nothing was done. Retry shortly with the same `Idempotency-Key`
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            dependency_unavailable: { $ref: '#/components/examples/DependencyUnavailable' }
+    WrongStateOrOutsideWorkingHours:
+      description: The client's state doesn't allow this now, or it is outside working hours for phone codes
+      headers:
+        Retry-After:
+          description: With `outside_working_hours`, seconds until working hours start
+          schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            wrong_state: { $ref: '#/components/examples/WrongState' }
+            outside_working_hours: { $ref: '#/components/examples/OutsideWorkingHours' }
     NotFound:
       description: No such client or document
       content:
@@ -680,10 +761,13 @@ components:
         - code_expired
         - stale_version
         - if_match_required
-        - too_many_requests
+        - code_too_soon
+        - too_many_codes
+        - outside_working_hours
         - not_implemented
         - request_not_supported
         - internal_error
+        - dependency_unavailable
     Problem:
       type: object
       description: RFC 9457 problem details. Branch on `code`.
@@ -707,7 +791,14 @@ components:
           description: With `documents_missing`, the document types still needed
         retryAfterSeconds:
           type: integer
-          description: With `too_many_requests`, how long to wait
+          description: With `code_too_soon`, `too_many_codes` and `outside_working_hours`, how long to wait; also in `Retry-After`
+        retryAt:
+          type: string
+          format: date-time
+          description: With the same codes, when to try again
+        attemptsLeft:
+          type: integer
+          description: With `code_incorrect`, how many more tries the code takes; 0 means it is now void
     Address:
       type: object
       properties:
@@ -862,12 +953,16 @@ components:
         counts towards the checklist.
     Document:
       type: object
-      required: [id, documentType, state]
+      required: [id, documentType, state, countsTowardsChecklist]
       properties:
         id: { type: string, format: uuid }
         documentType: { type: string, description: 'A document catalogue type, for example ID_DOCUMENT, CLIENT_PHOTO, KRA_PIN_CERTIFICATE' }
         state: { $ref: '#/components/schemas/DocumentState' }
         rejectedReason: { type: [string, 'null'] }
+        countsTowardsChecklist:
+          type: boolean
+          description: |
+            `STORED`, and for the copy of the ID, stored after the ID type or number last changed
         updatedAt: { type: string, format: date-time }
     DocumentList:
       type: object
@@ -1107,9 +1202,9 @@ components:
     DocumentList:
       value:
         items:
-          - { id: 4f5a6b7c-8d9e-4f0a-9b1c-2d3e4f5a6b7c, documentType: KRA_PIN_CERTIFICATE, state: STORED, rejectedReason: null, updatedAt: '2026-11-24T07:23:30Z' }
-          - { id: 5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d, documentType: ID_DOCUMENT, state: STORED, rejectedReason: null, updatedAt: '2026-11-24T07:22:10Z' }
-          - { id: 6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e, documentType: CLIENT_PHOTO, state: RECEIVED, rejectedReason: null, updatedAt: '2026-11-24T07:24:51Z' }
+          - { id: 4f5a6b7c-8d9e-4f0a-9b1c-2d3e4f5a6b7c, documentType: KRA_PIN_CERTIFICATE, state: STORED, rejectedReason: null, countsTowardsChecklist: true, updatedAt: '2026-11-24T07:23:30Z' }
+          - { id: 5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d, documentType: ID_DOCUMENT, state: STORED, rejectedReason: null, countsTowardsChecklist: true, updatedAt: '2026-11-24T07:22:10Z' }
+          - { id: 6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e, documentType: CLIENT_PHOTO, state: RECEIVED, rejectedReason: null, countsTowardsChecklist: false, updatedAt: '2026-11-24T07:24:51Z' }
         fetchedAt: '2026-11-24T07:25:00Z'
     RequestDocumentUpload:
       value: { documentType: ID_DOCUMENT, contentType: image/jpeg, sizeBytes: 482113 }
@@ -1119,7 +1214,7 @@ components:
         uploadUrl: https://vault.example.invalid/uploads/5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d?token=example
         uploadExpiresAt: '2026-11-24T07:35:00Z'
     DocumentReceived:
-      value: { id: 5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d, documentType: ID_DOCUMENT, state: RECEIVED, rejectedReason: null, updatedAt: '2026-11-24T07:21:40Z' }
+      value: { id: 5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d, documentType: ID_DOCUMENT, state: RECEIVED, rejectedReason: null, countsTowardsChecklist: false, updatedAt: '2026-11-24T07:21:40Z' }
     SendUploadLink:
       value: { documentTypes: [ID_DOCUMENT, CLIENT_PHOTO], channel: SMS }
     UploadLinkSent:
@@ -1182,6 +1277,10 @@ components:
       value: { type: 'urn:kapu:problem:request_in_progress', title: Request still running, status: 409, detail: "The first request with this key has not finished; retry shortly with the same key.", instance: /v1/clients, code: request_in_progress, field: null, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
     WrongState:
       value: { type: 'urn:kapu:problem:wrong_state', title: Not allowed in this state, status: 409, detail: "This command is not allowed while the client is VERIFYING.", instance: /v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/submit, code: wrong_state, field: null, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    UploadLinkPhoneNotConfirmed:
+      value: { type: 'urn:kapu:problem:phone_not_confirmed', title: Phone not confirmed, status: 409, detail: "Confirm the phone with a one-time code before sending an upload link.", instance: /v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/upload-links, code: phone_not_confirmed, field: phone, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    NoEmailOnRecord:
+      value: { type: 'urn:kapu:problem:wrong_state', title: Not allowed in this state, status: 409, detail: "There is no email on record; add one first.", instance: /v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/upload-links, code: wrong_state, field: email, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
     PhoneNotConfirmed:
       value: { type: 'urn:kapu:problem:phone_not_confirmed', title: Phone not confirmed, status: 409, detail: "Confirm the client's phone before submitting.", instance: /v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/submit, code: phone_not_confirmed, field: phone, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
     DocumentsMissing:
@@ -1191,15 +1290,21 @@ components:
     IfMatchRequired:
       value: { type: 'urn:kapu:problem:if_match_required', title: If-Match required, status: 428, detail: "Send the ETag from your last read in If-Match.", instance: /v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11, code: if_match_required, field: null, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
     CodeIncorrect:
-      value: { type: 'urn:kapu:problem:code_incorrect', title: Code incorrect, status: 422, detail: "The code does not match; ask the client to read it again.", instance: /v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification/confirm, code: code_incorrect, field: code, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+      value: { type: 'urn:kapu:problem:code_incorrect', title: Code incorrect, status: 422, detail: "The code does not match; ask the client to read it again.", instance: /v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification/confirm, code: code_incorrect, field: code, traceId: 4bf92f3577b34da6a3ce929d0e0e4736, attemptsLeft: 4 }
     CodeExpired:
       value: { type: 'urn:kapu:problem:code_expired', title: Code expired, status: 422, detail: "The code has expired; send a new one.", instance: /v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification/confirm, code: code_expired, field: code, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
-    TooManyRequests:
-      value: { type: 'urn:kapu:problem:too_many_requests', title: Too many codes sent, status: 429, detail: "Wait before sending another code.", instance: /v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification, code: too_many_requests, field: null, traceId: 4bf92f3577b34da6a3ce929d0e0e4736, retryAfterSeconds: 60 }
+    CodeTooSoon:
+      value: { type: 'urn:kapu:problem:code_too_soon', title: Too soon for another code, status: 429, detail: "Wait before sending another code.", instance: /v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification, code: code_too_soon, field: null, traceId: 4bf92f3577b34da6a3ce929d0e0e4736, retryAfterSeconds: 60, retryAt: '2026-11-27T09:31:00Z' }
+    TooManyCodes:
+      value: { type: 'urn:kapu:problem:too_many_codes', title: No more codes today, status: 429, detail: "No more codes can be sent to this client today; try again on the next working day.", instance: /v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification, code: too_many_codes, field: null, traceId: 4bf92f3577b34da6a3ce929d0e0e4736, retryAfterSeconds: 81000, retryAt: '2026-11-28T05:00:00Z' }
+    OutsideWorkingHours:
+      value: { type: 'urn:kapu:problem:outside_working_hours', title: Outside working hours, status: 409, detail: "Codes are sent and checked from 08:00 to 20:00, Monday to Saturday, not on public holidays.", instance: /v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification, code: outside_working_hours, field: null, traceId: 4bf92f3577b34da6a3ce929d0e0e4736, retryAfterSeconds: 36000, retryAt: '2026-11-28T05:00:00Z' }
     NotImplemented:
       value: { type: 'urn:kapu:problem:not_implemented', title: Not built yet, status: 501, detail: "Revealing fields needs step-up, which is not yet specified (plan question 3).", instance: /v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/reveal, code: not_implemented, field: null, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
     RequestNotSupported:
       summary: 405, 406 or 415. Not listed on each call; it means a bug in the caller
       value: { type: 'urn:kapu:problem:request_not_supported', title: Request not supported, status: 405, detail: "This path does not take this method.", instance: /v1/clients, code: request_not_supported, field: null, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    DependencyUnavailable:
+      value: { type: 'urn:kapu:problem:dependency_unavailable', title: A service lending needs is unavailable, status: 503, detail: "The identity service could not be reached or could not send the code. Retry shortly with the same Idempotency-Key.", instance: /v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification, code: dependency_unavailable, field: null, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
     InternalError:
       value: { type: 'urn:kapu:problem:internal_error', title: Something went wrong, status: 500, detail: "The service failed. Retry later; quote the traceId if it persists.", instance: /v1/clients, code: internal_error, field: null, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }

@@ -17,8 +17,11 @@ from odoo.http import request, route
 from odoo.addons.auth_oauth.controllers.main import OAuthController, OAuthLogin
 
 from .. import session as keys
+from ..models.res_config_settings import SSO_ONLY_PARAM
 
 _logger = logging.getLogger(__name__)
+
+OIDC_FLOWS = ("id_token", "id_token_code")
 
 
 class OpenIDLogin(OAuthLogin):
@@ -27,7 +30,7 @@ class OpenIDLogin(OAuthLogin):
         pending = {}
         for provider in providers:
             flow = provider.get("flow")
-            if flow in ("id_token", "id_token_code"):
+            if flow in OIDC_FLOWS:
                 params = dict(parse_qsl(provider["auth_link"].split("?", 1)[-1]))
                 verifier = secrets.token_urlsafe(48)
                 nonce = secrets.token_urlsafe()
@@ -61,6 +64,25 @@ class OpenIDLogin(OAuthLogin):
         if pending and request:
             request.session[keys.PKCE] = pending
         return providers
+
+
+    @route()
+    def web_login(self, *args, **kw):
+        response = super().web_login(*args, **kw)
+        if response.is_qweb and self._sso_only(kw):
+            response.qcontext["sso_only"] = True
+            response.qcontext["providers"] = [
+                p for p in response.qcontext.get("providers") or [] if p.get("flow") in OIDC_FLOWS
+            ]
+        return response
+
+    def _sso_only(self, kw):
+        """Single sign-on only (Dibon), unless the full page is asked for: an
+        administrator's way in when the identity provider is down. A posted
+        password form (a failed attempt) keeps showing it."""
+        if kw.get("login_form") or request.httprequest.method == "POST":
+            return False
+        return request.env["ir.config_parameter"].sudo().get_bool(SSO_ONLY_PARAM)
 
 
 class OpenIDController(OAuthController):

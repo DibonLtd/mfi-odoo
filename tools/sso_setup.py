@@ -92,7 +92,7 @@ def setup_provider(odoo):
         "auth_endpoint": f"{oidc}/auth",
         "token_endpoint": f"{oidc}/token",
         "jwks_uri": f"{oidc}/certs",
-        "body": "Log in with Dibon SSO",
+        "body": "Log in with SSO",
         "enabled": True,
     }
     existing = odoo.provider_id()
