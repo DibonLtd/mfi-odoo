@@ -1,0 +1,129 @@
+// Step by step: show only the current step's sections (client_steps.js).
+@for $i from 1 through 5 {
+    .o_form_renderer:has(.o_mfi_client_steps[data-step="#{$i}"]) .o_mfi_s:not(.o_mfi_s#{$i}) {
+        display: none !important;
+    }
+}
+
+.o_mfi_client_steps {
+    margin-bottom: 1.25rem;
+
+    .o_mfi_steps_top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding-bottom: 1rem;
+        border-bottom: 1px solid var(--border-color, #dee2e6);
+    }
+
+    .o_mfi_stepper {
+        display: flex;
+        flex: 1;
+        gap: 0.25rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+
+        li {
+            display: flex;
+            flex: 1;
+            align-items: center;
+            min-width: 0;
+
+            // The line joining a step to the next one.
+            &:not(:last-child)::after {
+                content: "";
+                flex: 1;
+                height: 2px;
+                margin: 0 0.5rem;
+                background: var(--border-color, #dee2e6);
+            }
+            &.o_mfi_step_done:not(:last-child)::after {
+                background: var(--success, #198754);
+            }
+        }
+    }
+
+    .o_mfi_step_btn {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.25rem;
+        color: var(--body-color, #374151);
+        text-decoration: none;
+        white-space: nowrap;
+    }
+
+    .o_mfi_step_dot {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        width: 2rem;
+        height: 2rem;
+        border: 2px solid var(--border-color, #dee2e6);
+        border-radius: 50%;
+        font-weight: 600;
+        background: var(--body-bg, #fff);
+    }
+
+    .o_mfi_step_current {
+        .o_mfi_step_dot {
+            border-color: var(--primary, #714b67);
+            color: #fff;
+            background: var(--primary, #714b67);
+        }
+        .o_mfi_step_title {
+            font-weight: 600;
+        }
+    }
+
+    .o_mfi_step_done .o_mfi_step_dot {
+        border-color: var(--success, #198754);
+        color: var(--success, #198754);
+    }
+
+    .o_mfi_steps_toggle {
+        flex: none;
+        white-space: nowrap;
+    }
+
+    &.o_mfi_steps_nav {
+        margin: 1.5rem 0 0;
+    }
+
+    .o_mfi_steps_bottom {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding-top: 1rem;
+        border-top: 1px solid var(--border-color, #dee2e6);
+
+        .btn {
+            min-width: 7rem;
+        }
+    }
+
+    // A phone: numbers only, the current step's title kept.
+    @media (max-width: 767.98px) {
+        .o_mfi_step_title {
+            display: none;
+        }
+        .o_mfi_step_current .o_mfi_step_title {
+            display: inline;
+        }
+        .o_mfi_steps_top {
+            flex-direction: column;
+            align-items: stretch;
+        }
+    }
+}
+
+// Section headings in the client file.
+.o_mfi_client_form .o_mfi_section_title {
+    margin: 0.5rem 0 1rem;
+    font-size: 1.1rem;
+    font-weight: 600;
+}

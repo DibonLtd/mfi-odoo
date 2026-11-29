@@ -185,15 +185,6 @@ class ResPartner(models.Model):
     mfi_contact_phone = fields.Char("Contact person phone")
     mfi_contact_designation = fields.Char("Designation")
 
-    # Financials / business capacity
-    mfi_daily_income = fields.Float("Daily income")
-    mfi_stock_value = fields.Float("Stock value")
-    mfi_stock_turnover = fields.Float("Stock turnover (times)")
-    mfi_mpesa_cashflow_6m = fields.Float("M-Pesa cash flow (6 months)")
-    mfi_bank_cashflow_6m = fields.Float("Bank cash flow (6 months)")
-    mfi_current_loans_count = fields.Integer("Current loans elsewhere")
-    mfi_current_loans_value = fields.Float("Value of current loans elsewhere")
-
     mfi_next_of_kin_ids = fields.One2many("mfi.next.of.kin", "partner_id", "Next of kin")
 
     mfi_blacklisted = fields.Boolean("Blacklisted", tracking=True)
@@ -224,10 +215,9 @@ class ResPartner(models.Model):
                 if "national_id" not in kinds:
                     missing.append(self.env._("Director / contact person ID"))
             else:
+                # Onboarding needs the ID once; the photo is welcome, not required.
                 if "national_id" not in kinds:
                     missing.append(self.env._("National ID"))
-                if "passport_photo" not in kinds:
-                    missing.append(self.env._("Passport photo"))
             partner.mfi_documents_missing = ", ".join(missing)
             partner.mfi_documents_complete = not missing
 

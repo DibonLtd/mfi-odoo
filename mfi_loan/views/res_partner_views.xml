@@ -36,7 +36,7 @@
                             invisible="not id or mfi_blacklisted"
                             groups="mfi_loan.group_mfi_admin,mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_credit_manager,mfi_loan.group_mfi_loan_officer"/>
                 </header>
-                <sheet>
+                <sheet class="o_mfi_client_form">
                     <div class="oe_button_box" name="button_box">
                         <button name="action_view_mfi_loans" type="object" class="oe_stat_button" icon="payments">
                             <field name="mfi_loan_count" widget="statinfo" string="Loans"/>
@@ -48,123 +48,137 @@
                     <field name="mfi_lending_client_id" invisible="1"/>
                     <field name="is_mfi_client" invisible="1"/>
                     <field name="is_company" invisible="1"/>
-                    <field name="mfi_client_type" widget="radio" options="{'horizontal': true}" readonly="mfi_lending_client_id"/>
-                    <div class="oe_title">
-                        <label for="name" string="Full name" invisible="mfi_client_type == 'business'"/>
-                        <label for="name" string="Business name" invisible="mfi_client_type != 'business'"/>
-                        <h1 invisible="mfi_client_type != 'business'"><field name="name" required="mfi_client_type == 'business'"/></h1>
-                        <h1 invisible="mfi_client_type == 'business'" class="d-flex flex-wrap gap-2">
-                            <field name="mfi_first_name" placeholder="First name" required="mfi_client_type != 'business'"
-                                   readonly="mfi_lending_client_id"/>
-                            <field name="mfi_middle_name" placeholder="Middle name" readonly="mfi_lending_client_id"/>
-                            <field name="mfi_last_name" placeholder="Last name" required="mfi_client_type != 'business'"
-                                   readonly="mfi_lending_client_id"/>
-                        </h1>
-                        <field name="mfi_client_no" class="text-muted"/>
+                    <field name="mfi_documents_complete" invisible="1"/>
+                    <!-- A new client is captured step by step (static/src/client_steps): each
+                         section says its step with o_mfi_s<n>; o_mfi_s alone is whole page only. -->
+                    <widget name="mfi_client_steps"/>
+
+                    <!-- 1 · Identity -->
+                    <div class="o_mfi_s o_mfi_s1">
+                        <field name="mfi_client_type" widget="radio" options="{'horizontal': true}" readonly="mfi_lending_client_id"/>
+                        <div class="oe_title">
+                            <label for="name" string="Full name" invisible="mfi_client_type == 'business'"/>
+                            <label for="name" string="Business name" invisible="mfi_client_type != 'business'"/>
+                            <h1 invisible="mfi_client_type != 'business'"><field name="name" required="mfi_client_type == 'business'"/></h1>
+                            <h1 invisible="mfi_client_type == 'business'" class="d-flex flex-wrap gap-2">
+                                <field name="mfi_first_name" placeholder="First name" required="mfi_client_type != 'business'"
+                                       readonly="mfi_lending_client_id"/>
+                                <field name="mfi_middle_name" placeholder="Middle name" readonly="mfi_lending_client_id"/>
+                                <field name="mfi_last_name" placeholder="Last name" required="mfi_client_type != 'business'"
+                                       readonly="mfi_lending_client_id"/>
+                            </h1>
+                            <field name="mfi_client_no" class="text-muted"/>
+                        </div>
                     </div>
-                    <div class="alert alert-info d-flex align-items-center gap-2" role="status"
+                    <div class="alert alert-info d-flex align-items-center gap-2 o_mfi_s" role="status"
                          invisible="not id or mfi_lending_client_id or mfi_client_type == 'business'">
                         <span>Only in Odoo: not yet in the lending service.</span>
                         <span invisible="mfi_consent_to_checks">Record the client's consent to checks before sending.</span>
                     </div>
-                    <div class="alert alert-danger" role="alert" invisible="mfi_lending_sync != 'push_failed'">
+                    <div class="alert alert-danger o_mfi_s" role="alert" invisible="mfi_lending_sync != 'push_failed'">
                         Not sent to the lending service. Check the details and try again; the reason was shown, and is in the lending service command log.
                     </div>
-                    <div class="alert alert-warning" role="alert" invisible="mfi_documents_complete or not id">
+                    <div class="alert alert-warning o_mfi_s" role="alert" invisible="mfi_documents_complete or not id">
                         <strong>Missing documents:</strong> <field name="mfi_documents_missing" class="d-inline"/>
                     </div>
-                    <field name="mfi_documents_complete" invisible="1"/>
-                    <group>
+                    <group class="o_mfi_s o_mfi_s1" name="identity">
                         <group>
                             <field name="mfi_id_type" invisible="mfi_client_type == 'business'"
                                    required="mfi_client_type != 'business'" readonly="mfi_lending_client_id"/>
                             <field name="mfi_id_number" string="ID / registration number" required="1"
                                    invisible="id" help="Individual: national ID. Business: registration number."/>
+                            <field name="mfi_id_masked" string="ID / registration number" invisible="not id"/>
                             <field name="mfi_date_of_birth" invisible="mfi_client_type == 'business'"
                                    readonly="mfi_lending_client_id"/>
-                            <field name="mfi_id_masked" string="ID / registration number" invisible="not id"/>
-                            <field name="phone" widget="phone" required="1" placeholder="0712 345 678"
-                                   help="Used to match M-Pesa payments" readonly="mfi_lending_client_id"/>
-                            <field name="email" widget="email" required="1" readonly="mfi_lending_client_id"/>
-                            <field name="mfi_alt_phone" widget="phone" placeholder="0722 000 000"/>
+                        </group>
+                        <group>
                             <field name="mfi_kra_pin" placeholder="A123456789B" readonly="mfi_lending_client_id"/>
                             <field name="mfi_consent_to_checks" invisible="mfi_client_type == 'business'"
                                    readonly="mfi_lending_client_id"/>
                             <field name="mfi_consent_at" invisible="not mfi_consent_to_checks"/>
                         </group>
+                    </group>
+
+                    <!-- 2 · Contact -->
+                    <div class="o_mfi_s o_mfi_s2 o_mfi_section_title">Contact</div>
+                    <group class="o_mfi_s o_mfi_s2" name="contact">
+                        <group>
+                            <field name="phone" widget="phone" required="1" placeholder="0712 345 678"
+                                   help="Used to match M-Pesa payments" readonly="mfi_lending_client_id"/>
+                            <field name="email" widget="email" required="1" readonly="mfi_lending_client_id"/>
+                            <field name="mfi_alt_phone" widget="phone" placeholder="0722 000 000"/>
+                        </group>
+                        <group string="Address" name="applicant" invisible="mfi_client_type == 'business'">
+                            <field name="mfi_county" readonly="mfi_lending_client_id"/>
+                            <field name="mfi_town" readonly="mfi_lending_client_id"/>
+                            <field name="mfi_street" readonly="mfi_lending_client_id"/>
+                            <field name="mfi_landmark" readonly="mfi_lending_client_id"/>
+                            <field name="mfi_residential_address"/>
+                            <field name="mfi_permanent_address"/>
+                            <field name="mfi_rural_home"/>
+                        </group>
+                        <group string="Director / contact person" name="business" invisible="mfi_client_type != 'business'">
+                            <field name="mfi_contact_name" string="Full name" required="mfi_client_type == 'business'"/>
+                            <field name="mfi_contact_id_number" string="ID number"/>
+                            <field name="mfi_contact_phone" string="Phone" widget="phone"/>
+                            <field name="mfi_contact_designation"/>
+                        </group>
+                    </group>
+
+                    <!-- 3 · Business -->
+                    <div class="o_mfi_s o_mfi_s3 o_mfi_section_title">Business and bank</div>
+                    <group class="o_mfi_s o_mfi_s3" name="business_bank">
                         <group>
                             <field name="mfi_business_type" placeholder="e.g. Mama mboga, Hardware"/>
                             <field name="mfi_business_location"/>
+                        </group>
+                        <group>
                             <field name="mfi_bank_account_name"/>
                             <field name="mfi_bank_account_number"/>
                         </group>
                     </group>
-                    <notebook>
-                        <page string="Addresses" name="applicant" invisible="mfi_client_type == 'business'">
-                            <group>
-                                <field name="mfi_county" readonly="mfi_lending_client_id"/>
-                                <field name="mfi_town" readonly="mfi_lending_client_id"/>
-                                <field name="mfi_street" readonly="mfi_lending_client_id"/>
-                                <field name="mfi_landmark" readonly="mfi_lending_client_id"/>
-                                <field name="mfi_residential_address"/>
-                                <field name="mfi_permanent_address"/>
-                                <field name="mfi_rural_home"/>
-                            </group>
-                        </page>
-                        <page string="Director / contact person" name="business" invisible="mfi_client_type != 'business'">
-                            <group>
-                                <field name="mfi_contact_name" string="Full name" required="mfi_client_type == 'business'"/>
-                                <field name="mfi_contact_id_number" string="ID number"/>
-                                <field name="mfi_contact_phone" string="Phone" widget="phone"/>
-                                <field name="mfi_contact_designation"/>
-                            </group>
-                        </page>
-                        <page string="Financials" name="financials">
-                            <group>
-                                <group string="Business capacity">
-                                    <field name="mfi_daily_income"/>
-                                    <field name="mfi_stock_value"/>
-                                    <field name="mfi_stock_turnover"/>
-                                </group>
-                                <group string="Cash flow and borrowing">
-                                    <field name="mfi_mpesa_cashflow_6m"/>
-                                    <field name="mfi_bank_cashflow_6m"/>
-                                    <field name="mfi_current_loans_count"/>
-                                    <field name="mfi_current_loans_value"/>
-                                </group>
-                            </group>
-                        </page>
-                        <page string="Next of kin" name="next_of_kin" invisible="mfi_client_type == 'business'">
-                            <field name="mfi_next_of_kin_ids">
-                                <list editable="bottom">
-                                    <field name="is_primary" widget="boolean_toggle"/>
-                                    <field name="full_name"/>
-                                    <field name="relationship"/>
-                                    <field name="id_number"/>
-                                    <field name="phone" widget="phone"/>
-                                    <field name="alt_phone" optional="hide"/>
-                                    <field name="email" optional="hide"/>
-                                    <field name="residential_address" optional="show"/>
-                                    <field name="permanent_address" optional="hide"/>
-                                    <field name="business_type" optional="hide"/>
-                                    <field name="business_location" optional="hide"/>
-                                </list>
-                            </field>
-                        </page>
-                        <page string="Documents" name="documents">
-                            <p class="text-muted">M-Pesa and bank statements go on each loan application: every application needs fresh ones.</p>
-                            <field name="mfi_document_ids">
-                                <list editable="bottom">
-                                    <field name="kind"/>
-                                    <field name="file" filename="file_name" widget="binary" required="not lending_stored"
-                                           readonly="lending_stored"/>
-                                    <field name="file_name" column_invisible="True"/>
-                                    <field name="note"/>
-                                    <field name="lending_stored" optional="show"/>
-                                    <field name="lending_document_id" optional="hide"/>
-                                </list>
-                            </field>
-                        </page>
+                    <p class="text-muted o_mfi_s o_mfi_s3">Income, stock, cash flow and loans elsewhere are recorded on each loan application, with its statements.</p>
+
+                    <!-- 4 · Next of kin (individuals) -->
+                    <div class="o_mfi_s o_mfi_s4" name="next_of_kin" invisible="mfi_client_type == 'business'">
+                        <div class="o_mfi_section_title">Next of kin</div>
+                        <field name="mfi_next_of_kin_ids">
+                            <list editable="bottom">
+                                <field name="is_primary" widget="boolean_toggle"/>
+                                <field name="full_name"/>
+                                <field name="relationship"/>
+                                <field name="id_number"/>
+                                <field name="phone" widget="phone"/>
+                                <field name="alt_phone" optional="hide"/>
+                                <field name="email" optional="hide"/>
+                                <field name="residential_address" optional="show"/>
+                                <field name="permanent_address" optional="hide"/>
+                                <field name="business_type" optional="hide"/>
+                                <field name="business_location" optional="hide"/>
+                            </list>
+                        </field>
+                    </div>
+
+                    <!-- 5 · Documents -->
+                    <div class="o_mfi_s o_mfi_s5 mt-4" name="documents">
+                        <div class="o_mfi_section_title">Documents</div>
+                        <p class="text-muted">Needed once: the national ID (a business: registration certificate and director's ID). A passport photo is welcome. M-Pesa and bank statements go on each loan application.</p>
+                        <field name="mfi_document_ids">
+                            <list editable="bottom">
+                                <field name="kind"/>
+                                <field name="file" filename="file_name" widget="binary" required="not lending_stored"
+                                       readonly="lending_stored"/>
+                                <field name="file_name" column_invisible="True"/>
+                                <field name="note"/>
+                                <field name="lending_stored" optional="show"/>
+                                <field name="lending_document_id" optional="hide"/>
+                            </list>
+                        </field>
+                    </div>
+
+                    <widget name="mfi_client_steps" nav="1"/>
+
+                    <notebook class="o_mfi_s mt-4">
                         <page string="Lending service" name="lending" invisible="mfi_client_type == 'business'">
                             <group>
                                 <field name="mfi_lending_sync"/>

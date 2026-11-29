@@ -414,6 +414,8 @@ opportunity, as quotations are in Sales.
 - **Dependency.** `mfi_loan` now depends on `crm` (closes the "Blocked by" of LA-69).
 - **Rights.** Onboarding and new applications need the same Microfinance roles as on the client form. The opportunity fields on the client and the loan show only to people with CRM access.
 - **Not automatic.** Nothing marks the opportunity won or lost: the officer does, as in Sales.
+- **Onboarded once.** Onboarding takes the basic details once; a client then has any number of loan applications, as an opportunity has quotations. A returning client's new opportunity is linked to the existing client (matched by phone, then email) instead of onboarding again, and goes straight to New loan application. The onboarding steps check the ID number at step 1 and stop if that ID is already a client.
+- **Guided steps.** A new client is captured in five steps (Identity, Contact, Business and bank, Next of kin, Documents) with Back and Next; *Show whole page* shows the whole form. Nothing is saved before *Save client*. Saved clients open as the whole page. One form serves both: the steps only hide sections (`static/src/client_steps`).
 
 **Why.** Reuse Odoo's CRM (pipeline, activities, lost reasons, reports)
 instead of a lead model of our own. The lending service refuses a second
@@ -423,21 +425,25 @@ changes is enough to find it.
 **Consequences.** On upgrade, CRM is installed if it was not, and a migration
 marks Qualified, Proposition and Won as ready for onboarding.
 
-## D-024 · M-Pesa and bank statements belong to each loan application
+## D-024 · Statements and finances belong to each loan application; onboarding needs the ID once
 
-**Decision.** Statements are no longer client documents. Every loan
-application needs its own fresh 6-month M-Pesa or bank statement, attached to
-the application. It is checked when the application goes to the officer and
-again before approval ("Still outstanding"). The client's documents are the ID
-and passport photo (individual), or the registration certificate and the
-director's ID (business).
+**Decision.** Onboarding records what does not change: identity, contact,
+business and bank, next of kin, and the ID once. Each loan application records
+what does:
+- its own fresh 6-month M-Pesa or bank statement, attached to the application, checked when it goes to the officer and again before approval ("Still outstanding");
+- the client's finances now (tab *Cash flow*): daily income, stock value and turnover, M-Pesa and bank cash flow over 6 months, loans elsewhere.
 
-**Why.** A statement shows recent cash flow. One attached to the client at
-onboarding is stale by the next loan.
+The client's required documents are the national ID (individual), or the
+registration certificate and the director's ID (business). A passport photo is
+still accepted and sent to the lending service, but no longer required by Odoo.
 
-**Consequences.** Statements already attached to a client stay there but no
-longer count: the next application needs a fresh one. Statements were never
-sent to the lending service, so the push is unchanged.
+**Why.** Statements and cash flow are a snapshot. Taken at onboarding, they are
+stale by the next loan.
+
+**Consequences.**
+- Statements already attached to a client stay there but no longer count: the next application needs a fresh one. Statements were never sent to the lending service, so the push is unchanged.
+- The finance fields left the client. A migration (20.0.0.8.0) copies each client's recorded figures onto their latest application.
+- The lending service may still ask for the photo in its own checklist; the onboarding screen shows what it asks for.
 
 ## D-025 · The lending service opens Helpdesk tickets with an Odoo API key
 

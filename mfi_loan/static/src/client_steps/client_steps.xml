@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="mfi_loan.ClientSteps">
+        <!-- data-step tells the stylesheet which sections to show. -->
+        <div t-if="this.shown" class="o_mfi_client_steps" t-att-data-step="this.dataStep"
+             t-att-class="{ 'o_mfi_steps_nav': this.props.nav }">
+            <t t-if="!this.props.nav">
+                <div class="o_mfi_steps_top">
+                    <ol t-if="this.state.guided" class="o_mfi_stepper">
+                        <t t-foreach="this.steps" t-as="step" t-key="step.key">
+                            <li t-att-class="this.stepClass(step, step_index)">
+                                <button type="button" class="btn btn-link o_mfi_step_btn" t-on-click="() => this.go(step)">
+                                    <span class="o_mfi_step_dot">
+                                        <i t-if="step_index &lt; this.index" class="oi" data-icon="check"/>
+                                        <t t-else="" t-out="step_index + 1"/>
+                                    </span>
+                                    <span class="o_mfi_step_title" t-out="step.title"/>
+                                </button>
+                            </li>
+                        </t>
+                    </ol>
+                    <div t-else="" class="text-muted">The whole client file. Fill in what you have, then save.</div>
+                    <button type="button" class="btn btn-link o_mfi_steps_toggle" t-on-click="() => this.toggle()">
+                        <t t-if="this.state.guided">Show whole page</t>
+                        <t t-else="">Step by step</t>
+                    </button>
+                </div>
+            </t>
+            <div t-elif="this.state.guided" class="o_mfi_steps_bottom">
+                <button type="button" class="btn btn-secondary" t-att-disabled="this.index === 0"
+                        t-on-click="() => this.back()">Back</button>
+                <span class="text-muted">
+                    Step <t t-out="this.index + 1"/> of <t t-out="this.steps.length"/>
+                </span>
+                <button t-if="!this.isLast" type="button" class="btn btn-primary" t-on-click="() => this.next()">Next</button>
+                <button t-else="" type="button" class="btn btn-primary" t-on-click="() => this.save()">Save client</button>
+            </div>
+        </div>
+    </t>
+</templates>

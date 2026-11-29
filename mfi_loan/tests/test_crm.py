@@ -14,6 +14,13 @@ class TestStatementsPerApplication(MfiCase):
     def test_client_is_complete_without_statements(self):
         self.assertTrue(self.client.mfi_documents_complete, self.client.mfi_documents_missing)
 
+    def test_onboarding_needs_only_the_id(self):
+        client = self._new_client("Only Id", "22334455", "0733000111")
+        client.mfi_document_ids.filtered(lambda d: d.kind == "passport_photo").sudo().unlink()
+        self.assertTrue(client.mfi_documents_complete, client.mfi_documents_missing)
+        client.mfi_document_ids.sudo().unlink()
+        self.assertEqual(client.mfi_documents_missing, "National ID")
+
     def test_application_needs_its_own_statement(self):
         loan = self._new_loan()
         loan.sudo().document_ids.unlink()
@@ -107,6 +114,21 @@ class TestCrmOnboarding(MfiCase):
         self.assertEqual(self.lead.mfi_loan_count, 1)
         self.assertEqual(self.lead.with_user(self.officer).action_mfi_view_loans()["domain"],
                          [("lead_id", "=", self.lead.id)])
+
+    def test_a_returning_client_is_not_onboarded_twice(self):
+        self.lead.write({"stage_id": self.qualified.id, "phone": "+254 712 345 678"})  # self.client's phone
+        action = self.lead.with_user(self.officer).action_mfi_onboard()
+        self.assertEqual(action["tag"], "display_notification")
+        self.assertEqual(self.lead.partner_id, self.client)
+        self.assertTrue(self.lead.mfi_is_client)
+        self.assertEqual(action["params"]["next"]["res_id"], self.client.id)
+
+    def test_the_steps_find_a_client_by_id(self):
+        Partner = self.env["res.partner"].with_user(self.officer)
+        self.assertEqual(Partner.mfi_client_with_id("12345678")["id"], self.client.id)
+        self.assertFalse(Partner.mfi_client_with_id("99999999"))
+        with self.assertRaises(AccessError):
+            Partner.with_user(self.auditor).mfi_client_with_id("12345678")
 
     def test_only_onboarding_roles_onboard(self):
         self.lead.stage_id = self.qualified

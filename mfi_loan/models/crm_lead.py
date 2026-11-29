@@ -74,12 +74,36 @@ class CrmLead(models.Model):
         rules.check(self.env, "clients.write")
         if self.mfi_is_client:
             return self.action_mfi_open_client()
+        existing = self._mfi_existing_client()
+        if existing:
+            # Onboarded once only: a returning client's new opportunity reuses the client.
+            self.sudo().partner_id = existing
+            message = self.env._("%(client)s is already a client: linked to this opportunity. Next: New loan application.",
+                                 client=existing.mfi_client_no or existing.display_name)
+            self.message_post(body=message)
+            return {"type": "ir.actions.client", "tag": "display_notification",
+                    "params": {"type": "info", "message": message, "next": self.action_mfi_open_client()}}
         if not self.active or self.type != "opportunity" or not self.stage_id.mfi_onboarding:
             raise UserError(self.env._(
                 "Move the opportunity to a stage that is ready for onboarding (Qualified) first."))
         context = {"default_is_mfi_client": True, "default_mfi_client_type": "individual",
                    "mfi_lead_id": self.id}
         return dict(self._mfi_client_form(context=context), name=self.env._("Onboard client"))
+
+    def _mfi_existing_client(self):
+        """The client this opportunity's contact already is, by phone, then email."""
+        self.ensure_one()
+        Partner = self.env["res.partner"].sudo()
+        msisdn = rules.kenyan_msisdn(self.phone or self.partner_id.phone)
+        if msisdn:
+            clients = Partner.search([("is_mfi_client", "=", True), ("phone", "!=", False)])
+            match = clients.filtered(lambda p: rules.kenyan_msisdn(p.phone) == msisdn)[:1]
+            if match:
+                return match
+        email = (self.email_from or self.partner_id.email or "").strip()
+        if email:
+            return Partner.search([("is_mfi_client", "=", True), ("email", "=ilike", email)], limit=1)
+        return Partner
 
     def _mfi_client_defaults(self):
         """A new client's details, from the opportunity (ResPartner.default_get).
@@ -134,3 +158,11 @@ class ResPartner(models.Model):
                 defaults = lead._mfi_client_defaults()
                 values.update({k: v for k, v in defaults.items() if k in fields})
         return values
+
+    @api.model
+    def mfi_client_with_id(self, id_number):
+        """For the onboarding steps: the client that already has this ID, if any."""
+        rules.check(self.env, "clients.write")
+        client = self.sudo().search([("is_mfi_client", "=", True),
+                                     ("mfi_id_number", "=", (id_number or "").strip())], limit=1)
+        return client and {"id": client.id, "name": client.display_name, "clientNo": client.mfi_client_no}

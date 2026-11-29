@@ -178,6 +178,7 @@ standard Odoo 20, with the loan type's defaults. Nobody computes anything by han
 - [x] **RC-01** Statements on each loan application, not on the client: every application needs a fresh one (D-024). (uncommitted, 2026-11-29)
 - [x] **RC-02** CRM in front of onboarding: lead, pipeline, Onboard client when qualified, New loan application, `leadRef` to the lending service (D-023, LA-69). (uncommitted, 2026-11-29)
 - [x] **RC-03** An API for the lending service to open Helpdesk tickets: `mfi_helpdesk`, `POST /api/mfi/v1/tickets` (D-025, [HELPDESK-API.md](HELPDESK-API.md)). (uncommitted, 2026-11-29)
+- [x] **RC-06** Onboarding in guided steps with Back / Next and *Show whole page*; basic details once, ID once; finances and statements per application; a client is never onboarded twice (D-023, D-024). (uncommitted, 2026-11-29)
 - [ ] **RC-04** The lending service team confirms they send `leadRef` as given, and starts calling the ticket API. Hand over HELPDESK-API.md and a key per environment.
 - [ ] **RC-05** Staging: upgrade `mfi_loan` (installs CRM), install `mfi_helpdesk`, make the integration user and its key, run the setup check in HELPDESK-API.md.
 

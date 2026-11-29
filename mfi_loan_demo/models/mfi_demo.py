@@ -124,6 +124,7 @@ class _Loader:
         self._rng = random.Random(254)
         self._today = fields.Date.context_today(env["res.partner"])
         self._serial = 0
+        self._finances = {}  # client id: (daily income, stock), put on each of its applications
         self._staff = {}
         self._uids = [env.uid]
 
@@ -242,14 +243,11 @@ class _Loader:
                 "mfi_kra_pin": self._kra_pin(), "country_id": self.env.ref("base.ke").id,
                 "mfi_residential_address": home, "mfi_permanent_address": f"P.O. Box {self._rng.randint(100, 9999)}, {county}",
                 "mfi_rural_home": f"{county} County", "mfi_business_type": business, "mfi_business_location": location,
-                "mfi_daily_income": income, "mfi_stock_value": stock,
-                "mfi_stock_turnover": round(self._rng.uniform(2, 8), 1),
-                "mfi_mpesa_cashflow_6m": income * 150, "mfi_bank_cashflow_6m": income * 40,
-                "mfi_current_loans_count": self._rng.choice([0, 0, 1]),
                 "mfi_next_of_kin_ids": [self._kin(surname), self._kin(surname)],
                 "mfi_document_ids": self._documents(["national_id", "passport_photo"]),
                 **self._bank(name),
             })
+        self._finances[client.id] = (income, stock)
         return self._register(client, "client")
 
     def _create_business(self, spec):
@@ -263,13 +261,13 @@ class _Loader:
                 "mfi_kra_pin": "P0" + "".join(self._rng.choices(string.digits, k=8)) + "K",
                 "country_id": self.env.ref("base.ke").id,
                 "mfi_business_type": business, "mfi_business_location": location,
-                "mfi_residential_address": location, "mfi_daily_income": income, "mfi_stock_value": stock,
-                "mfi_mpesa_cashflow_6m": income * 160, "mfi_bank_cashflow_6m": income * 90,
+                "mfi_residential_address": location,
                 "mfi_contact_name": director, "mfi_contact_designation": designation,
                 "mfi_contact_id_number": self._id_number(), "mfi_contact_phone": self._phone(),
                 "mfi_document_ids": self._documents(["business_registration", "national_id", "kra_certificate"]),
                 **self._bank(name),
             })
+        self._finances[client.id] = (income, stock)
         return self._register(client, "client")
 
     # ------------------------------------------------------------------
@@ -296,6 +294,18 @@ class _Loader:
             return self._rng.choice("TU") + "".join(self._rng.choices(string.ascii_uppercase + string.digits, k=9))
         return self._unique(make, "account.payment", "memo")
 
+    def _loan_finances(self, client):
+        """The client's finances as recorded on an application."""
+        income, stock = self._finances.get(client.id, (0, 0))
+        business = client.mfi_client_type == "business"
+        return {
+            "daily_income": income, "stock_value": stock,
+            "stock_turnover": round(self._rng.uniform(2, 8), 1),
+            "mpesa_cashflow_6m": income * (160 if business else 150),
+            "bank_cashflow_6m": income * (90 if business else 40),
+            "current_loans_count": self._rng.choice([0, 0, 1]),
+        }
+
     def _create_loan(self, client, category, amount, term, plan, days_ago, details):
         officer, finance = self._staff["officer"], self._staff["finance"]
         disbursed = self._day(days_ago)
@@ -307,6 +317,7 @@ class _Loader:
                 "guarantor_name": f"{self._rng.choice(D.OTHER_NAMES)} {self._rng.choice(D.OTHER_NAMES)}",
                 "guarantor_id_number": str(self._rng.randint(10000000, 39999999)), "guarantor_phone": self._phone(),
                 **self._security(client, category, amount),
+                **self._loan_finances(client),
                 # Fresh statements with every application.
                 "document_ids": self._documents(
                     ["bank_statement" if client.mfi_client_type == "business" else "mpesa_statement"]),

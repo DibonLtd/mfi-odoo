@@ -57,9 +57,11 @@ with the portal's permissions (`mfi_loan/models/rules.py`):
    security: chattel items and their location, the vehicle (registration,
    make, model, year) or the land (title number, location, registered owner).
 2. *Send to officer* → *Pending information*: refused while the client's
-   documents (ID and passport photo, or a business's registration and
-   director's ID), the application's own fresh 6-month M-Pesa or bank
-   statement (D-024), the guarantor or the security are missing.
+   documents (the national ID, or a business's registration and director's
+   ID), the application's own fresh 6-month M-Pesa or bank statement
+   (D-024), the guarantor or the security are missing. The client's finances
+   (income, stock, cash flow, loans elsewhere) are recorded on each
+   application too.
 3. *Send for approval*: refused, with what is outstanding, until the loan's
    documents (logbook, NTSA report and valuation; title deed and valuation;
    or the chattels mortgage agreement), the generated agreement, the signed

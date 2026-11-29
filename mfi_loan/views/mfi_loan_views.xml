@@ -140,6 +140,22 @@
                                 </list>
                             </field>
                         </page>
+                        <page string="Cash flow" name="cash_flow">
+                            <p class="text-muted">The client's finances now, for this application. Attach the statements they come from under Checks and documents.</p>
+                            <group>
+                                <group string="Business capacity">
+                                    <field name="daily_income" readonly="state not in ('draft', 'pending_information')"/>
+                                    <field name="stock_value" readonly="state not in ('draft', 'pending_information')"/>
+                                    <field name="stock_turnover" readonly="state not in ('draft', 'pending_information')"/>
+                                </group>
+                                <group string="Cash flow and borrowing">
+                                    <field name="mpesa_cashflow_6m" readonly="state not in ('draft', 'pending_information')"/>
+                                    <field name="bank_cashflow_6m" readonly="state not in ('draft', 'pending_information')"/>
+                                    <field name="current_loans_count" readonly="state not in ('draft', 'pending_information')"/>
+                                    <field name="current_loans_value" readonly="state not in ('draft', 'pending_information')"/>
+                                </group>
+                            </group>
+                        </page>
                         <page string="Checks and documents" name="checks">
                             <group>
                                 <group string="Client documents">

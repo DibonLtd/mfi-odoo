@@ -75,6 +75,15 @@ class MfiLoan(models.Model):
     total_charges = fields.Monetary("Charges", compute="_compute_fee_totals", store=True)
     net_disbursement = fields.Monetary(compute="_compute_fee_totals", store=True)
 
+    # The client's finances for this application (fresh each time, like the statements)
+    daily_income = fields.Monetary(tracking=True)
+    stock_value = fields.Monetary()
+    stock_turnover = fields.Float("Stock turnover (times)")
+    mpesa_cashflow_6m = fields.Monetary("M-Pesa cash flow (6 months)")
+    bank_cashflow_6m = fields.Monetary("Bank cash flow (6 months)")
+    current_loans_count = fields.Integer("Current loans elsewhere")
+    current_loans_value = fields.Monetary("Value of current loans elsewhere")
+
     # Guarantor and security
     guarantor_name = fields.Char(tracking=True)
     guarantor_id_number = fields.Char("Guarantor ID number")

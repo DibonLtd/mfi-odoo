@@ -225,7 +225,7 @@ class TestLendingOnboarding(LendingSetup):
             self.amani.write({"phone": "0799999999"})
         with self.assertRaisesRegex(UserError, "onboarding screen"):
             self.amani.write({"mfi_first_name": "Amina"})
-        self.amani.write({"phone": self.amani.phone, "mfi_daily_income": 1500})  # unchanged, or not locked
+        self.amani.write({"phone": self.amani.phone, "mfi_business_type": "Kiosk"})  # unchanged, or not locked
         self.amani.write({"mfi_blacklisted": True, "mfi_blacklist_reason": "Fraud"})
 
     def test_no_personal_data_in_the_command_log(self):
