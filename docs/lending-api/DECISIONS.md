@@ -415,7 +415,7 @@ opportunity, as quotations are in Sales.
 - **Rights.** Onboarding and new applications need the same Microfinance roles as on the client form. The opportunity fields on the client and the loan show only to people with CRM access.
 - **Not automatic.** Nothing marks the opportunity won or lost: the officer does, as in Sales.
 - **Onboarded once.** Onboarding takes the basic details once; a client then has any number of loan applications, as an opportunity has quotations. A returning client's new opportunity is linked to the existing client (matched by phone, then email) instead of onboarding again, and goes straight to New loan application. The onboarding steps check the ID number at step 1 and stop if that ID is already a client.
-- **Guided steps.** A new client is captured in five steps (Identity, Contact, Business and bank, Next of kin, Documents) with Back and Next; *Show whole page* shows the whole form. Nothing is saved before *Save client*. Saved clients open as the whole page. One form serves both: the steps only hide sections (`static/src/client_steps`).
+- **Guided steps, each done in the lending service (D-026).**
 
 **Why.** Reuse Odoo's CRM (pipeline, activities, lost reasons, reports)
 instead of a lead model of our own. The lending service refuses a second
@@ -465,3 +465,31 @@ Helpdesk has no ticket types.
 - Revoke and rotate the key in Odoo (the user's Account Security tab).
 - If the lending service wants Keycloak for every call, replace the API key with a client-credentials token checked against the realm's keys. Only the controller's authentication changes.
 - The sample data's Helpdesk tickets now use tags too: they failed silently on Odoo 20.
+
+## D-026 · Onboarding steps, each completed in the lending service before the next
+
+**Decision.** A new individual client is onboarded in five steps on the client
+form (`static/src/client_steps`), Back / Next, *Show whole page* at any time:
+
+| Step | What the officer does | Lending service call |
+|---|---|---|
+| 1 Identity | Names as on the ID, ID type and number, date of birth, KRA PIN, phone, email, consent. **Verify identity** | Odoo saves, then `POST /v1/clients` (with `leadRef`), then a `PATCH` with the email |
+| 2 Phone | **Send code**, type the code the client reads out, **Verify** | `POST …/phone-verification`, then `…/confirm` |
+| 3 Details | Address, business and bank, next of kin. **Save and continue** | `PATCH /v1/clients/{id}` |
+| 4 Documents | Upload the ID, photo and KRA PIN certificate, or text the client a link | `POST …/documents`, `PUT` to the upload address, `…/complete`; or `POST …/upload-links` |
+| 5 Submit | A checklist of what the service verifies, then **Submit to lending service** (offered only when the service lists `submit`) | `POST …/submit`, then the onboarding screen follows `…/verifications` |
+
+A step the service refuses stays on that step with the refusal. A step the
+service has not built yet says so and can be skipped. A business client is
+not in the service yet: its steps only capture, and save at the end.
+
+- **Documents go to the lending service; Odoo keeps a reference.** An upload leaves an `mfi.client.document` with the service's document id and no file, so Odoo's own check (documents complete) counts it. Once a client is in the service, its document list in Odoo is read-only.
+- **Details after the push.** Email, address, business and next of kin may now be changed in Odoo after the push: each change is sent at once as a `PATCH`, and refused with the service's answer (the change is not saved) when the service refuses it, for example once the client is submitted. Names, ID, date of birth, KRA PIN and phone still change only through the onboarding screen (corrections).
+
+**Why.** Roan Capital wants each verification visible at its step: identity
+when the ID is entered, the phone with its code, then the documents, then
+submit. The contract's flow has the same order.
+
+**Consequences.** The file passes through Odoo's server on its way to the
+upload address (the contract allows the browser to send it directly; this
+needs CORS on the upload host). It is never stored.

@@ -439,6 +439,27 @@ class Onboarding:
             return result
         return self._command(run)
 
+    def send_details(self):
+        """The contact details, address, next of kin and business as they are in Odoo,
+        as one merge patch (a draft only): the onboarding steps' Details, and any
+        later edit of them (ResPartner.write)."""
+        def run():
+            current = self.client.get_client(self.client_id)
+            if current.data.get("state") != "DRAFT":
+                return {"notDraft": True}
+            patch = contact_patch(self.partner)
+            if not patch:
+                return {}
+            response = self.client.update_client(self.client_id, patch, if_match=current.etag)
+            rules.audit(self.env, "client.details_updated", self.partner,
+                        {"fields": ", ".join(sorted(patch)), "lending_id": self.client_id})
+            return {"client": response.data}
+        result = self._command(run)
+        if result.get("notDraft"):
+            return local_failure(self.env._(
+                "The lending service takes no more changes to this client: it was submitted."))
+        return result
+
     def send_phone_code(self):
         def run():
             client_id = self.client_id
@@ -475,7 +496,7 @@ class Onboarding:
                                   client_id, document_id, idempotency_key=key))
         rules.audit(self.env, "document.sent_to_lending", self.partner,
                     {"type": document_type, "lending_id": document_id})
-        return completed.data
+        return dict(completed.data or {}, documentId=document_id)
 
     def upload_file(self, document_type, content, content_type):
         def run():
@@ -486,11 +507,23 @@ class Onboarding:
                 return {"skipped": _("Only JPEG, PNG or PDF files are accepted.")}
             if len(content) > MAX_UPLOAD_BYTES:
                 return {"skipped": _("The file is larger than 10 MB.")}
-            return {"document": self.upload(document_type, content, content_type)}
+            document = self.upload(document_type, content, content_type)
+            self._note_sent(document_type, document["documentId"])
+            return {"document": document}
         result = self._command(run, step=True)
         if result.get("skipped"):
             return local_failure(result["skipped"])
         return result
+
+    def _note_sent(self, document_type, document_id):
+        """A file sent straight to the service leaves a note in Odoo, never the file,
+        so Odoo's own checks (documents complete) count it."""
+        kind = KIND_OF_TYPE.get(document_type)
+        if kind:
+            self.env["mfi.client.document"].sudo().with_context(mfi_lending_sync=True).create({
+                "partner_id": self.partner.id, "kind": kind, "lending_document_id": document_id,
+                "lending_stored": True, "note": self.env._("Sent to the lending service"),
+            })
 
     def send_upload_link(self, document_types, channel):
         def run():

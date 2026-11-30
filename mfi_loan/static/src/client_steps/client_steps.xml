@@ -2,14 +2,14 @@
 <templates xml:space="preserve">
     <t t-name="mfi_loan.ClientSteps">
         <!-- data-step tells the stylesheet which sections to show. -->
-        <div t-if="this.shown" class="o_mfi_client_steps" t-att-data-step="this.dataStep"
+        <div t-if="this.state.active" class="o_mfi_client_steps" t-att-data-step="this.dataStep"
              t-att-class="{ 'o_mfi_steps_nav': this.props.nav }">
             <t t-if="!this.props.nav">
                 <div class="o_mfi_steps_top">
                     <ol t-if="this.state.guided" class="o_mfi_stepper">
                         <t t-foreach="this.steps" t-as="step" t-key="step.key">
                             <li t-att-class="this.stepClass(step, step_index)">
-                                <button type="button" class="btn btn-link o_mfi_step_btn" t-on-click="() => this.go(step)">
+                                <button type="button" class="btn btn-link o_mfi_step_btn" t-on-click="() => this.jump(step_index)">
                                     <span class="o_mfi_step_dot">
                                         <i t-if="step_index &lt; this.index" class="oi" data-icon="check"/>
                                         <t t-else="" t-out="step_index + 1"/>
@@ -19,21 +19,113 @@
                             </li>
                         </t>
                     </ol>
-                    <div t-else="" class="text-muted">The whole client file. Fill in what you have, then save.</div>
+                    <div t-else="" class="text-muted">The whole client file.</div>
                     <button type="button" class="btn btn-link o_mfi_steps_toggle" t-on-click="() => this.toggle()">
                         <t t-if="this.state.guided">Show whole page</t>
                         <t t-else="">Step by step</t>
                     </button>
                 </div>
+
+                <div t-if="this.state.error" class="alert alert-danger mt-3 mb-0" role="alert">
+                    <t t-out="this.state.error.message"/>
+                    <small t-if="this.state.error.traceId" class="d-block text-muted">Reference: <t t-out="this.state.error.traceId"/></small>
+                </div>
+
+                <t t-if="this.state.guided">
+                    <!-- What the step is for, in one line. -->
+                    <p class="o_mfi_step_hint text-muted mt-3 mb-0">
+                        <t t-if="this.current.key === 'identity'">Names exactly as on the ID, the ID, date of birth, KRA PIN and phone, and the client's consent. <b>Verify identity</b> creates the client in the lending service.</t>
+                        <t t-elif="this.current.key === 'details'">Address, business, bank and next of kin. They are sent to the lending service when you continue.</t>
+                    </p>
+
+                    <!-- Phone verification -->
+                    <div t-if="this.current.key === 'phone'" class="o_mfi_step_panel">
+                        <div t-if="this.phoneConfirmed" class="alert alert-success mb-0">
+                            <i class="oi me-1" data-icon="verified"/> The phone <b t-out="this.record.data.phone"/> is verified.
+                        </div>
+                        <t t-else="">
+                            <p>The lending service texts a 6-digit code to <b t-out="this.record.data.phone"/>. Ask the client to read it out.</p>
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <button type="button" class="btn btn-primary" t-att-disabled="this.state.busy"
+                                        t-on-click="() => this.sendCode()">
+                                    <t t-if="this.state.codeSent">Send again</t><t t-else="">Send code</t>
+                                </button>
+                                <t t-if="this.state.codeSent">
+                                    <input type="text" inputmode="numeric" maxlength="6" class="form-control o_mfi_code_input"
+                                           placeholder="6-digit code" t-att-value="this.state.code" t-on-input="(ev) => this.onCode(ev)"/>
+                                    <button type="button" class="btn btn-primary" t-att-disabled="this.state.busy"
+                                            t-on-click="() => this.confirmCode()">Verify</button>
+                                </t>
+                            </div>
+                        </t>
+                    </div>
+
+                    <!-- Documents: straight to the lending service; Odoo keeps a reference -->
+                    <div t-elif="this.current.key === 'documents'" class="o_mfi_step_panel">
+                        <div t-if="this.documentsUnavailable" class="alert alert-info">
+                            The lending service does not take documents yet. Continue, and send them from the onboarding screen once it does.
+                        </div>
+                        <t t-else="">
+                            <p>Files go to the lending service, not to Odoo. JPEG, PNG or PDF.</p>
+                            <ul class="list-group mb-3">
+                                <t t-foreach="this.documentTypes" t-as="type" t-key="type">
+                                    <t t-set="doc" t-value="this.documentOf(type)"/>
+                                    <li class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                        <span>
+                                            <b t-out="this.documentLabel(type)"/>
+                                            <span t-if="doc" class="badge ms-2"
+                                                  t-att-class="doc.state === 'REJECTED' ? 'text-bg-danger' : (doc.state === 'STORED' ? 'text-bg-success' : 'text-bg-info')"
+                                                  t-out="this.documentStates[doc.state] || doc.state"/>
+                                            <span t-else="" class="badge text-bg-light ms-2">Not sent</span>
+                                        </span>
+                                        <label class="btn btn-secondary mb-0" t-att-class="{ disabled: this.state.busy }">
+                                            <t t-if="doc">Replace</t><t t-else="">Upload</t>
+                                            <input type="file" class="d-none" t-att-accept="this.acceptedFiles"
+                                                   t-on-change="(ev) => this.upload(type, ev)"/>
+                                        </label>
+                                    </li>
+                                </t>
+                            </ul>
+                            <button type="button" class="btn btn-link px-0" t-att-disabled="this.state.busy"
+                                    t-on-click="() => this.sendLink()">Or text the client a link to upload from their phone</button>
+                        </t>
+                    </div>
+
+                    <!-- Submit: what the service verifies, then submit -->
+                    <div t-elif="this.current.key === 'submit'" class="o_mfi_step_panel">
+                        <p>The lending service verifies these. Submit once they are done.</p>
+                        <ul class="list-unstyled o_mfi_readiness">
+                            <t t-foreach="this.readiness" t-as="item" t-key="item_index">
+                                <li>
+                                    <i class="oi me-2" t-att-class="item.done ? 'text-success' : 'text-muted'"
+                                       t-att-data-icon="item.done ? 'check_circle' : 'radio_button_unchecked'"/>
+                                    <t t-out="item.label"/>
+                                    <small t-if="item.note" class="text-muted ms-1">(<t t-out="item.note"/>)</small>
+                                </li>
+                            </t>
+                        </ul>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <button type="button" class="btn btn-primary" t-att-disabled="this.state.busy or !this.canSubmit"
+                                    t-on-click="() => this.submit()">Submit to lending service</button>
+                            <button type="button" class="btn btn-link" t-on-click="() => this.finishLater()">Finish later</button>
+                        </div>
+                        <small t-if="!this.canSubmit" class="d-block text-muted mt-2">The lending service does not take a submission yet: something above is still missing.</small>
+                    </div>
+                </t>
             </t>
+
             <div t-elif="this.state.guided" class="o_mfi_steps_bottom">
-                <button type="button" class="btn btn-secondary" t-att-disabled="this.index === 0"
+                <button type="button" class="btn btn-secondary" t-att-disabled="this.index === 0 or this.state.busy"
                         t-on-click="() => this.back()">Back</button>
                 <span class="text-muted">
                     Step <t t-out="this.index + 1"/> of <t t-out="this.steps.length"/>
                 </span>
-                <button t-if="!this.isLast" type="button" class="btn btn-primary" t-on-click="() => this.next()">Next</button>
-                <button t-else="" type="button" class="btn btn-primary" t-on-click="() => this.save()">Save client</button>
+                <button t-if="this.current.key !== 'submit'" type="button" class="btn btn-primary"
+                        t-att-disabled="this.state.busy" t-on-click="() => this.next()">
+                    <t t-if="this.isLast">Save client</t>
+                    <t t-else="" t-out="this.nextLabel"/>
+                </button>
+                <span t-else=""/>
             </div>
         </div>
     </t>

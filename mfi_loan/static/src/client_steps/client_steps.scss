@@ -1,6 +1,7 @@
 // Step by step: show only the current step's sections (client_steps.js).
-@for $i from 1 through 5 {
-    .o_form_renderer:has(.o_mfi_client_steps[data-step="#{$i}"]) .o_mfi_s:not(.o_mfi_s#{$i}) {
+$mfi-steps: identity, phone, details, documents, submit, b_identity, b_contact, b_business, b_documents;
+@each $step in $mfi-steps {
+    .o_form_renderer:has(.o_mfi_client_steps[data-step="#{$step}"]) .o_mfi_s:not(.o_mfi_s_#{$step}) {
         display: none !important;
     }
 }
@@ -87,6 +88,23 @@
     .o_mfi_steps_toggle {
         flex: none;
         white-space: nowrap;
+    }
+
+    .o_mfi_step_panel {
+        margin-top: 1rem;
+        padding: 1.25rem;
+        border: 1px solid var(--border-color, #dee2e6);
+        border-radius: 0.5rem;
+    }
+
+    .o_mfi_code_input {
+        width: 9rem;
+        letter-spacing: 0.3em;
+        font-size: 1.1rem;
+    }
+
+    .o_mfi_readiness li {
+        padding: 0.25rem 0;
     }
 
     &.o_mfi_steps_nav {

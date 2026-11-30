@@ -54,6 +54,31 @@ PUSH = """
     await wait(() => byText(".o_mfi_lending_push", "consent"), "refused row with reason");
 """
 
+WIZARD = """
+    await wait(() => byText(".o_mfi_stepper", "Identity"), "the steps");
+    if ($("div[name=mfi_next_of_kin_ids]")?.offsetParent) { throw new Error("details shown at the identity step"); }
+    const fill = async (name, value) => {
+        const input = await wait(() => $(`div[name=${name}] input`), name);
+        input.value = value;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    await fill("mfi_first_name", "Neema");
+    await fill("mfi_last_name", "Achieng");
+    await fill("mfi_id_number", "34567890");
+    await fill("mfi_date_of_birth", "04/12/1990");
+    await fill("phone", "0722 111 333");
+    await fill("email", "neema@example.com");
+    $("div[name=mfi_consent_to_checks] input").click();
+    await new Promise((r) => setTimeout(r, 300));
+    byText(".o_mfi_steps_bottom button", "Verify identity").click();
+    await wait(() => byText(".o_notification", "Identity accepted"), "created in the lending service");
+    await wait(() => byText(".o_mfi_step_panel", "6-digit code"), "the phone step");
+    byText(".o_mfi_step_panel button", "Send code").click();
+    await wait(() => byText(".o_notification", "Code sent"), "code sent");
+    await wait(() => $(".o_mfi_code_input"), "code input");
+"""
+
 
 @tagged("post_install", "-at_install")
 class TestLendingUi(LendingSetup, HttpCase):
@@ -82,3 +107,11 @@ class TestLendingUi(LendingSetup, HttpCase):
         self._run(self._client_action("mfi_loan.lending_push", {"ids": ids}), PUSH)
         self.assertEqual(self.amani.mfi_lending_sync, "in_backend")
         self.assertEqual(self.client.mfi_lending_sync, "local")
+
+    def test_onboarding_steps(self):
+        self._run("/odoo/action-mfi_loan.action_mfi_client_new", WIZARD)
+        posts = [c["url"] for c in self.transport.calls if c["method"] == "POST"]
+        self.assertTrue(any(url.endswith("/v1/clients") for url in posts), posts)
+        self.assertTrue(any(url.endswith("/phone-verification") for url in posts), posts)
+        client = self.env["res.partner"].search([("mfi_id_number", "=", "34567890")])
+        self.assertTrue(client.mfi_lending_client_id)

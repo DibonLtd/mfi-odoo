@@ -34,8 +34,13 @@ NAME_PARTS = ("mfi_first_name", "mfi_middle_name", "mfi_last_name")
 # (the onboarding screen), never on the local copy (DECISIONS D-004).
 LOCKED_AFTER_PUSH = {
     "name", *NAME_PARTS, "mfi_client_type", "mfi_id_type", "mfi_id_number", "mfi_date_of_birth",
-    "mfi_kra_pin", "phone", "email", "mfi_county", "mfi_town", "mfi_street", "mfi_landmark",
-    "mfi_consent_to_checks", "is_mfi_client", "mfi_lead_id",
+    "mfi_kra_pin", "phone", "mfi_consent_to_checks", "is_mfi_client", "mfi_lead_id",
+}
+# These may change in Odoo after the push: the change is sent to the service at
+# once (a merge patch), and refused with it while the service is a draft no more.
+SENT_AFTER_PUSH = {
+    "email", "mfi_county", "mfi_town", "mfi_street", "mfi_landmark",
+    "mfi_business_type", "mfi_business_location", "mfi_next_of_kin_ids",
 }
 
 
@@ -308,6 +313,8 @@ class ResPartner(models.Model):
         elif "mfi_consent_to_checks" in vals:
             vals = dict(vals, mfi_consent_at=False, mfi_consent_by=False)
         result = super().write(vals)
+        if SENT_AFTER_PUSH & vals.keys() and not self.env.context.get("mfi_lending_sync"):
+            self._mfi_lending_send_details()
         if NAME_PARTS & vals.keys():
             for partner in self.filtered(lambda p: p.is_mfi_client and p.mfi_client_type != "business"):
                 name = compose_name(partner.mfi_first_name, partner.mfi_middle_name, partner.mfi_last_name)
@@ -324,6 +331,15 @@ class ResPartner(models.Model):
             labels = [self._fields[f].string for f in changed]
             rules.audit(self.env, "client.updated", clients, {"fields": ", ".join(labels)})
         return result
+
+    def _mfi_lending_send_details(self):
+        """Send the changed details of clients in the lending service; refuse the
+        whole change if the service does (the transaction rolls back)."""
+        from ..services.lending import Onboarding  # the service imports these models
+        for partner in self.filtered(lambda p: p.sudo().mfi_lending_client_id):
+            result = Onboarding(partner).send_details()
+            if not result["ok"]:
+                raise UserError(result["error"]["message"])
 
     def action_view_mfi_loans(self):
         self.ensure_one()

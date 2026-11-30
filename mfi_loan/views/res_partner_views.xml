@@ -49,12 +49,13 @@
                     <field name="is_mfi_client" invisible="1"/>
                     <field name="is_company" invisible="1"/>
                     <field name="mfi_documents_complete" invisible="1"/>
-                    <!-- A new client is captured step by step (static/src/client_steps): each
-                         section says its step with o_mfi_s<n>; o_mfi_s alone is whole page only. -->
+                    <!-- A new client is onboarded step by step (static/src/client_steps): each
+                         section names its steps with o_mfi_s_<step>; o_mfi_s alone is whole page only.
+                         Individual: identity, phone, details, documents, submit. Business: b_*. -->
                     <widget name="mfi_client_steps"/>
 
-                    <!-- 1 · Identity -->
-                    <div class="o_mfi_s o_mfi_s1">
+                    <!-- Identity: sent with the phone and email by Verify identity (POST /v1/clients) -->
+                    <div class="o_mfi_s o_mfi_s_identity o_mfi_s_b_identity">
                         <field name="mfi_client_type" widget="radio" options="{'horizontal': true}" readonly="mfi_lending_client_id"/>
                         <div class="oe_title">
                             <label for="name" string="Full name" invisible="mfi_client_type == 'business'"/>
@@ -81,7 +82,7 @@
                     <div class="alert alert-warning o_mfi_s" role="alert" invisible="mfi_documents_complete or not id">
                         <strong>Missing documents:</strong> <field name="mfi_documents_missing" class="d-inline"/>
                     </div>
-                    <group class="o_mfi_s o_mfi_s1" name="identity">
+                    <group class="o_mfi_s o_mfi_s_identity o_mfi_s_b_identity" name="identity">
                         <group>
                             <field name="mfi_id_type" invisible="mfi_client_type == 'business'"
                                    required="mfi_client_type != 'business'" readonly="mfi_lending_client_id"/>
@@ -99,23 +100,14 @@
                         </group>
                     </group>
 
-                    <!-- 2 · Contact -->
-                    <div class="o_mfi_s o_mfi_s2 o_mfi_section_title">Contact</div>
-                    <group class="o_mfi_s o_mfi_s2" name="contact">
+                    <!-- Contact -->
+                    <div class="o_mfi_s o_mfi_s_identity o_mfi_s_b_contact o_mfi_section_title">Contact</div>
+                    <group class="o_mfi_s o_mfi_s_identity o_mfi_s_b_contact" name="contact">
                         <group>
                             <field name="phone" widget="phone" required="1" placeholder="0712 345 678"
                                    help="Used to match M-Pesa payments" readonly="mfi_lending_client_id"/>
-                            <field name="email" widget="email" required="1" readonly="mfi_lending_client_id"/>
+                            <field name="email" widget="email" required="1"/>
                             <field name="mfi_alt_phone" widget="phone" placeholder="0722 000 000"/>
-                        </group>
-                        <group string="Address" name="applicant" invisible="mfi_client_type == 'business'">
-                            <field name="mfi_county" readonly="mfi_lending_client_id"/>
-                            <field name="mfi_town" readonly="mfi_lending_client_id"/>
-                            <field name="mfi_street" readonly="mfi_lending_client_id"/>
-                            <field name="mfi_landmark" readonly="mfi_lending_client_id"/>
-                            <field name="mfi_residential_address"/>
-                            <field name="mfi_permanent_address"/>
-                            <field name="mfi_rural_home"/>
                         </group>
                         <group string="Director / contact person" name="business" invisible="mfi_client_type != 'business'">
                             <field name="mfi_contact_name" string="Full name" required="mfi_client_type == 'business'"/>
@@ -125,9 +117,23 @@
                         </group>
                     </group>
 
-                    <!-- 3 · Business -->
-                    <div class="o_mfi_s o_mfi_s3 o_mfi_section_title">Business and bank</div>
-                    <group class="o_mfi_s o_mfi_s3" name="business_bank">
+                    <!-- Details: sent as a PATCH when saved (ResPartner.write) -->
+                    <div class="o_mfi_s o_mfi_s_details o_mfi_section_title" invisible="mfi_client_type == 'business'">Address</div>
+                    <group class="o_mfi_s o_mfi_s_details" name="applicant" invisible="mfi_client_type == 'business'">
+                        <group>
+                            <field name="mfi_county"/>
+                            <field name="mfi_town"/>
+                            <field name="mfi_street"/>
+                            <field name="mfi_landmark"/>
+                        </group>
+                        <group>
+                            <field name="mfi_residential_address"/>
+                            <field name="mfi_permanent_address"/>
+                            <field name="mfi_rural_home"/>
+                        </group>
+                    </group>
+                    <div class="o_mfi_s o_mfi_s_details o_mfi_s_b_business o_mfi_section_title">Business and bank</div>
+                    <group class="o_mfi_s o_mfi_s_details o_mfi_s_b_business" name="business_bank">
                         <group>
                             <field name="mfi_business_type" placeholder="e.g. Mama mboga, Hardware"/>
                             <field name="mfi_business_location"/>
@@ -137,10 +143,9 @@
                             <field name="mfi_bank_account_number"/>
                         </group>
                     </group>
-                    <p class="text-muted o_mfi_s o_mfi_s3">Income, stock, cash flow and loans elsewhere are recorded on each loan application, with its statements.</p>
+                    <p class="text-muted o_mfi_s o_mfi_s_details o_mfi_s_b_business">Income, stock, cash flow and loans elsewhere are recorded on each loan application, with its statements.</p>
 
-                    <!-- 4 · Next of kin (individuals) -->
-                    <div class="o_mfi_s o_mfi_s4" name="next_of_kin" invisible="mfi_client_type == 'business'">
+                    <div class="o_mfi_s o_mfi_s_details" name="next_of_kin" invisible="mfi_client_type == 'business'">
                         <div class="o_mfi_section_title">Next of kin</div>
                         <field name="mfi_next_of_kin_ids">
                             <list editable="bottom">
@@ -159,11 +164,13 @@
                         </field>
                     </div>
 
-                    <!-- 5 · Documents -->
-                    <div class="o_mfi_s o_mfi_s5 mt-4" name="documents">
+                    <!-- Documents. An individual's go to the lending service (the Documents step, or the
+                         onboarding screen); once the client is there, Odoo keeps references only. -->
+                    <div class="o_mfi_s o_mfi_s_b_documents mt-4" name="documents">
                         <div class="o_mfi_section_title">Documents</div>
-                        <p class="text-muted">Needed once: the national ID (a business: registration certificate and director's ID). A passport photo is welcome. M-Pesa and bank statements go on each loan application.</p>
-                        <field name="mfi_document_ids">
+                        <p class="text-muted" invisible="mfi_lending_client_id">Needed once: the national ID (a business: registration certificate and director's ID). M-Pesa and bank statements go on each loan application.</p>
+                        <p class="text-muted" invisible="not mfi_lending_client_id">The files are in the lending service; Odoo keeps references. Send or replace them from the onboarding screen.</p>
+                        <field name="mfi_document_ids" readonly="mfi_lending_client_id">
                             <list editable="bottom">
                                 <field name="kind"/>
                                 <field name="file" filename="file_name" widget="binary" required="not lending_stored"

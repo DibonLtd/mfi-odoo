@@ -334,6 +334,23 @@ class TestLendingOnboarding(LendingSetup):
         self.assertEqual(self.amani.phone, "0722 111 222")
         self.assertEqual(self.amani.mfi_county, "Kiambu")
 
+    def test_edited_details_go_to_the_service(self):
+        client = self._pushed()
+        transport = self.stub()
+        client.write({"email": "amani.new@example.com", "mfi_county": "Kiambu", "mfi_business_type": "Kiosk"})
+        body = json.loads([c for c in transport.calls if c["method"] == "PATCH"][0]["body"])
+        self.assertEqual(body["email"], "amani.new@example.com")
+        self.assertEqual(body["address"]["county"], "Kiambu")
+        self.assertEqual(body["business"]["type"], "Kiosk")
+        self.assertEqual(self.amani.mfi_county, "Kiambu")
+
+    def test_details_refused_once_submitted(self):
+        client = self._pushed()
+        self.stub(getClient="held")
+        with self.assertRaisesRegex(UserError, "submitted"):
+            client.write({"mfi_county": "Kiambu"})
+        self.assertNotEqual(self.amani.mfi_county, "Kiambu")
+
     def test_correction_of_identity_details(self):
         """Contract draft.3 (plan A1): a draft returned for correction is fixed with PATCH."""
         client = self._pushed()
@@ -389,7 +406,12 @@ class TestLendingOnboarding(LendingSetup):
             "data": base64.b64encode(bytes(PDF)).decode()})
         self.assertTrue(result["ok"], result)
         self.assertEqual(result["document"]["state"], "RECEIVED")
-        self.assertEqual(self.amani.mfi_document_ids, documents)
+        # Odoo keeps a reference only: no file.
+        reference = self.amani.mfi_document_ids - documents
+        self.assertEqual(reference.kind, "kra_certificate")
+        self.assertEqual(reference.lending_document_id, result["document"]["documentId"])
+        self.assertTrue(reference.lending_stored)
+        self.assertFalse(reference.file)
         self.assertEqual([c["method"] for c in transport.calls], ["POST", "PUT", "POST"])
         refused = client.mfi_lending_command("upload_file", {
             "documentType": "KRA_PIN_CERTIFICATE", "contentType": "text/html", "data": "PGgxPg=="})
