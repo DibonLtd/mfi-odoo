@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- Verified identities to test with: the made-up people of docs/staging-test-people.md. -->
+    <record id="sample_verified_amani_national_id" model="mfi.verified.identity">
+        <field name="id_type">national_id</field>
+        <field name="id_number">12345670</field>
+        <field name="first_name">Amani</field>
+        <field name="middle_name">Wanjiru</field>
+        <field name="last_name">Otieno</field>
+        <field name="date_of_birth">1990-01-15</field>
+        <field name="note">Test person (docs/staging-test-people.md)</field>
+    </record>
+    <record id="sample_verified_amani_alien_id" model="mfi.verified.identity">
+        <field name="id_type">alien_id</field>
+        <field name="id_number">12345670</field>
+        <field name="first_name">Amani</field>
+        <field name="middle_name">Wanjiru</field>
+        <field name="last_name">Otieno</field>
+        <field name="date_of_birth">1990-01-15</field>
+        <field name="note">Test person (docs/staging-test-people.md)</field>
+    </record>
+    <record id="sample_verified_amani_passport" model="mfi.verified.identity">
+        <field name="id_type">passport</field>
+        <field name="id_number">AK1234560</field>
+        <field name="first_name">Amani</field>
+        <field name="middle_name">Wanjiru</field>
+        <field name="last_name">Otieno</field>
+        <field name="date_of_birth">1990-01-15</field>
+        <field name="note">Test person (docs/staging-test-people.md)</field>
+    </record>
+    <record id="sample_verified_grace_national_id" model="mfi.verified.identity">
+        <field name="id_type">national_id</field>
+        <field name="id_number">22345671</field>
+        <field name="first_name">Grace</field>
+        <field name="middle_name">Akinyi</field>
+        <field name="last_name">Mutua</field>
+        <field name="date_of_birth">1985-06-30</field>
+        <field name="note">Test person (docs/staging-test-people.md)</field>
+    </record>
+    <record id="sample_verified_grace_alien_id" model="mfi.verified.identity">
+        <field name="id_type">alien_id</field>
+        <field name="id_number">22345671</field>
+        <field name="first_name">Grace</field>
+        <field name="middle_name">Akinyi</field>
+        <field name="last_name">Mutua</field>
+        <field name="date_of_birth">1985-06-30</field>
+        <field name="note">Test person (docs/staging-test-people.md)</field>
+    </record>
+    <record id="sample_verified_grace_passport" model="mfi.verified.identity">
+        <field name="id_type">passport</field>
+        <field name="id_number">AK2234561</field>
+        <field name="first_name">Grace</field>
+        <field name="middle_name">Akinyi</field>
+        <field name="last_name">Mutua</field>
+        <field name="date_of_birth">1985-06-30</field>
+        <field name="note">Test person (docs/staging-test-people.md)</field>
+    </record>
+    <record id="sample_verified_joseph_national_id" model="mfi.verified.identity">
+        <field name="id_type">national_id</field>
+        <field name="id_number">32345672</field>
+        <field name="first_name">Joseph</field>
+        <field name="middle_name">Kiprotich</field>
+        <field name="last_name">Chebet</field>
+        <field name="date_of_birth">1978-11-02</field>
+        <field name="note">Test person (docs/staging-test-people.md)</field>
+    </record>
+    <record id="sample_verified_joseph_alien_id" model="mfi.verified.identity">
+        <field name="id_type">alien_id</field>
+        <field name="id_number">32345672</field>
+        <field name="first_name">Joseph</field>
+        <field name="middle_name">Kiprotich</field>
+        <field name="last_name">Chebet</field>
+        <field name="date_of_birth">1978-11-02</field>
+        <field name="note">Test person (docs/staging-test-people.md)</field>
+    </record>
+    <record id="sample_verified_joseph_passport" model="mfi.verified.identity">
+        <field name="id_type">passport</field>
+        <field name="id_number">AK3234562</field>
+        <field name="first_name">Joseph</field>
+        <field name="middle_name">Kiprotich</field>
+        <field name="last_name">Chebet</field>
+        <field name="date_of_birth">1978-11-02</field>
+        <field name="note">Test person (docs/staging-test-people.md)</field>
+    </record>
+    <record id="sample_verified_fatuma_national_id" model="mfi.verified.identity">
+        <field name="id_type">national_id</field>
+        <field name="id_number">42345673</field>
+        <field name="first_name">Fatuma</field>
+        <field name="middle_name">Halima</field>
+        <field name="last_name">Said</field>
+        <field name="date_of_birth">1995-03-21</field>
+        <field name="note">Test person (docs/staging-test-people.md)</field>
+    </record>
+    <record id="sample_verified_fatuma_alien_id" model="mfi.verified.identity">
+        <field name="id_type">alien_id</field>
+        <field name="id_number">42345673</field>
+        <field name="first_name">Fatuma</field>
+        <field name="middle_name">Halima</field>
+        <field name="last_name">Said</field>
+        <field name="date_of_birth">1995-03-21</field>
+        <field name="note">Test person (docs/staging-test-people.md)</field>
+    </record>
+    <record id="sample_verified_fatuma_passport" model="mfi.verified.identity">
+        <field name="id_type">passport</field>
+        <field name="id_number">AK4234563</field>
+        <field name="first_name">Fatuma</field>
+        <field name="middle_name">Halima</field>
+        <field name="last_name">Said</field>
+        <field name="date_of_birth">1995-03-21</field>
+        <field name="note">Test person (docs/staging-test-people.md)</field>
+    </record>
+</odoo>

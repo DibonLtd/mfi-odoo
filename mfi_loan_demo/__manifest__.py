@@ -1,6 +1,6 @@
 {
     "name": "Microfinance Loans: sample data",
-    "version": "20.0.0.3.0",
+    "version": "20.0.0.4.0",
     "summary": "Kenyan sample data for Microfinance, CRM, Helpdesk, Employees and Accounting; uninstall to remove it",
     "description": """
 Loads sample data into any database, live ones included, so the Microfinance
@@ -26,6 +26,7 @@ the staff accounts included.
     "depends": ["mfi_loan"],
     "data": [
         "data/mfi_demo_data.xml",
+        "data/mfi_verified_identity_data.xml",
         "views/res_config_settings_views.xml",
     ],
     "uninstall_hook": "uninstall_hook",
