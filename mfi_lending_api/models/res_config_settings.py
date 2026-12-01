@@ -29,6 +29,11 @@ class ResConfigSettings(models.TransientModel):
                                            help="Static sign-in only: sent as X-Stub-Example, to get one of the stub's named answers.")
     mfi_lending_skip_upload_transfer = fields.Boolean("Skip the file transfer (stub only)",
                                                       config_parameter=PREFIX + "skip_upload_transfer")
+    mfi_lending_identity_source = fields.Selection(
+        [("api", "Lending service (register)"), ("table", "Staging test people table")],
+        "ID verification", default="api", config_parameter=PREFIX + "identity_source",
+        help="Where onboarding's ID check comes from. The table (docs/staging-test-people.md) checks names "
+             "and date of birth against the ID number's last digit, in Odoo, and refuses a submit that would fail.")
 
     def set_values(self):
         super().set_values()

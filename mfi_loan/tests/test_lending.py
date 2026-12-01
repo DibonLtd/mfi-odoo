@@ -15,6 +15,7 @@ from odoo.addons.mfi_lending_api.services.config import PREFIX
 from odoo.addons.mfi_lending_api.services.errors import LendingUnavailable
 from odoo.addons.mfi_lending_api.tests.common import STUB_URL, StubTransport
 
+from ..services import identity_table
 from ..services.lending import contact_patch, create_body, local_problems
 from .common import MfiCase
 
@@ -428,6 +429,52 @@ class TestLendingOnboarding(LendingSetup):
         self.stub(getVerifications="correction")
         verifications = client.mfi_lending_command("verifications")["verifications"]
         self.assertEqual(verifications["nextStep"], "CORRECT_FIELD")
+
+    # ------------------------------------------------------------------
+    # ID verification from the staging test people table
+    # ------------------------------------------------------------------
+
+    def test_identity_table_outcomes(self):
+        cases = {
+            # (id type, number, first, middle, last, born): (outcome, field)
+            ("national_id", "12345670", "Amani", "Wanjiru", "Otieno", date(1990, 1, 15)): ("PASSED", None),
+            ("national_id", "12345670", "Amani", False, "Otieno", date(1990, 1, 15)): ("PASSED", None),
+            ("passport", "AK2234561", "Grace", "Akinyi", "Mutua", date(1985, 6, 30)): ("PASSED", None),
+            ("national_id", "12345670", "Amani", "Wanjiru", "Otieno", date(1990, 1, 16)): ("CORRECTION_NEEDED", "dateOfBirth"),
+            ("national_id", "12345674", "Amani", "Wanjiru", "Otieno", date(1990, 1, 15)): ("CORRECTION_NEEDED", "firstName"),
+            ("national_id", "12345675", "Amani", "Wanjiru", "Otieno", date(1990, 1, 15)): ("CORRECTION_NEEDED", "dateOfBirth"),
+            ("national_id", "12345676", "Amani", "Wanjiru", "Otieno", date(1990, 1, 15)): ("CORRECTION_NEEDED", "idNumber"),
+            ("national_id", "12345677", "Amani", "Wanjiru", "Otieno", date(1990, 1, 15)): ("CORRECTION_NEEDED", "idNumber"),
+            ("national_id", "12345678", "Amani", "Wanjiru", "Otieno", date(1990, 1, 15)): ("RUNNING", None),
+            ("national_id", "12345679", "Amani", "Wanjiru", "Otieno", date(1990, 1, 15)): ("REGISTER_UNAVAILABLE", None),
+            ("alien_id", "92345670", "Amani", "Wanjiru", "Otieno", date(1990, 1, 15)): ("CORRECTION_NEEDED", "idNumber"),
+            ("national_id", "32345672", "Joseph", "Chebet", "Kiprotich", date(1978, 11, 2)): ("CORRECTION_NEEDED", "middleName"),
+        }
+        for (id_type, number, first, middle, last, born), expected in cases.items():
+            partner = self.env["res.partner"].new({
+                "mfi_id_type": id_type, "mfi_id_number": number, "mfi_first_name": first,
+                "mfi_middle_name": middle, "mfi_last_name": last, "mfi_date_of_birth": born,
+            })
+            with self.subTest(number=number, first=first):
+                self.assertEqual(identity_table.check(partner)[:2], expected)
+
+    def test_identity_from_table_on_the_screen(self):
+        client = self._pushed()
+        self.env["ir.config_parameter"].sudo().set_str(PREFIX + "identity_source", "table")
+        transport = self.stub()
+        result = client.mfi_lending_read()  # Amani, born 12 Apr 1990, ID ends in 9: register down
+        self.assertEqual(result["verifications"]["checks"][0]["outcome"], "REGISTER_UNAVAILABLE")
+        self.amani.sudo().with_context(mfi_lending_sync=True).write({"mfi_id_number": "12345670"})
+        verifications = client.mfi_lending_command("verifications")["verifications"]
+        self.assertEqual((verifications["checks"][0]["outcome"], verifications["checks"][0]["field"]),
+                         ("CORRECTION_NEEDED", "dateOfBirth"))
+        self.assertEqual(verifications["nextStep"], "CORRECT_FIELD")
+        refused = client.mfi_lending_command("submit")
+        self.assertEqual(refused["error"]["kind"], "local")
+        self.assertIn("date of birth", refused["error"]["message"])
+        self.amani.sudo().with_context(mfi_lending_sync=True).write({"mfi_date_of_birth": date(1990, 1, 15)})
+        self.assertEqual(client.mfi_lending_command("submit")["client"]["state"], "VERIFYING")
+        self.assertFalse([c for c in transport.calls if "verifications" in c["url"]])
 
     def test_screen_commands_need_an_onboarding_role(self):
         client = self._pushed()

@@ -22,8 +22,11 @@ from odoo.tools import BinaryBytes
 
 from odoo.addons.mfi_lending_api.services import LendingClient, LendingError, LendingRefusal
 
+from odoo.addons.mfi_lending_api.services.config import PREFIX
+
 from ..models import rules
 from ..models.crm_lead import lead_ref
+from . import identity_table
 
 _logger = logging.getLogger(__name__)
 _lt = LazyTranslate(__name__)
@@ -318,11 +321,43 @@ class Onboarding:
             return failure(self.env, error)
         self._documents_seen(documents.get("items") or [])
         result = {"ok": True, "client": client.data, "documents": documents}
-        if client.data.get("state") not in ("DRAFT", "LAPSED"):
+        state = client.data.get("state")
+        if self.identity_from_table:
+            # Checked here on every read, so a mismatch shows (and is corrected) before submit.
+            if state not in ("LAPSED", "HELD"):
+                result["verifications"] = identity_table.verifications(self.partner, self.client_id, state)
+        elif state not in ("DRAFT", "LAPSED"):
             result.update(self.verifications())
         return result
 
+    @property
+    def identity_from_table(self):
+        """ID verification from the staging test people table, not the service (setting)."""
+        source = self.env["ir.config_parameter"].sudo().get_str(PREFIX + "identity_source")
+        return source == "table"
+
+    def table_refusal(self):
+        """Why the table's register check stops a submit, or None."""
+        outcome, _field, reason = identity_table.check(self.partner)
+        if outcome != "CORRECTION_NEEDED":
+            return None
+        _ = self.env._
+        return {
+            "idNumber": _("The ID number is not in the register."),
+            "deceased": _("The register records this person as deceased."),
+            "firstName": _("The first name does not match the register."),
+            "middleName": _("The middle name does not match the register."),
+            "lastName": _("The last name does not match the register."),
+            "dateOfBirth": _("The date of birth does not match the register."),
+        }[reason]
+
     def verifications(self):
+        if self.identity_from_table:
+            try:
+                state = self.client.get_client(self.client_id).data.get("state")
+            except LendingError as error:
+                return failure(self.env, error)
+            return {"ok": True, "verifications": identity_table.verifications(self.partner, self.client_id, state)}
         try:
             return {"ok": True, "verifications": self.client.get_verifications(self.client_id).data}
         except LendingRefusal as error:
@@ -537,6 +572,13 @@ class Onboarding:
         return self._command(run, step=True)
 
     def submit(self):
+        if self.identity_from_table and rules.allowed(self.env, "lending.push"):
+            refusal = self.table_refusal()
+            if refusal:
+                # The service would block the case for good: correct the client first.
+                return local_failure(self.env._("Not submitted. %(reason)s Correct it, then submit again.",
+                                                reason=refusal))
+
         def run():
             client_id = self.client_id
             current = self.client.get_client(client_id)

@@ -22,6 +22,7 @@
                                 <div class="row"><label for="mfi_lending_read_timeout" class="col-lg-4 o_light_label"/><field name="mfi_lending_read_timeout"/></div>
                                 <div class="row" invisible="mfi_lending_auth_mode != 'static'"><label for="mfi_lending_stub_example" class="col-lg-4 o_light_label"/><field name="mfi_lending_stub_example" placeholder="phone_not_confirmed"/></div>
                                 <div class="row" invisible="mfi_lending_auth_mode != 'static'"><label for="mfi_lending_skip_upload_transfer" class="col-lg-4 o_light_label"/><field name="mfi_lending_skip_upload_transfer"/></div>
+                                <div class="row"><label for="mfi_lending_identity_source" class="col-lg-4 o_light_label"/><field name="mfi_lending_identity_source"/></div>
                                 <div class="mt-2 d-flex gap-2">
                                     <button name="action_mfi_lending_test" type="object" string="Test connection" class="btn-secondary"/>
                                     <button name="%(mfi_lending_api.action_mfi_lending_command)d" type="action" string="Command log" class="btn-link"/>
