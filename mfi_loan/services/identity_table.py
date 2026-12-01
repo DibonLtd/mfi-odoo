@@ -73,9 +73,10 @@ def check(partner):
     return "PASSED", None, None
 
 
-def verifications(partner, client_id, state):
-    """The ``Verifications`` the API would answer, from the table."""
-    outcome, field, _reason = check(partner)
+def verifications(partner, client_id, state, outcome=None):
+    """The ``Verifications`` the API would answer, from the table, or from the given
+    (outcome, field) of another local check (the verified identities list)."""
+    outcome, field = outcome or check(partner)[:2]
     now = fields.Datetime.now().strftime("%Y-%m-%dT%H:%M:%SZ")
     return {
         "clientId": client_id,

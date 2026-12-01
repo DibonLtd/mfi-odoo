@@ -271,6 +271,18 @@ class ResPartner(models.Model):
             ]):
                 raise ValidationError(self.env._("A client with this ID / registration number already exists."))
 
+    @api.onchange("mfi_id_type", "mfi_id_number")
+    def _onchange_mfi_verified_identity(self):
+        """A listed ID fills in the names and date of birth (mfi.verified.identity)."""
+        if self.mfi_client_type == "business" or self.mfi_lending_client_id:
+            return
+        entry = self.env["mfi.verified.identity"]._find(self.mfi_id_type, self.mfi_id_number)
+        if entry:
+            self.mfi_first_name = entry.first_name
+            self.mfi_middle_name = entry.middle_name
+            self.mfi_last_name = entry.last_name
+            self.mfi_date_of_birth = entry.date_of_birth
+
     def _assign_mfi_client_no(self):
         for partner in self.sudo():
             if partner.is_mfi_client and not partner.mfi_client_no:

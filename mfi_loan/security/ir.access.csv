@@ -48,3 +48,5 @@ access_mfi_loan_payment_wizard,mfi.loan.payment.wizard,mfi.loan.payment.wizard,m
 access_mfi_account_move_user,a loan's journal entries,account.move,mfi_loan.group_mfi_user,r,"[('mfi_loan_id', '!=', False)]"
 access_mfi_account_move_line_user,a loan's journal items,account.move.line,mfi_loan.group_mfi_user,r,"[('move_id.mfi_loan_id', '!=', False)]"
 access_mfi_account_payment_user,repayments of clients,account.payment,mfi_loan.group_mfi_user,r,"['|', ('partner_id', '=', False), ('partner_id.is_mfi_client', '=', True)]"
+access_mfi_verified_identity_head_office,mfi.verified.identity head office,mfi.verified.identity,mfi_loan.group_mfi_head_office,crud,
+access_mfi_verified_identity_admin,mfi.verified.identity admin,mfi.verified.identity,mfi_loan.group_mfi_admin,crud,

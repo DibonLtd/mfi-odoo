@@ -50,4 +50,46 @@
         <field name="view_mode">list</field>
         <field name="context">{'active_test': False}</field>
     </record>
+
+    <!-- Verified identities: keyed in by hand (models/mfi_verified_identity.py) -->
+    <record id="mfi_verified_identity_view_list" model="ir.ui.view">
+        <field name="name">mfi.verified.identity.list</field>
+        <field name="model">mfi.verified.identity</field>
+        <field name="arch" type="xml">
+            <list string="Verified identities" editable="top">
+                <field name="id_type"/>
+                <field name="id_number"/>
+                <field name="first_name"/>
+                <field name="middle_name"/>
+                <field name="last_name"/>
+                <field name="date_of_birth"/>
+                <field name="note" optional="show"/>
+                <field name="active" widget="boolean_toggle"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="mfi_verified_identity_view_search" model="ir.ui.view">
+        <field name="name">mfi.verified.identity.search</field>
+        <field name="model">mfi.verified.identity</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="id_number"/>
+                <field name="last_name"/>
+                <field name="first_name"/>
+                <filter name="archived" string="Archived" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_mfi_verified_identity" model="ir.actions.act_window">
+        <field name="name">Verified identities</field>
+        <field name="res_model">mfi.verified.identity</field>
+        <field name="view_mode">list</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Add a person whose ID details are already verified</p>
+            <p>Entering a listed ID number on a client fills in the names and date of birth, and a client
+               whose details differ from the list cannot be submitted.</p>
+        </field>
+    </record>
 </odoo>

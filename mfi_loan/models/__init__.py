@@ -2,6 +2,7 @@ from . import rules
 from . import mfi_product
 from . import mfi_fee
 from . import res_company
+from . import mfi_verified_identity
 from . import res_partner
 from . import res_partner_lending
 from . import crm_lead

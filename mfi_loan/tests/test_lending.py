@@ -476,6 +476,40 @@ class TestLendingOnboarding(LendingSetup):
         self.assertEqual(client.mfi_lending_command("submit")["client"]["state"], "VERIFYING")
         self.assertFalse([c for c in transport.calls if "verifications" in c["url"]])
 
+    # ------------------------------------------------------------------
+    # Verified identities, keyed in by hand
+    # ------------------------------------------------------------------
+
+    def _list(self, **values):
+        return self.env["mfi.verified.identity"].create(dict({
+            "id_type": "national_id", "id_number": "23456789", "first_name": "Amani", "middle_name": "Wanjiru",
+            "last_name": "Otieno", "date_of_birth": date(1990, 4, 12)}, **values))
+
+    def test_listed_id_fills_in_the_client(self):
+        self._list(id_number=" 3456 7891 ", first_name="Grace", middle_name="Akinyi", last_name="Mutua",
+                   date_of_birth=date(1985, 6, 30))
+        Partner = self.env["res.partner"].with_user(self.officer)
+        new = Partner.new({"is_mfi_client": True, "mfi_client_type": "individual", "mfi_id_type": "national_id",
+                           "mfi_id_number": "34567891"})
+        new._onchange_mfi_verified_identity()
+        self.assertEqual((new.mfi_first_name, new.mfi_middle_name, new.mfi_last_name, new.mfi_date_of_birth),
+                         ("Grace", "Akinyi", "Mutua", date(1985, 6, 30)))
+        other = Partner.new({"is_mfi_client": True, "mfi_id_type": "passport", "mfi_id_number": "34567891"})
+        other._onchange_mfi_verified_identity()
+        self.assertFalse(other.mfi_first_name)
+
+    def test_listed_id_checked_before_submit(self):
+        self._list(date_of_birth=date(1990, 4, 13))
+        client = self._pushed()
+        self.stub()
+        checks = client.mfi_lending_read()["verifications"]["checks"]
+        self.assertEqual((checks[0]["outcome"], checks[0]["field"]), ("CORRECTION_NEEDED", "dateOfBirth"))
+        refused = client.mfi_lending_command("submit")
+        self.assertIn("date of birth", refused["error"]["message"])
+        self.env["mfi.verified.identity"].search([]).date_of_birth = date(1990, 4, 12)
+        self.assertEqual(client.mfi_lending_read()["verifications"]["checks"][0]["outcome"], "PASSED")
+        self.assertEqual(client.mfi_lending_command("submit")["client"]["state"], "VERIFYING")
+
     def test_screen_commands_need_an_onboarding_role(self):
         client = self._pushed()
         result = self.amani.with_user(self.auditor).mfi_lending_command("send_phone_code")

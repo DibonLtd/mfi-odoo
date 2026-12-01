@@ -325,9 +325,14 @@ class Onboarding:
         if self.identity_from_table:
             # Checked here on every read, so a mismatch shows (and is corrected) before submit.
             if state not in ("LAPSED", "HELD"):
-                result["verifications"] = identity_table.verifications(self.partner, self.client_id, state)
+                result["verifications"] = identity_table.verifications(
+                    self.partner, self.client_id, state, outcome=self.local_check()[:2])
         elif state not in ("DRAFT", "LAPSED"):
             result.update(self.verifications())
+        elif state == "DRAFT" and self.listed_identity:
+            # A listed person is checked against the list before submit.
+            result["verifications"] = identity_table.verifications(
+                self.partner, self.client_id, state, outcome=self.listed_identity._check(self.partner))
         return result
 
     @property
@@ -336,9 +341,25 @@ class Onboarding:
         source = self.env["ir.config_parameter"].sudo().get_str(PREFIX + "identity_source")
         return source == "table"
 
+    @property
+    def listed_identity(self):
+        """The client's entry in the verified identities list, if any."""
+        return self.env["mfi.verified.identity"]._find(self.partner.mfi_id_type, self.partner.mfi_id_number)
+
+    def local_check(self):
+        """(outcome, field, reason) from the list first, then the staging table if it is on;
+        None when only the service checks."""
+        entry = self.listed_identity
+        if entry:
+            outcome, field = entry._check(self.partner)
+            return outcome, field, field
+        if self.identity_from_table:
+            return identity_table.check(self.partner)
+        return None
+
     def table_refusal(self):
-        """Why the table's register check stops a submit, or None."""
-        outcome, _field, reason = identity_table.check(self.partner)
+        """Why the list's or the table's check stops a submit, or None."""
+        outcome, _field, reason = self.local_check() or (None, None, None)
         if outcome != "CORRECTION_NEEDED":
             return None
         _ = self.env._
@@ -357,7 +378,8 @@ class Onboarding:
                 state = self.client.get_client(self.client_id).data.get("state")
             except LendingError as error:
                 return failure(self.env, error)
-            return {"ok": True, "verifications": identity_table.verifications(self.partner, self.client_id, state)}
+            return {"ok": True, "verifications": identity_table.verifications(
+                self.partner, self.client_id, state, outcome=self.local_check()[:2])}
         try:
             return {"ok": True, "verifications": self.client.get_verifications(self.client_id).data}
         except LendingRefusal as error:
@@ -572,7 +594,7 @@ class Onboarding:
         return self._command(run, step=True)
 
     def submit(self):
-        if self.identity_from_table and rules.allowed(self.env, "lending.push"):
+        if rules.allowed(self.env, "lending.push"):
             refusal = self.table_refusal()
             if refusal:
                 # The service would block the case for good: correct the client first.
