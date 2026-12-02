@@ -37,7 +37,7 @@ class FakeKeycloak:
 
     def __call__(self, method, url, **kwargs):
         path = url.replace(BASE, "")
-        self.calls.append((method, path, kwargs.get("params"), kwargs.get("json")))
+        self.calls.append((method, path, kwargs.get("params"), kwargs.get("json"), kwargs.get("auth")))
         if self.down:
             raise keycloak_admin.KeycloakError("Keycloak could not be reached (ConnectionError).")
         if url == TOKEN_URL:
@@ -162,6 +162,20 @@ class TestKeycloakUsers(TransactionCase):
         self.assertFalse(self.keycloak.users.get(off.oauth_uid or "x"))
         with self.assertRaises(UserError):
             off.action_keycloak_create()
+
+    def test_provider_client_and_secret_by_default(self):
+        self.env["ir.config_parameter"].sudo().set_str(PREFIX + "client_id", "")
+        self.provider.client_secret = "provider-secret"
+        with patch.object(keycloak_admin, "secret", lambda: ""):
+            user = self._user(login="default@roan.example")
+        self.assertEqual(user.keycloak_state, "invited")
+        token = [c for c in self.keycloak.calls if c[1] == TOKEN_URL][0]
+        self.assertEqual(token[4], ("odoo", "provider-secret"))
+        self.provider.client_secret = False
+        KeycloakAdmin._tokens.clear()
+        with patch.object(keycloak_admin, "secret", lambda: ""):
+            other = self._user(login="nosecret@roan.example")
+        self.assertIn("no client secret", other.keycloak_error)
 
     def test_resend_invitation(self):
         user = self._user()

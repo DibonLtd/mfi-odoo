@@ -41,26 +41,25 @@ Module `auth_keycloak_users`. Both features are off until switched on in **Setti
 
 ## Keycloak, before switching on
 
-Use the realm's admin client (`dibon-setup` on the sandbox):
+By default Odoo uses the sign-in provider's own client (`odoo`), with the secret already saved on the "Dibon SSO" provider by `tools/sso_setup.py provider`. In Keycloak, on Clients → `odoo`:
 
-1. **Service account roles.** Add `realm-management` → **`manage-users`**. It has `view-users` and `query-users`, which can't create a user or send an email.
-2. **Admin API 401.** The 401 from the admin API must be solved first (setup log §2). If the realm needs the `kc-admin-api` scope, enter it as **Token scope** in Settings.
+1. **Settings → Capability config.** Tick **Service accounts roles** and save.
+2. **Service accounts roles tab.** Assign role → filter by clients → `realm-management` → **`manage-users`**.
 3. **Realm email (SMTP).** It must be set up (Realm settings → Email), or the invitation can't be sent.
+
+**To use a separate admin client instead** (for example `dibon-setup`):
+
+- Give it `manage-users`. It has only `view-users` and `query-users` now, which can't create a user or send an email.
+- Enter it as **Admin client** in Settings.
+- Put its secret in `odoo.conf` as `keycloak_admin_client_secret`, or in the environment as `KEYCLOAK_ADMIN_CLIENT_SECRET`.
+- The admin API 401 in setup log §2 is still open for that client. If the realm needs the `kc-admin-api` scope, enter it as **Token scope**.
 
 ## Odoo
 
-1. **Put the client secret in `odoo.conf`, never in Settings:**
-
-   ```ini
-   keycloak_admin_client_secret = …
-   ```
-
-   Or set it in the environment as `KEYCLOAK_ADMIN_CLIENT_SECRET`.
-2. **Settings → Users → Create users in Keycloak:**
+1. **Settings → Users → Create users in Keycloak.**
    - Provider: **Dibon SSO**.
-   - Admin client: `dibon-setup`.
-   - Token scope: if the realm needs one.
+   - Leave **Admin client** empty.
 
    Then click **Test connection**.
-3. **Create a test user with a real mailbox.** Check that the Keycloak user exists with no roles and that the email arrives. Then sign in with Keycloak.
-4. **Only then switch on Keycloak sign-in only.** First check that an administrator can sign in at `/web/login?login_form=1`.
+2. **On an existing user** that isn't linked yet, click **Create in Keycloak**. Check that the Keycloak user exists with no roles and that the email arrives. Then sign in with Keycloak.
+3. **Only then switch on Keycloak sign-in only.** First check that an administrator can sign in at `/web/login?login_form=1`.

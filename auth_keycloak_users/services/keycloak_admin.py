@@ -1,8 +1,10 @@
 """Keycloak's admin REST API, the few calls Odoo needs to keep staff accounts in step.
 
-Odoo signs in to Keycloak as a service account (client credentials). The client
-needs the realm-management role ``manage-users`` (``view-users`` and
-``query-users`` are not enough to create a user or send an invitation).
+Odoo signs in to Keycloak as a service account (client credentials). By default
+that is the sign-in provider's own client (``odoo``) with the secret saved on the
+provider; another client can be set in Settings. Either way the client needs
+"Service accounts roles" switched on and the realm-management role ``manage-users``
+(``view-users`` and ``query-users`` can't create a user or send an invitation).
 
 The endpoints (Keycloak admin REST API, Users):
 
@@ -14,8 +16,8 @@ The endpoints (Keycloak admin REST API, Users):
 
 The base address and realm come from the sign-in provider's token address
 (``https://sso.example/realms/<realm>/protocol/openid-connect/token``), so they
-are set in one place. The client secret is never in the database: odoo.conf
-``keycloak_admin_client_secret`` or the environment ``KEYCLOAK_ADMIN_CLIENT_SECRET``.
+are set in one place. A separate admin client's secret is never in the database:
+odoo.conf ``keycloak_admin_client_secret`` or the environment ``KEYCLOAK_ADMIN_CLIENT_SECRET``.
 
 Logging names the method, the path template and the status, never a name or an
 email address.
@@ -93,8 +95,14 @@ class KeycloakAdmin:
         match = TOKEN_RE.match(provider.token_endpoint or "")
         if not match:
             raise KeycloakError("The provider's token address is not a Keycloak realm's token address.")
-        if not (settings.client_id and secret()):
-            raise KeycloakError("Set the admin client in Settings and keycloak_admin_client_secret in odoo.conf.")
+        # By default, the sign-in provider's own client and secret (as set by tools/sso_setup.py);
+        # a separate admin client only if one is set in Settings, its secret then in odoo.conf.
+        self.client_id = settings.client_id or provider.client_id
+        same = self.client_id == provider.client_id
+        self.secret = (provider.client_secret if same else "") or secret()
+        if not (self.client_id and self.secret):
+            raise KeycloakError("The provider has no client secret: run tools/sso_setup.py provider, "
+                                "or set keycloak_admin_client_secret in odoo.conf for the admin client.")
         self.settings = settings
         self.token_url = provider.token_endpoint
         self.base = f"{match.group(1)}/admin/realms/{match.group(2)}"
@@ -104,14 +112,14 @@ class KeycloakAdmin:
     # ------------------------------------------------------------------
 
     def _token(self):
-        key = (self.token_url, self.settings.client_id)
+        key = (self.token_url, self.client_id)
         token, expires = self._tokens.get(key, (None, 0))
         if token and expires > time.time() + 30:
             return token
         data = {"grant_type": "client_credentials"}
         if self.settings.scope:
             data["scope"] = self.settings.scope
-        response = self.transport("POST", self.token_url, data=data, auth=(self.settings.client_id, secret()))
+        response = self.transport("POST", self.token_url, data=data, auth=(self.client_id, self.secret))
         if response.status_code != 200:
             _logger.warning("keycloak token -> %s", response.status_code)
             raise KeycloakError("Keycloak refused the admin client's sign-in: check the client and its secret.",
@@ -127,7 +135,7 @@ class KeycloakAdmin:
         _logger.info("keycloak %s %s -> %s in %dms", method, template, response.status_code,
                      (time.monotonic() - started) * 1000)
         if response.status_code == 401:
-            self._tokens.pop((self.token_url, self.settings.client_id), None)
+            self._tokens.pop((self.token_url, self.client_id), None)
         if response.status_code not in ok:
             raise KeycloakError(_refusal(response), response.status_code)
         return response

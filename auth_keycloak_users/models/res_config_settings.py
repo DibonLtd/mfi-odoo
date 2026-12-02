@@ -13,8 +13,9 @@ class ResConfigSettings(models.TransientModel):
         help="The sign-in provider whose realm gets the users. Its token address gives the Keycloak address and realm.")
     keycloak_users_client_id = fields.Char(
         "Admin client", config_parameter=PREFIX + "client_id",
-        help="A Keycloak client with a service account holding the realm-management role manage-users. "
-             "Its secret goes in odoo.conf as keycloak_admin_client_secret, never here.")
+        help="Leave empty to use the provider's own client and secret (odoo). Otherwise a Keycloak client "
+             "whose secret goes in odoo.conf as keycloak_admin_client_secret. Either way the client needs "
+             "service accounts switched on and the realm-management role manage-users.")
     keycloak_users_scope = fields.Char(
         "Token scope", config_parameter=PREFIX + "scope",
         help="Only if the realm needs one to reach the admin API, for example kc-admin-api.")

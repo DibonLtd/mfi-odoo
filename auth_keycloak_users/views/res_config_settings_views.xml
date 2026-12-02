@@ -7,11 +7,11 @@
         <field name="arch" type="xml">
             <block name="users_setting_container" position="inside">
                 <setting id="keycloak_users_setting" string="Create users in Keycloak"
-                         help="New internal users are created in Keycloak with no roles and invited by email; archived users are disabled there. The admin client's secret is set in odoo.conf as keycloak_admin_client_secret.">
+                         help="New internal users are created in Keycloak with no roles and invited by email; archived users are disabled there. Odoo uses the provider's own client and secret unless another admin client is set.">
                     <field name="keycloak_users_enabled"/>
                     <div class="mt-2" invisible="not keycloak_users_enabled">
                         <div class="row"><label for="keycloak_users_provider_id" class="col-lg-4 o_light_label"/><field name="keycloak_users_provider_id"/></div>
-                        <div class="row"><label for="keycloak_users_client_id" class="col-lg-4 o_light_label"/><field name="keycloak_users_client_id" placeholder="dibon-setup"/></div>
+                        <div class="row"><label for="keycloak_users_client_id" class="col-lg-4 o_light_label"/><field name="keycloak_users_client_id" placeholder="the provider's client (odoo)"/></div>
                         <div class="row"><label for="keycloak_users_scope" class="col-lg-4 o_light_label"/><field name="keycloak_users_scope" placeholder="kc-admin-api"/></div>
                         <div class="row"><label for="keycloak_users_lifespan_hours" class="col-lg-4 o_light_label"/><field name="keycloak_users_lifespan_hours"/></div>
                         <button name="action_keycloak_users_test" type="object" string="Test connection" class="btn-secondary mt-2"/>

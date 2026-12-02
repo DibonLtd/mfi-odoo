@@ -1,6 +1,6 @@
 {
     "name": "Keycloak users from Odoo",
-    "version": "20.0.1.0.0",
+    "version": "20.0.1.1.0",
     "summary": "Staff users created in Odoo are created in Keycloak, invited, and disabled when archived",
     "description": """
 Creating an internal user in Odoo creates the same user in Keycloak, with no
