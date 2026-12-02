@@ -72,6 +72,8 @@ class KeycloakRole(models.Model):
         gone = self.search([("missing", "=", False)]) - seen
         gone.write({"missing": True})
         gone.access_role_ids._keycloak_publish()
+        self.env["keycloak.access.role"].with_context(active_test=False).search(
+            [("permission_keys", "!=", False)])._attach_permission_keys()
         return {"type": "ir.actions.client", "tag": "display_notification",
                 "params": {"type": "success", "next": {"type": "ir.actions.client", "tag": "soft_reload"},
                            "message": self.env._("%s permissions loaded from Keycloak.", len(seen))}}

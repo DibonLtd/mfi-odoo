@@ -39,6 +39,7 @@ class ResUsers(models.Model):
     keycloak_invited_at = fields.Datetime("Invitation sent", readonly=True, copy=False)
     keycloak_roles_pending = fields.Boolean("Keycloak roles not yet applied", readonly=True, copy=False)
     keycloak_roles_error = fields.Char("Keycloak roles error", readonly=True, copy=False)
+    access_roles_need_approval = fields.Boolean(compute="_compute_access_roles_need_approval")
     access_role_ids = fields.Many2many(
         "keycloak.access.role", string="Access roles", compute="_compute_access_role_ids",
         inverse="_inverse_access_role_ids", compute_sudo=True,
@@ -51,6 +52,11 @@ class ResUsers(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        users = self._create_keycloak(vals_list)
+        users._guard_access_role_change({})
+        return users
+
+    def _create_keycloak(self, vals_list):
         settings = None if self.env.context.get("keycloak_skip") else Settings.load(self.env)
         if not (settings and settings.enabled):
             return super().create(vals_list)
@@ -60,7 +66,13 @@ class ResUsers(models.Model):
         return users.with_env(self.env)
 
     def write(self, vals):
+        watched = "group_ids" in vals or "access_role_ids" in vals
+        if watched:
+            groups = self._access_role_groups()
+            before = {user.id: (user.group_ids & groups).ids for user in self}
         result = super().write(vals)
+        if watched:
+            self._guard_access_role_change(before)
         if self.env.context.get("keycloak_skip"):
             return result
         if "active" in vals:
@@ -229,6 +241,11 @@ class ResUsers(models.Model):
     # Access roles held (D-027, layer 3)
     # ------------------------------------------------------------------
 
+    def _compute_access_roles_need_approval(self):
+        need = self.env["ir.config_parameter"].sudo().get_bool("auth_keycloak_users.approval_required")
+        for user in self:
+            user.access_roles_need_approval = need
+
     def _compute_access_role_ids(self):
         roles = self.env["keycloak.access.role"].sudo().search([])
         for user in self:
@@ -242,6 +259,22 @@ class ResUsers(models.Model):
             commands += [(3, r.group_id.id) for r in roles - held if r.group_id in user.group_ids]
             if commands:
                 user.group_ids = commands
+
+    def _access_role_groups(self):
+        return self.env["keycloak.access.role"].sudo().with_context(active_test=False).search([]).group_id
+
+    def _guard_access_role_change(self, before):
+        """With approval on, a person's access roles change only through an approved
+        request (keycloak.access.request); ``before`` is {user id: role groups held}."""
+        if self.env.context.get("keycloak_access_approved") or not self.env["ir.config_parameter"].sudo().get_bool(
+                "auth_keycloak_users.approval_required"):
+            return
+        groups = self._access_role_groups()
+        for user in self:
+            if (user.group_ids & groups).ids != before.get(user.id, []):
+                raise UserError(self.env._(
+                    "Access roles change only through an approved request: use Request access change on %s.",
+                    user.name))
 
     def _check_access_role_conflicts(self):
         """HB-11: refuse one person two roles that are never held together."""
@@ -271,6 +304,11 @@ class ResUsers(models.Model):
         failed = self.filtered(lambda u: u.keycloak_state == "failed")
         if failed:
             raise UserError(failed[0].keycloak_error)
+
+    def action_request_access_change(self):
+        self.ensure_one()
+        return {"type": "ir.actions.act_window", "res_model": "keycloak.access.request", "view_mode": "form",
+                "target": "current", "context": {"default_user_id": self.id}}
 
     def action_keycloak_invite(self):
         settings = self._keycloak_settings()

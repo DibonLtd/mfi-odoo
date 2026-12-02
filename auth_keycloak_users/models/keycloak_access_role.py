@@ -56,6 +56,11 @@ class KeycloakAccessRole(models.Model):
         "Service permissions", domain=[("missing", "=", False)],
         help="What the role gives in the services (e.g. lending-service client.submit). Load them from "
              "Keycloak first: Keycloak permissions.")
+    permission_keys = fields.Char(
+        "Permissions to include once loaded",
+        help="For roles shipped as data: service:permission pairs separated by spaces "
+             "(lending-service:client.read). Included the first time they are loaded from Keycloak, then "
+             "cleared; from then on the Service permissions tab is the role's only list.")
     user_ids = fields.Many2many(related="group_id.user_ids", readonly=False, string="Held by",
                                 domain=[("share", "=", False)])
     user_count = fields.Integer(compute="_compute_user_count", string="Holders")
@@ -145,6 +150,16 @@ class KeycloakAccessRole(models.Model):
     # ------------------------------------------------------------------
     # Keycloak
     # ------------------------------------------------------------------
+
+    def _attach_permission_keys(self):
+        """Include the permissions named in permission_keys that are now loaded, once."""
+        Permission = self.env["keycloak.role"].sudo()
+        for role in self.sudo().filtered("permission_keys"):
+            wanted = set(role.permission_keys.split())
+            found = Permission.search([("missing", "=", False)]).filtered(
+                lambda p: f"{p.client_id}:{p.name}" in wanted)
+            left = wanted - {f"{p.client_id}:{p.name}" for p in found}
+            role.write({"permission_ids": [(4, p.id) for p in found], "permission_keys": " ".join(sorted(left)) or False})
 
     def _keycloak_publish(self):
         """Create or update each role's realm role in Keycloak, with its description and

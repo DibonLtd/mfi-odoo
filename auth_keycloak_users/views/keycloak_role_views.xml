@@ -113,7 +113,7 @@
                             </field>
                         </page>
                         <page name="holders" string="Held by">
-                            <field name="user_ids" options="{'no_create': True}">
+                            <field name="user_ids" options="{'no_create': True}" readonly="context.get('access_roles_need_approval')">
                                 <list><field name="name"/><field name="login"/><field name="keycloak_state"/></list>
                             </field>
                         </page>

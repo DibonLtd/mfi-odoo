@@ -16,7 +16,14 @@
                 <page name="access_roles" string="Access roles" invisible="share">
                     <p class="text-muted">The institution's roles this person holds. Each gives its Odoo groups and,
                         through Keycloak, its service permissions. Defined in Settings → Users &amp; Companies → Access roles.</p>
-                    <field name="access_role_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                    <field name="access_roles_need_approval" invisible="1"/>
+                    <field name="access_role_ids" widget="many2many_tags" options="{'no_create': True}"
+                           readonly="access_roles_need_approval"/>
+                    <div invisible="not access_roles_need_approval" class="mt-2">
+                        <span class="text-muted">Changes need a second person's approval.</span>
+                        <button name="action_request_access_change" type="object" string="Request access change"
+                                class="btn-link" invisible="not id"/>
+                    </div>
                 </page>
             </page>
             <sheet position="before">

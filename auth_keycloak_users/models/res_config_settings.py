@@ -31,6 +31,15 @@ class ResConfigSettings(models.TransientModel):
         "Services with permissions", config_parameter=PREFIX + "role_clients", default="lending-service",
         help="The Keycloak clients whose client roles are service permissions, separated by commas.")
 
+    keycloak_approval_required = fields.Boolean(
+        "Role changes need a second person's approval", config_parameter=PREFIX + "approval_required",
+        help="A person's access roles change only through an access request, approved by someone else "
+             "(access-keycloak §6). Direct changes are refused.")
+    keycloak_approver_role_id = fields.Many2one(
+        "keycloak.access.role", "Approved by holders of", config_parameter=PREFIX + "approver_role_id",
+        help="The access role whose holders decide access requests (Roan Capital: the CEO). Empty: Odoo "
+             "administrators. Never whoever asked, nor the person it is for.")
+
     keycloak_sso_only = fields.Boolean(
         "Keycloak sign-in only", config_parameter=SSO_ONLY_PARAM,
         help="The login page shows only the Keycloak button, and Odoo refuses a password or passkey from "
