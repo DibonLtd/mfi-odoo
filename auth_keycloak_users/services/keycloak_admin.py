@@ -41,6 +41,8 @@ TOKEN_RE = re.compile(r"^(https?://.+?)/realms/([^/]+)/protocol/openid-connect/t
 TIMEOUT = (5, 15)
 INVITE_ACTIONS = ["VERIFY_EMAIL", "UPDATE_PASSWORD"]
 DEFAULT_LIFESPAN_HOURS = 72  # access-keycloak §6: an invitation lapses after 72 hours
+MANAGED_BY, ODOO = "managed-by", "odoo"  # the attribute on realm roles Odoo owns
+ROLE_KEY_RE = re.compile(r"^[a-z][a-z0-9-]{1,62}$")  # an access role's realm role name: credit-officer
 
 
 class KeycloakError(Exception):
@@ -213,6 +215,53 @@ class KeycloakAdmin:
         return ("/users/{id}/role-mappings/clients/{client}",
                 f"{base}/clients/{_id(self.client_uuid(client_id))}")
 
+    # Realm roles that Odoo owns (access roles, D-027): created and updated here, marked
+    # with the attribute managed-by=odoo so a role made by hand in Keycloak is never touched.
+
+    def realm_role(self, name):
+        """The realm role, or None."""
+        response = self._call("GET", "/roles/{name}", f"/roles/{_name(name)}", ok=(200, 404))
+        return response.json() if response.status_code == 200 else None
+
+    def put_realm_role(self, name, description):
+        """Create the realm role, or update its description; returns its id. Refuses a role
+        of the same name that Odoo did not make."""
+        body = {"name": name, "description": description or "", "attributes": {MANAGED_BY: [ODOO]}}
+        existing = self.realm_role(name)
+        if existing is None:
+            self._call("POST", "/roles", "/roles", ok=(201,), json=body)
+        elif ODOO not in (existing.get("attributes") or {}).get(MANAGED_BY, []):
+            raise KeycloakError(f"Keycloak already has a realm role {name} that Odoo did not make: "
+                                "choose another key, or delete or rename that role in Keycloak.", 409)
+        else:
+            self._call("PUT", "/roles/{name}", f"/roles/{_name(name)}", json=dict(existing, **body))
+        return self.realm_role(name)["id"]
+
+    def delete_realm_role(self, name):
+        existing = self.realm_role(name)
+        if existing and ODOO in (existing.get("attributes") or {}).get(MANAGED_BY, []):
+            self._call("DELETE", "/roles/{name}", f"/roles/{_name(name)}")
+
+    def composites(self, name):
+        """[{id, name, client}] of the roles the realm role includes; client is the clientId's
+        internal id for a client role, None for a realm role."""
+        response = self._call("GET", "/roles/{name}/composites", f"/roles/{_name(name)}/composites")
+        return [{"id": r["id"], "name": r["name"], "client": r.get("containerId") if r.get("clientRole") else None}
+                for r in response.json()]
+
+    def set_composites(self, name, wanted):
+        """Make the realm role include exactly ``wanted`` ([{id, name}], client roles)."""
+        current = {r["id"]: r for r in self.composites(name)}
+        add = [r for r in wanted if r["id"] not in current]
+        keep = {r["id"] for r in wanted}
+        remove = [r for rid, r in current.items() if rid not in keep]
+        template, path = "/roles/{name}/composites", f"/roles/{_name(name)}/composites"
+        if add:
+            self._call("POST", template, path, json=[{"id": r["id"], "name": r["name"]} for r in add])
+        if remove:
+            self._call("DELETE", template, path, json=[{"id": r["id"], "name": r["name"]} for r in remove])
+        return add, remove
+
     def roles(self, client_id=None):
         """[{id, name, description}] of the realm's roles, or of one client's."""
         template, path = self._roles_path(client_id)
@@ -248,6 +297,13 @@ def _refusal(response):
     if response.status_code == 403:
         return "Keycloak refused: the admin client needs the realm-management role manage-users."
     return f"Keycloak answered {response.status_code}" + (f": {detail}" if detail else ".")
+
+
+def _name(value):
+    """A realm role name in a path: only the keys Odoo makes (ROLE_KEY_RE)."""
+    if not ROLE_KEY_RE.fullmatch(str(value or "")):
+        raise KeycloakError("Not a role key Odoo manages.")
+    return value
 
 
 def _id(value):

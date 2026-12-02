@@ -8,7 +8,7 @@ Module `auth_keycloak_users`. Every feature is off until switched on in **Settin
 
 - **Creating an internal user in Odoo** creates the same user in Keycloak:
   - The username is the Odoo login. The email and the first and last name come from the Odoo user.
-  - The user gets no roles, unless **Give Keycloak roles from Odoo groups** is on (below).
+  - The user gets no roles, unless they hold access roles (below).
   - The two are linked by the Keycloak id, which is the `sub` Odoo signs in with.
   - Keycloak emails the person a link to verify their address and choose a password. The link is valid for 72 hours.
 - **If Keycloak already has that username**, the Odoo user is linked to it and no email is sent.
@@ -20,25 +20,58 @@ Module `auth_keycloak_users`. Every feature is off until switched on in **Settin
   - Changes to an existing user's login, email or name. These are not copied to Keycloak.
   - Sample-data staff and users linked by `tools/sso_setup.py`. These are skipped.
 
-### Keycloak roles from Odoo groups
+### Access roles: one source for roles (D-027)
 
-The setup is all in Odoo. Keycloak only needs the roles to exist.
+Each layer of access is defined once (DECISIONS D-027):
 
-1. **Switch it on.** In **Settings → Users**, tick **Give Keycloak roles from Odoo groups**. **Clients with roles** lists the Keycloak clients whose roles you want, separated by commas. The default is `lending-service`.
-2. **Load the roles.** Open **Settings → Users & Companies → Keycloak roles** and click **Load roles from Keycloak**. This brings in the realm roles and those clients' roles. Loading again adds new roles and marks deleted ones "No longer in Keycloak". It never deletes a role or changes a mapping.
-3. **Map them.** For each role, choose the Odoo groups whose members get it, in **Given to members of**. An implied group counts: if *Credit manager* implies *Loan officer*, a credit manager also gets the officer's roles.
-4. **Apply.** Changes apply straight away. **Apply to all users** brings every linked user in line, for example after first setting this up.
+| Layer | Example | Defined in | Screen in Odoo |
+|---|---|---|---|
+| **Permission:** one action in one service | `lending-service` `client.submit` | The service's code (lending's `Permission` enum) | **Keycloak permissions** (read-only) |
+| **Access role:** a job's bundle | `credit-officer` | **Odoo** | **Access roles** |
+| **Holder:** who has the role | Jane is a credit officer | **Odoo** | The user's **Access roles** tab, or the role's **Held by** tab |
+
+Keycloak carries the result. Each access role becomes a realm role with the same key, bundling its permissions, and is given to its holders. The lending service then reads the permissions from the person's token, with no change on its side.
+
+**Setting up, once:**
+
+1. **Settings → Users:** tick **Give Keycloak roles from access roles**. **Services with permissions** lists the Keycloak clients whose client roles are permissions. The default is `lending-service`.
+2. **Settings → Users & Companies → Keycloak permissions:** click **Load permissions from Keycloak**. Load again whenever a service adds a permission. A permission a service drops is marked "No longer in Keycloak" and leaves its roles at the next publish. Nothing is ever deleted here.
+3. **Settings → Users & Companies → Access roles → New**, one per role in the position-to-roles table (HB-10):
+   - **Access role:** the name people see, e.g. *Credit officer*.
+   - **Key:** the role's name in Keycloak, e.g. `credit-officer`. Lower case, digits and hyphens. It is fixed once published.
+   - **Description:** what the role allows. It is sent to Keycloak too.
+   - **Never held with:** roles one person may not hold together (HB-11), e.g. *Administrator* with *Access approver*.
+   - **Odoo groups** tab: what holders get in Odoo.
+   - **Service permissions** tab: what holders get in the services.
+
+   Saving publishes the role to Keycloak.
+4. **Give the roles:** on a user, **Access roles** tab; or on a role, **Held by** tab.
+5. **Repairing:** **Publish all to Keycloak** (Access roles list) re-publishes every role and brings every linked user in line. Use it after first setting up, or if someone changed things by hand in Keycloak.
 
 **What Odoo does from then on:**
 
-- A linked user has, in Keycloak, exactly the mapped roles of their Odoo groups.
-- Joining or leaving a group (from the user or from the group), changing a role's groups, or creating or restoring a user, adds and removes those roles.
-- Taking a role off its last group takes it back from everyone who got it.
-- **Roles not mapped to any group are never touched.** Roles given by hand in Keycloak stay.
-- Odoo changes only roles given directly to the user, not roles that come through a Keycloak group.
-- If Keycloak can't be reached, the user form shows "Keycloak roles not applied", and Odoo retries every 10 minutes.
+- **Holding a role** gives its Odoo groups and its Keycloak realm role. **Losing it** (taken off, the role archived, or the user archived) takes both away.
+- **Changing a role's permissions** changes its realm role in Keycloak at once. Holders' next token carries the new set.
+- **Two roles marked "never held with"** can't be given to one person. Odoo refuses with a message.
+- **Odoo changes only realm roles it made**, marked `managed-by=odoo` in Keycloak. Roles made by hand stay as they are. Odoo refuses to take over a hand-made role of the same name.
+- **If Keycloak can't be reached**, the user form shows "Keycloak roles not applied" and Odoo retries every 10 minutes. A role that wasn't published shows its error on the role.
+- **A role with holders can't be deleted.** Archive it, or take it from its holders first. Deleting an unheld role deletes its realm role in Keycloak.
 
-**Approval:** access-keycloak §6 asks for a second person's approval before a role is granted, and a nightly check of roles that weren't approved. This grants directly, for as long as that approval step doesn't exist.
+**Starting point for Roan Capital,** to confirm against its own role list (delivery map, open answer 7):
+
+| Key | Odoo groups | Lending permissions |
+|---|---|---|
+| `credit-officer` | Loan Officer | `client.read`, `client.create`, `client.update`, `client.phone`, `client.documents`, `client.submit` |
+| `committee` | Credit Manager | `client.read` |
+| `head-office-committee` | Head Office | `client.read` |
+| `finance` | Finance / Cashier | `client.read` |
+| `collections` | Collections Officer | `client.read` |
+| `auditor` | Auditor | `client.read` |
+| `administrator` | Settings (Odoo administrator); never an approval role | none. Never held with `access-approver` |
+
+`client.reveal` is in no role until step-up exists (lending plan question 3).
+
+**Approval:** access-keycloak §6 asks for a second person's approval before a role is granted. Until the approval engine exists, Odoo grants directly (D-027, consequences).
 
 ### Keycloak sign-in only
 
@@ -65,6 +98,8 @@ By default Odoo uses the sign-in provider's own client (`odoo`), with the secret
 1. **Settings → Capability config.** Tick **Service accounts roles** and save.
 2. **Service accounts roles tab.** Assign role → filter by clients → `realm-management` → **`manage-users`**.
 3. **Realm email (SMTP).** It must be set up (Realm settings → Email), or the invitation can't be sent.
+
+**For access roles,** the admin client also needs `realm-management` → **`manage-realm`**, to create and update realm roles. Without it, publishing a role fails with 403.
 
 **To use a separate admin client instead** (for example `dibon-setup`):
 

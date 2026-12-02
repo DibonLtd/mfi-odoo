@@ -39,6 +39,7 @@ old one *Superseded by D-xxx*.
 | D-019 | Three of the portal's rules changed to fit Accounting | Accepted, Roan Capital to confirm |
 | D-020 | One posting function per event, so a sync from the lending service reuses it | Accepted |
 | D-021 | OCA `auth_oidc` 19.0 ported to Odoo 20 and kept in this repository; tokens in the session only | Accepted, until OCA 20.0 |
+| D-027 | One source for each layer of access: services own permissions, Odoo owns roles and who holds them, Keycloak carries them | Proposed, architect to confirm (lending plan question 19) |
 
 ---
 
@@ -493,3 +494,44 @@ submit. The contract's flow has the same order.
 **Consequences.** The file passes through Odoo's server on its way to the
 upload address (the contract allows the browser to send it directly; this
 needs CORS on the upload host). It is never stored.
+
+## D-027 · One source for each layer of access: services own permissions, Odoo owns roles and who holds them, Keycloak carries them
+
+**Decision.** Access has three layers. Each is defined in exactly one place
+and copied, never retyped, everywhere else (module `auth_keycloak_users`).
+
+| Layer | Example | Defined in (the one source) | Copied to, by whom |
+|---|---|---|---|
+| 1 · **Permission**: one action in one system | `client.submit`; Odoo's *Loan Officer* group | **Each system's own code.** The lending service's `Permission` enum (`lending-domain`), which names its `lending-service` client roles; Odoo's groups in each module's XML | The `lending-service` client roles in Keycloak, set up with the service. Odoo reads them (**Keycloak permissions**) and never makes, renames or deletes one |
+| 2 · **Access role**: a job's bundle of permissions | `credit-officer` = Odoo *Loan Officer* + `client.read`, `client.create`, `client.update`, `client.phone`, `client.documents`, `client.submit` | **Odoo**: one *Access role* record per role in the institution's position-to-roles table (handbook HB-10), with its Odoo groups, its service permissions and the roles it is never held with (HB-11) | A Keycloak **realm role** with the same key, a composite of those permissions and marked `managed-by=odoo`, published by Odoo |
+| 3 · **Holder**: who has which role | Jane is a `credit-officer` | **Odoo**: the user's *Access roles*, or the role's *Held by* | The realm role mapped to the user in Keycloak, by Odoo |
+
+How it reaches each system:
+
+- **Odoo.** Each access role has an Odoo group of its own that implies the role's groups. Holding the role means being in that group, so Odoo gives and takes away the rights itself. Nothing else has to be kept in step.
+- **Keycloak.** Odoo creates or updates the realm role and its composites, and maps it to each holder. Odoo changes only realm roles it made, marked by the attribute `managed-by=odoo`. A role made by hand in Keycloak is never touched, and Odoo refuses to take over one of the same name.
+- **The lending service.** No change. Keycloak expands the composite, so the person's token carries `resource_access.lending-service.roles` with exactly the role's permissions. Lending reads them as today and keeps no map (`docs/keycloak-client-roles.md`).
+- **The approval engine** (when built). It reads the institution's role names from `realm_access.roles`, as access-keycloak §6 expects.
+
+**Why.**
+
+- **One place to change anything.** A new permission is a code change in its service. A role's contents, or who holds it, is a change in Odoo. Nobody edits Keycloak by hand, so there is nothing to forget.
+- **It is what the parts already assume.** Lending wants institution roles as composite realm roles of its client roles, and no map of its own (plan question 19). Finance's handbook puts the position-to-roles table in Odoo (HB-10) and makes Odoo the start of joiners, movers and leavers (JN-18). Access-keycloak §6 has "the provisioning service" map roles; Odoo is that service in R1.
+- **Odoo and Keycloak can't drift.** Before this, Odoo's groups and Keycloak's roles were two lists kept by hand.
+
+**Source.**
+
+- `lending-main/docs/keycloak-client-roles.md` and the `Permission` enum.
+- `finance-main/docs/specs/access-keycloak.md` §6.
+- `finance-main/docs/handbook/roles-and-positions.md` (HB-10, HB-11, HB-12).
+- `finance-main/docs/journeys/staff-access.md` (JN-18).
+
+**Consequences.**
+
+- **Granting is direct for now.** Access-keycloak §6 and JN-18 step 3 say a role is granted only after a second person approves it (`access.role.change` in the approval engine), and a nightly comparison flags any mapping without an approval. Until the approval engine exists, Odoo grants when a holder is set, and the audit is Odoo's own log of user and group changes. When it exists, setting a holder becomes a request: Odoo maps the role only once it is approved, on its effective date. Only `_keycloak_sync_roles` changes.
+- **The role list is Roan Capital's to confirm.** Odoo's current groups (Loan Officer, Credit Manager, Head Office, CEO, Finance, Collections, Auditor, Super Admin) don't line up with HB-10 (`credit-officer`, `committee`, `head-office-committee`, `finance`, `finance-lead`, `collections`, `complaints`, `compliance`, `partner-manager`, `auditor`, `administrator`, `access-approver`). The access roles should follow Roan Capital's own list (its delivery map, open answer 7). Each one names the Odoo groups it gives, so the groups themselves need not change.
+- **Lending's permissions should be created from its code.** On the sandbox they were added in the admin console by hand (26 Nov). If they came from the service's own setup, for example a realm import generated from `Permission`, layer 1 would truly have one source. For the lending team.
+- **Positions next.** HB-10 maps job positions, not people, to roles. When Roan Capital uses Odoo's Employees app, an access role can be attached to a job position, so recording someone in a position sets their roles. Until then, roles are set on the user.
+- **A published key never changes.** People's tokens and the approval chains use it. To rename a role, make a new one and move its holders.
+- **The admin client needs `manage-users`, and `manage-realm` to create realm roles.** Without `manage-realm`, publishing fails with 403. Keycloak's own rule still applies: a client can only grant roles it may manage.
+

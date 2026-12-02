@@ -7,6 +7,7 @@ Dibon's Odoo 20 Enterprise add-ons for microfinance, deployed on Odoo.sh.
 | Path | What |
 |---|---|
 | `auth_oidc/` | OCA's `auth_oidc` (Keycloak sign-in), ported from 19.0 to Odoo 20 until OCA publishes 20.0; tokens kept in the session only (docs/lending-api/DECISIONS.md D-021) |
+| `auth_keycloak_users/` | Staff access set up in Odoo and carried to Keycloak: users created and disabled, access roles published and given, Keycloak-only sign-in, sign-out at Keycloak ([KEYCLOAK-USERS](docs/lending-api/KEYCLOAK-USERS.md), DECISIONS D-027) |
 | `requirements.txt` | Python packages Odoo.sh installs on build (`python-jose` for `auth_oidc`) |
 | `mfi_loan/` | Microfinance Loans: clients, loan applications, approvals, disbursement, repayments |
 | `mfi_helpdesk/` | An API for the lending service to open Helpdesk tickets ([HELPDESK-API](docs/lending-api/HELPDESK-API.md)) |

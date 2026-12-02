@@ -1,13 +1,19 @@
 {
     "name": "Keycloak users from Odoo",
-    "version": "20.0.1.4.0",
-    "summary": "Staff users created in Odoo are created in Keycloak, invited, and disabled when archived",
+    "version": "20.0.2.0.0",
+    "summary": "Staff users and access roles defined in Odoo, carried to Keycloak; Keycloak-only sign-in",
     "description": """
-Creating an internal user in Odoo creates the same user in Keycloak, with no
-roles, links the two for single sign-on, and emails the person a link to verify
-their address and choose a password (valid 72 hours). Archiving the user in
-Odoo disables the Keycloak user and signs them out everywhere. Keycloak roles
-are not granted here. See docs/lending-api/KEYCLOAK-USERS.md.
+Odoo is the one place staff access is set up (DECISIONS D-027):
+
+- Users: creating an internal user creates it in Keycloak and emails an invitation;
+  archiving it disables the Keycloak user and signs them out everywhere.
+- Access roles: the institution's roles (credit-officer, committee...) are defined
+  in Odoo with the Odoo groups and service permissions they give, published to
+  Keycloak as realm roles, and given to their holders.
+- Sign-in: optionally Keycloak only (administrators keep a password way in), and
+  signing out of Odoo ends the Keycloak session.
+
+Everything is off until switched on in Settings. See docs/lending-api/KEYCLOAK-USERS.md.
 """,
     "category": "Hidden/Tools",
     "author": "Dibon",

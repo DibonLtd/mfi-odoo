@@ -1,75 +1,40 @@
-"""Keycloak roles given by Odoo groups: configured here, applied in Keycloak.
+"""Keycloak permissions: the client roles each service defines (D-027, layer 1).
 
-Load the roles from Keycloak once (realm roles, and the roles of the clients named
-in Settings), then tick which Odoo groups give each role. From then on Odoo is the
-source for those roles: a linked user in one of the groups has the role in
-Keycloak; a user in none of them does not. A role with no Odoo group is never
-touched, so roles given by hand in Keycloak stay as they are.
-
-Note: access-keycloak §6 asks for a second person's approval before a role is
-granted; this mapping grants directly, for as long as that approval does not exist.
+A service's code owns its permissions: the lending service's ``Permission`` enum
+names the ``lending-service`` client roles (client.read, client.create...), and
+those roles are created in Keycloak with the service. Odoo only reads them, so an
+access role can include them. Nothing here creates, renames or deletes a
+permission.
 """
-
-import logging
 
 from odoo import api, fields, models
 from odoo.exceptions import UserError
 
-from ..services.keycloak_admin import KeycloakAdmin, KeycloakError, Settings
-
-_logger = logging.getLogger(__name__)
+from ..services.keycloak_admin import PREFIX, KeycloakAdmin, KeycloakError, Settings
 
 
 class KeycloakRole(models.Model):
     _name = "keycloak.role"
-    _description = "Keycloak role given by Odoo groups"
+    _description = "Keycloak permission (a service's client role)"
     _order = "client_id, name"
 
-    client_id = fields.Char("Keycloak client", readonly=True,
-                            help="Empty for a realm role; otherwise the client the role belongs to.")
-    name = fields.Char("Role", required=True, readonly=True)
+    client_id = fields.Char("Service", required=True, readonly=True,
+                            help="The Keycloak client (service) that defines the permission, e.g. lending-service.")
+    name = fields.Char("Permission", required=True, readonly=True)
     description = fields.Char(readonly=True)
     keycloak_id = fields.Char(readonly=True, required=True)
-    group_ids = fields.Many2many(
-        "res.groups", "keycloak_role_res_groups_rel", "role_id", "group_id", "Given to members of",
-        help="Users in any of these groups (directly or through an implied group) get the role in Keycloak. "
-             "Leave empty to leave the role alone.")
-    missing = fields.Boolean("No longer in Keycloak", readonly=True)
+    missing = fields.Boolean("No longer in Keycloak", readonly=True,
+                             help="The service no longer defines it. Access roles that include it lose it "
+                                  "the next time they are published.")
+    access_role_ids = fields.Many2many("keycloak.access.role", "keycloak_access_role_permission_rel",
+                                       "permission_id", "access_role_id", "In access roles", readonly=True)
 
-    _role_unique = models.UniqueIndex("(COALESCE(client_id, ''), name)", "This role is already listed.")
+    _role_unique = models.Constraint("unique(client_id, name)", "This permission is already listed.")
 
     @api.depends("client_id", "name")
     def _compute_display_name(self):
         for role in self:
-            role.display_name = f"{role.client_id}: {role.name}" if role.client_id else role.name
-
-    # ------------------------------------------------------------------
-    # Changes to the mapping apply to the users concerned
-    # ------------------------------------------------------------------
-
-    @api.model_create_multi
-    def create(self, vals_list):
-        roles = super().create(vals_list)
-        roles.group_ids.all_user_ids._keycloak_sync_roles()
-        return roles
-
-    def write(self, vals):
-        before = self.group_ids.all_user_ids if "group_ids" in vals else self.env["res.users"]
-        result = super().write(vals)
-        if "group_ids" in vals:
-            (before | self.group_ids.all_user_ids)._keycloak_sync_roles(changed_roles=self)
-        return result
-
-    def unlink(self):
-        users = self.group_ids.all_user_ids
-        self.write({"group_ids": [(5,)]})  # take the roles back first
-        result = super().unlink()
-        users.exists()._keycloak_sync_roles()
-        return result
-
-    # ------------------------------------------------------------------
-    # Buttons
-    # ------------------------------------------------------------------
+            role.display_name = f"{role.client_id}: {role.name}"
 
     @api.model
     def _admin(self):
@@ -83,40 +48,30 @@ class KeycloakRole(models.Model):
 
     @api.model
     def action_load_from_keycloak(self):
-        """Add the realm's roles and the listed clients' roles; update descriptions; mark
-        roles Keycloak no longer has. Nothing is deleted and no mapping changes."""
+        """Read the permissions of the services listed in Settings. New ones are added,
+        descriptions updated, and ones a service dropped marked; nothing is deleted."""
         admin = self._admin()
         params = self.env["ir.config_parameter"].sudo()
-        clients = [c.strip() for c in (params.get_str("auth_keycloak_users.role_clients") or "").split(",")
-                   if c.strip()]
+        clients = [c.strip() for c in (params.get_str(PREFIX + "role_clients") or "").split(",") if c.strip()]
+        if not clients:
+            raise UserError(self.env._("List the services (Keycloak clients) in Settings first, e.g. lending-service."))
         seen = self.browse()
         try:
-            for client in [None, *clients]:
+            for client in clients:
                 for role in admin.roles(client):
-                    record = self.with_context(active_test=False).search(
-                        [("client_id", "=", client or False), ("name", "=", role["name"])], limit=1)
+                    record = self.search([("client_id", "=", client), ("name", "=", role["name"])], limit=1)
                     values = {"keycloak_id": role["id"], "description": role.get("description") or False,
                               "missing": False}
                     if record:
                         record.write(values)
                     else:
-                        record = self.create(dict(values, client_id=client or False, name=role["name"]))
+                        record = self.create(dict(values, client_id=client, name=role["name"]))
                     seen |= record
         except KeycloakError as error:
             raise UserError(str(error)) from None
-        (self.search([]) - seen).write({"missing": True})
+        gone = self.search([("missing", "=", False)]) - seen
+        gone.write({"missing": True})
+        gone.access_role_ids._keycloak_publish()
         return {"type": "ir.actions.client", "tag": "display_notification",
                 "params": {"type": "success", "next": {"type": "ir.actions.client", "tag": "soft_reload"},
-                           "message": self.env._("%s roles loaded from Keycloak.", len(seen))}}
-
-    @api.model
-    def action_apply_to_all_users(self):
-        self._admin()
-        users = self.env["res.users"].sudo().search([("oauth_uid", "!=", False), ("share", "=", False)])
-        users._keycloak_sync_roles()
-        failed = users.filtered("keycloak_roles_pending")
-        message = (self.env._("Roles applied to %s users.", len(users) - len(failed)) if not failed else
-                   self.env._("%(done)s users done, %(failed)s not: see their Keycloak error. Odoo retries.",
-                              done=len(users) - len(failed), failed=len(failed)))
-        return {"type": "ir.actions.client", "tag": "display_notification",
-                "params": {"type": "warning" if failed else "success", "message": message}}
+                           "message": self.env._("%s permissions loaded from Keycloak.", len(seen))}}

@@ -15,7 +15,7 @@ saved, the failure is shown on the user, and a scheduled action retries.
 import logging
 
 from odoo import api, fields, models
-from odoo.exceptions import AccessDenied, UserError
+from odoo.exceptions import AccessDenied, UserError, ValidationError
 
 from ..services.keycloak_admin import SSO_ONLY_PARAM, KeycloakAdmin, KeycloakError, Settings
 
@@ -39,6 +39,11 @@ class ResUsers(models.Model):
     keycloak_invited_at = fields.Datetime("Invitation sent", readonly=True, copy=False)
     keycloak_roles_pending = fields.Boolean("Keycloak roles not yet applied", readonly=True, copy=False)
     keycloak_roles_error = fields.Char("Keycloak roles error", readonly=True, copy=False)
+    access_role_ids = fields.Many2many(
+        "keycloak.access.role", string="Access roles", compute="_compute_access_role_ids",
+        inverse="_inverse_access_role_ids", compute_sudo=True,
+        help="The institution's roles this person holds (Settings → Users & Companies → Access roles). "
+             "Each gives Odoo groups and, in Keycloak, service permissions.")
 
     # ------------------------------------------------------------------
     # Odoo's own changes
@@ -62,7 +67,9 @@ class ResUsers(models.Model):
             settings = Settings.load(self.env)
             if settings.enabled:
                 self._keycloak_set_enabled(settings, bool(vals["active"]))
-        if "group_ids" in vals or vals.get("active"):
+        if "group_ids" in vals or "access_role_ids" in vals:
+            self._check_access_role_conflicts()
+        if "group_ids" in vals or "access_role_ids" in vals or vals.get("active"):
             self._keycloak_sync_roles()
         return result
 
@@ -172,17 +179,19 @@ class ResUsers(models.Model):
     # Roles from Odoo groups (keycloak.role)
     # ------------------------------------------------------------------
 
-    def _keycloak_sync_roles(self, changed_roles=None):
-        """Give each linked user the mapped roles of its groups and take away the mapped
-        roles it no longer has a group for. Roles with no Odoo group are left alone,
-        except ``changed_roles``: a role just taken off its last group is taken back."""
+    def _keycloak_sync_roles(self, changed_access_roles=None):
+        """Map, in Keycloak, exactly the realm roles of the access roles each linked user
+        holds in Odoo (D-027). Only roles Odoo published are touched; a role made by
+        hand in Keycloak is left alone. ``changed_access_roles``: roles just changed
+        (archived, emptied), taken back even if no longer published."""
         settings = Settings.load(self.env)
         if not (settings.enabled and settings.roles_enabled) or self.env.context.get("keycloak_skip"):
             return
         users = self.sudo()._keycloak_linked(settings).filtered(lambda u: not u.share)
-        managed = self.env["keycloak.role"].sudo().search([("group_ids", "!=", False), ("missing", "=", False)])
-        if changed_roles:
-            managed |= changed_roles.sudo().filtered(lambda r: not r.missing)
+        Role = self.env["keycloak.access.role"].sudo().with_context(active_test=False)
+        managed = Role.search([("keycloak_state", "=", "published")])
+        if changed_access_roles:
+            managed |= changed_access_roles.sudo()
         if not (users and managed):
             return
         try:
@@ -190,28 +199,61 @@ class ResUsers(models.Model):
         except KeycloakError as error:
             users._keycloak_note({"keycloak_roles_pending": True, "keycloak_roles_error": str(error)})
             return
-        clients = set(managed.mapped("client_id"))
+        keys = set(managed.mapped("key"))
         for user in users:
-            wanted = managed.filtered(lambda r: r.group_ids & user.all_group_ids) if user.active else managed[:0]
+            wanted = set()
+            if user.active:
+                wanted = {r.key for r in managed
+                          if r.active and r.keycloak_state == "published" and r.group_id in user.all_group_ids}
             try:
-                changes = []
-                for client in clients:
-                    mine = managed.filtered(lambda r: r.client_id == client)
-                    current = {r["name"]: r for r in admin.user_roles(user.oauth_uid, client or None)}
-                    want = {r.name: {"id": r.keycloak_id, "name": r.name} for r in wanted & mine}
-                    add = [role for name, role in want.items() if name not in current]
-                    remove = [role for name, role in current.items() if name in mine.mapped("name") and name not in want]
-                    admin.add_roles(user.oauth_uid, add, client or None)
-                    admin.remove_roles(user.oauth_uid, remove, client or None)
-                    changes += [f"+{client or 'realm'}:{r['name']}" for r in add]
-                    changes += [f"-{client or 'realm'}:{r['name']}" for r in remove]
+                current = {r["name"]: r for r in admin.user_roles(user.oauth_uid)}
+                add = []
+                for key in wanted - current.keys():
+                    role = admin.realm_role(key)
+                    if not role:
+                        raise KeycloakError(f"The role {key} is missing in Keycloak: publish the access roles again.")
+                    add.append({"id": role["id"], "name": key})
+                remove = [current[key] for key in (current.keys() & keys) - wanted]
+                admin.add_roles(user.oauth_uid, add)
+                admin.remove_roles(user.oauth_uid, remove)
             except KeycloakError as error:
                 user._keycloak_note({"keycloak_roles_pending": True, "keycloak_roles_error": str(error)})
                 continue
-            if changes:
-                _logger.info("keycloak roles for res.users %s: %s", user.id, " ".join(changes))
+            if add or remove:
+                _logger.info("keycloak realm roles for res.users %s: +%s -%s", user.id,
+                             [r["name"] for r in add], [r["name"] for r in remove])
             if user.keycloak_roles_pending or user.keycloak_roles_error:
                 user._keycloak_note({"keycloak_roles_pending": False, "keycloak_roles_error": False})
+
+    # ------------------------------------------------------------------
+    # Access roles held (D-027, layer 3)
+    # ------------------------------------------------------------------
+
+    def _compute_access_role_ids(self):
+        roles = self.env["keycloak.access.role"].sudo().search([])
+        for user in self:
+            user.access_role_ids = roles.filtered(lambda r: r.group_id in user.group_ids)
+
+    def _inverse_access_role_ids(self):
+        roles = self.env["keycloak.access.role"].sudo().search([])
+        for user in self:
+            held = user.access_role_ids
+            commands = [(4, r.group_id.id) for r in held if r.group_id not in user.group_ids]
+            commands += [(3, r.group_id.id) for r in roles - held if r.group_id in user.group_ids]
+            if commands:
+                user.group_ids = commands
+
+    def _check_access_role_conflicts(self):
+        """HB-11: refuse one person two roles that are never held together."""
+        roles = self.env["keycloak.access.role"].sudo().search([("conflict_ids", "!=", False)])
+        for user in self.sudo():
+            held = roles.filtered(lambda r: r.group_id in user.all_group_ids)
+            for role in held:
+                clash = role.conflict_ids.filtered(lambda c: c.group_id in user.all_group_ids)
+                if clash:
+                    raise ValidationError(self.env._(
+                        "%(user)s can't hold both %(role)s and %(other)s: one person never holds them together.",
+                        user=user.name, role=role.name, other=clash[0].name))
 
     # ------------------------------------------------------------------
     # Buttons and the scheduled retry

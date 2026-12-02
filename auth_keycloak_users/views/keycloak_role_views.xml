@@ -1,21 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <!-- Layer 1: service permissions, read from Keycloak (D-027) -->
     <record id="keycloak_role_view_list" model="ir.ui.view">
         <field name="name">keycloak.role.list</field>
         <field name="model">keycloak.role</field>
         <field name="arch" type="xml">
-            <list string="Keycloak roles" editable="bottom" create="0" decoration-muted="missing">
+            <list string="Keycloak permissions" create="0" edit="0" delete="0" decoration-muted="missing">
                 <header>
-                    <button name="action_load_from_keycloak" type="object" string="Load roles from Keycloak"
+                    <button name="action_load_from_keycloak" type="object" string="Load permissions from Keycloak"
                             class="btn-primary" display="always"/>
-                    <button name="action_apply_to_all_users" type="object" string="Apply to all users"
-                            display="always"/>
                 </header>
-                <field name="client_id" string="Client" placeholder="realm"/>
+                <field name="client_id"/>
                 <field name="name"/>
-                <field name="description" optional="show"/>
-                <field name="group_ids" widget="many2many_tags" options="{'no_create': True}"/>
-                <field name="missing" optional="hide"/>
+                <field name="description"/>
+                <field name="access_role_ids" widget="many2many_tags"/>
+                <field name="missing" optional="show"/>
             </list>
         </field>
     </record>
@@ -27,29 +26,130 @@
             <search>
                 <field name="name"/>
                 <field name="client_id"/>
-                <field name="group_ids"/>
-                <filter name="mapped" string="Given by Odoo groups" domain="[('group_ids', '!=', False)]"/>
-                <filter name="realm" string="Realm roles" domain="[('client_id', '=', False)]"/>
-                <filter name="client" string="Client roles" domain="[('client_id', '!=', False)]"/>
+                <filter name="unused" string="In no access role" domain="[('access_role_ids', '=', False)]"/>
+                <filter name="gone" string="No longer in Keycloak" domain="[('missing', '=', True)]"/>
                 <group>
-                    <filter name="by_client" string="Client" context="{'group_by': 'client_id'}"/>
+                    <filter name="by_client" string="Service" context="{'group_by': 'client_id'}"/>
                 </group>
             </search>
         </field>
     </record>
 
     <record id="action_keycloak_role" model="ir.actions.act_window">
-        <field name="name">Keycloak roles</field>
+        <field name="name">Keycloak permissions</field>
         <field name="res_model">keycloak.role</field>
         <field name="view_mode">list</field>
         <field name="context">{'search_default_by_client': 1}</field>
         <field name="help" type="html">
-            <p class="o_view_nocontent_smiling_face">Load the roles from Keycloak</p>
-            <p>Then, for each role, choose the Odoo groups whose members get it in Keycloak.
-               Roles with no group are left alone.</p>
+            <p class="o_view_nocontent_smiling_face">Load the services' permissions from Keycloak</p>
+            <p>Each service defines its own permissions in its code (the lending service: client.read,
+               client.create…). Odoo reads them here, so access roles can include them.</p>
         </field>
     </record>
 
-    <menuitem id="menu_keycloak_role" name="Keycloak roles" parent="base.menu_users"
-              action="action_keycloak_role" sequence="40" groups="base.group_system"/>
+    <!-- Layer 2: access roles, defined in Odoo -->
+    <record id="keycloak_access_role_view_list" model="ir.ui.view">
+        <field name="name">keycloak.access.role.list</field>
+        <field name="model">keycloak.access.role</field>
+        <field name="arch" type="xml">
+            <list string="Access roles" decoration-danger="keycloak_state == 'failed'" decoration-muted="not active">
+                <header>
+                    <button name="action_publish_all" type="object" string="Publish all to Keycloak" display="always"/>
+                </header>
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="key"/>
+                <field name="implied_group_ids" widget="many2many_tags" string="Odoo groups"/>
+                <field name="permission_ids" widget="many2many_tags" optional="show"/>
+                <field name="user_count"/>
+                <field name="conflict_ids" widget="many2many_tags" optional="hide"/>
+                <field name="keycloak_state"/>
+                <field name="active" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="keycloak_access_role_view_form" model="ir.ui.view">
+        <field name="name">keycloak.access.role.form</field>
+        <field name="model">keycloak.access.role</field>
+        <field name="arch" type="xml">
+            <form string="Access role">
+                <header>
+                    <button name="action_publish" type="object" string="Publish to Keycloak" invisible="not id"/>
+                    <field name="keycloak_state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="alert alert-warning" role="alert" invisible="not keycloak_error">
+                        <strong>Keycloak:</strong> <field name="keycloak_error" class="d-inline"/>
+                    </div>
+                    <widget name="web_ribbon" title="Archived" bg_color="text-bg-secondary" invisible="active"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="e.g. Credit officer"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="key" placeholder="credit-officer" readonly="keycloak_state == 'published'"/>
+                            <field name="conflict_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                        </group>
+                        <group>
+                            <field name="group_id" invisible="not id"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                    </group>
+                    <field name="description" placeholder="What the role allows, in a sentence (sent to Keycloak)."/>
+                    <notebook>
+                        <page name="odoo" string="Odoo groups">
+                            <p class="text-muted">What holders get in Odoo. Removing the role takes these away again.</p>
+                            <field name="implied_group_ids" options="{'no_create': True}">
+                                <list><field name="full_name"/></list>
+                            </field>
+                        </page>
+                        <page name="permissions" string="Service permissions">
+                            <p class="text-muted">What holders get in the services, through Keycloak (e.g. lending-service client.submit).
+                                Missing one? Load the permissions from Keycloak first.</p>
+                            <field name="permission_ids" options="{'no_create': True}">
+                                <list><field name="client_id"/><field name="name"/><field name="description"/></list>
+                            </field>
+                        </page>
+                        <page name="holders" string="Held by">
+                            <field name="user_ids" options="{'no_create': True}">
+                                <list><field name="name"/><field name="login"/><field name="keycloak_state"/></list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="keycloak_access_role_view_search" model="ir.ui.view">
+        <field name="name">keycloak.access.role.search</field>
+        <field name="model">keycloak.access.role</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="key"/>
+                <field name="user_ids"/>
+                <filter name="failed" string="Not published" domain="[('keycloak_state', '!=', 'published')]"/>
+                <filter name="archived" string="Archived" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_keycloak_access_role" model="ir.actions.act_window">
+        <field name="name">Access roles</field>
+        <field name="res_model">keycloak.access.role</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Define the institution's roles</p>
+            <p>One per role in the position-to-roles table (HB-10): credit-officer, committee, finance…
+               Each gives Odoo groups and service permissions, and is published to Keycloak.</p>
+        </field>
+    </record>
+
+    <menuitem id="menu_keycloak_access_role" name="Access roles" parent="base.menu_users"
+              action="action_keycloak_access_role" sequence="40" groups="base.group_system"/>
+    <menuitem id="menu_keycloak_role" name="Keycloak permissions" parent="base.menu_users"
+              action="action_keycloak_role" sequence="41" groups="base.group_system"/>
 </odoo>
