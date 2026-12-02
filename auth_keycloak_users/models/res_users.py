@@ -119,18 +119,25 @@ class ResUsers(models.Model):
                          ("id", "!=", user.id)], limit=1)
                     if other:
                         raise KeycloakError(_("That Keycloak user is already linked to %s.", other.login))
-                    values = {"oauth_provider_id": settings.provider.id, "oauth_uid": keycloak_id,
-                              "keycloak_state": "linked", "keycloak_error": False}
-                    if created and invite:
-                        admin.invite(keycloak_id)
-                        values.update(keycloak_state="invited", keycloak_invited_at=fields.Datetime.now())
-                    user._keycloak_note(values)
-                    if not user.active:  # archived while Keycloak was unreachable
-                        user._keycloak_set_enabled(settings, False)
+                    user._keycloak_note({"oauth_provider_id": settings.provider.id, "oauth_uid": keycloak_id,
+                                         "keycloak_state": "linked", "keycloak_error": False})
             except KeycloakError as error:
                 user._keycloak_note({"keycloak_state": "failed", "keycloak_error": str(error)})
-            else:
-                _logger.info("keycloak user %s for res.users %s", "created" if created else "linked", user.id)
+                continue
+            _logger.info("keycloak user %s for res.users %s", "created" if created else "linked", user.id)
+            if not user.active:  # archived while Keycloak was unreachable
+                user._keycloak_set_enabled(settings, False)
+            elif created and invite:
+                # The link is kept even if the email fails, so "Resend invitation" can send it later.
+                try:
+                    admin.invite(keycloak_id)
+                except KeycloakError as error:
+                    user._keycloak_note({"keycloak_error": _(
+                        "Created in Keycloak, but the invitation email was not sent: %s Check the realm's "
+                        "email settings in Keycloak, then use Resend Keycloak invitation.", error)})
+                else:
+                    user._keycloak_note({"keycloak_state": "invited",
+                                         "keycloak_invited_at": fields.Datetime.now()})
 
     def _keycloak_set_enabled(self, settings, enabled):
         users = self._keycloak_linked(settings)

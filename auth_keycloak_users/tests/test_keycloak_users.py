@@ -177,6 +177,26 @@ class TestKeycloakUsers(TransactionCase):
             other = self._user(login="nosecret@roan.example")
         self.assertIn("no client secret", other.keycloak_error)
 
+    def test_invitation_email_failing_keeps_the_link(self):
+        real = self.keycloak.__call__
+
+        def no_smtp(method, url, **kwargs):
+            if url.endswith("/execute-actions-email") and not self.smtp:
+                self.keycloak.calls.append((method, url, None, None, None))
+                return Response(500, {"errorMessage": "Failed to send execute actions email"})
+            return real(method, url, **kwargs)
+
+        self.smtp = False
+        with patch.object(KeycloakAdmin, "transport", staticmethod(no_smtp)):
+            user = self._user(login="nosmtp@roan.example")
+            self.assertTrue(user.oauth_uid)
+            self.assertEqual(user.keycloak_state, "linked")
+            self.assertIn("invitation email was not sent", user.keycloak_error)
+            self.smtp = True
+            user.action_keycloak_invite()
+        self.assertEqual(user.keycloak_state, "invited")
+        self.assertFalse(user.keycloak_error)
+
     def test_resend_invitation(self):
         user = self._user()
         user.action_keycloak_invite()
