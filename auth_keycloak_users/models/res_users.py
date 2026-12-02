@@ -1,12 +1,12 @@
 """Staff accounts are created in Odoo, and Keycloak follows (access-keycloak §6).
 
-- A new internal user gets a Keycloak user with the same username and **no
-  roles**, linked by its id (the ``sub`` Odoo signs in with), and an email to
+- A new internal user gets a Keycloak user with the same username, and only the
+  roles of the access roles it holds, linked by its id (the ``sub`` Odoo signs in with), and an email to
   verify the address and choose a password. The invitation lapses after 72 hours.
 - Archiving a user disables the Keycloak user and signs it out everywhere (K6);
   restoring the user enables it again.
-- Keycloak roles (``lending-service`` client roles, approval roles) are not
-  granted here: granting a role is a mandated act (access-keycloak §6).
+- Keycloak roles follow the access roles a person holds (keycloak_access_role.py,
+  D-027), each change approved by a second person when that is switched on (D-028).
 
 Nothing here stops Odoo's own work when Keycloak can't be reached: the user is
 saved, the failure is shown on the user, and a scheduled action retries.

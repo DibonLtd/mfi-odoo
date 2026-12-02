@@ -39,7 +39,8 @@ old one *Superseded by D-xxx*.
 | D-019 | Three of the portal's rules changed to fit Accounting | Accepted, Roan Capital to confirm |
 | D-020 | One posting function per event, so a sync from the lending service reuses it | Accepted |
 | D-021 | OCA `auth_oidc` 19.0 ported to Odoo 20 and kept in this repository; tokens in the session only | Accepted, until OCA 20.0 |
-| D-027 | One source for each layer of access: services own permissions, Odoo owns roles and who holds them, Keycloak carries them | Proposed, architect to confirm (lending plan question 19) |
+| D-027 | One source for each layer of access: services own permissions, Odoo owns roles and who holds them, Keycloak carries them | Proposed, architect to confirm (lending plan question 19); granting refined by D-028 |
+| D-028 | Roan Capital's eight roles loaded as access roles; every role change approved by a second person in Odoo until the approval engine exists | Accepted, temporary (until the approval engine) |
 
 ---
 
@@ -534,4 +535,45 @@ How it reaches each system:
 - **Positions next.** HB-10 maps job positions, not people, to roles. When Roan Capital uses Odoo's Employees app, an access role can be attached to a job position, so recording someone in a position sets their roles. Until then, roles are set on the user.
 - **A published key never changes.** People's tokens and the approval chains use it. To rename a role, make a new one and move its holders.
 - **The admin client needs `manage-users`, and `manage-realm` to create realm roles.** Without `manage-realm`, publishing fails with 403. Keycloak's own rule still applies: a client can only grant roles it may manage.
+
+## D-028 · Roan Capital's eight roles loaded as access roles; every role change approved by a second person in Odoo until the approval engine exists
+
+Refines D-027's first two consequences. Nothing else in D-027 changes.
+
+**Decision.**
+
+1. **The role list is Roan Capital's own eight positions.** Its owner agreed them (`finance-main/docs/customers/roan-capital.md` §7, open answer 7, FS-811). Module `roan_access_roles` loads them once as access roles. It is Roan Capital's own data: installed by hand on its databases only, never by itself, so another institution's database gets no Roan role. They are Odoo data (`noupdate`), changed in Odoo afterwards like any other access role.
+
+   | Key | Odoo group | Lending permissions | Never held with |
+   |---|---|---|---|
+   | `loan-officer` | Loan Officer | `client.read`, `create`, `update`, `phone`, `documents`, `submit` | — |
+   | `credit-manager` | Credit Manager | the same (it may originate) | `finance-cashier` |
+   | `head-office` | Head Office | `client.read` | `finance-cashier` |
+   | `ceo` | Chief Executive Officer | `client.read` | `finance-cashier`, `super-admin` |
+   | `finance-cashier` | Finance / Cashier | `client.read` | `credit-manager`, `head-office`, `ceo` |
+   | `collections-officer` | Collections Officer | `client.read` | — |
+   | `auditor` | Auditor | `client.read` | every other role |
+   | `super-admin` | Super Admin | none | `ceo` |
+
+   The conflicts come from the same section's "never folded":
+   - Whoever prepares a payout never approved the loan, so `finance-cashier` is never held with a loan approver.
+   - The user administrator never grants roles. The CEO approves them, so `super-admin` is never held with `ceo`.
+   - The auditor is outside the staff and changes nothing, so it is held alone.
+
+   `client.reveal` is in no role until step-up exists (lending plan question 3). The lending permissions attach the first time they are loaded from Keycloak (`permission_keys`). From then on, each role's own list is the only one.
+2. **A second person approves every role change** while "Role changes need a second person's approval" is on (`keycloak.access.request`):
+   - **Requests only.** A person's access roles change only through an access request: who it is for, roles to give or take away, a reason, and a date it takes effect. A direct change is refused, on the user, on the role's *Held by*, and when creating a user.
+   - **Conflicts are refused when asked.** A request that would give one person two roles never held together is refused before anyone decides (HB-11).
+   - **Who decides.** A holder of the approver role decides. For Roan Capital that is `ceo` ("approves role changes", §7, four staff). With no approver role set, an Odoo administrator decides. Never whoever asked, nor the person it is for. If no one else can decide, the request can't be asked.
+   - **When it applies.** On approval, the change applies on its date, by the scheduled action, never before (JN-18 steps 3 and 6). It then reaches Keycloak as in D-027.
+   - **The record.** Every step is in the request's chatter: who asked, who decided, when and why. The approvers get a to-do.
+   - **No forging.** The state, the decision and who asked can't be written directly, only by the request's buttons. A request can't change once asked.
+
+**Why.** D-027 left the role list and the second person open. Both are answered: the role list by Roan Capital (§7), and the second person by access-keycloak §6 and JN-18. Waiting for the approval engine would have meant granting roles with no second person in the meantime, which the controls forbid.
+
+**Consequences.**
+
+- **When the approval engine exists,** `action_submit` files an `access.role.change` there instead, and the engine's approval calls `_apply`. The requests, their effective dates and the guard stay. The engine's nightly comparison then has an approval behind every mapping Odoo made.
+- **Changes to the role definitions** (a role's groups or permissions, HB-12) are not yet requests. They are logged in Odoo, and only Settings administrators can make them. The approval engine's rule 11 covers them later.
+- **With three or four staff,** one person holds several roles (§7, FS-982). The conflicts above still apply. The approval engine's own rule against deciding one's own request is the one this follows now.
 

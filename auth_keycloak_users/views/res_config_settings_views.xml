@@ -12,7 +12,7 @@
                     <div class="mt-2" invisible="not keycloak_users_enabled">
                         <div class="row"><label for="keycloak_users_provider_id" class="col-lg-4 o_light_label"/><field name="keycloak_users_provider_id"/></div>
                         <div class="row"><label for="keycloak_users_client_id" class="col-lg-4 o_light_label"/><field name="keycloak_users_client_id" placeholder="the provider's client (odoo)"/></div>
-                        <div class="row"><label for="keycloak_users_scope" class="col-lg-4 o_light_label"/><field name="keycloak_users_scope" placeholder="kc-admin-api"/></div>
+                        <div class="row"><label for="keycloak_users_scope" class="col-lg-4 o_light_label"/><field name="keycloak_users_scope" placeholder="only if the realm needs one"/></div>
                         <div class="row"><label for="keycloak_users_lifespan_hours" class="col-lg-4 o_light_label"/><field name="keycloak_users_lifespan_hours"/></div>
                         <button name="action_keycloak_users_test" type="object" string="Test connection" class="btn-secondary mt-2"/>
                     </div>
@@ -21,7 +21,7 @@
                          help="Define the institution's roles once, in Odoo: each access role gives Odoo groups and service permissions, is published to Keycloak as a realm role, and given to its holders. Realm roles not made by Odoo are never touched.">
                     <field name="keycloak_roles_enabled"/>
                     <div class="mt-2" invisible="not keycloak_roles_enabled">
-                        <div class="row"><label for="keycloak_role_clients" class="col-lg-4 o_light_label"/><field name="keycloak_role_clients" placeholder="lending-service"/></div>
+                        <div class="row"><label for="keycloak_role_clients" class="col-lg-4 o_light_label"/><field name="keycloak_role_clients" placeholder="e.g. lending-service"/></div>
                         <button name="%(auth_keycloak_users.action_keycloak_access_role)d" type="action" string="Access roles" icon="oi-arrow-right" class="btn-link mt-2"/>
                         <button name="%(auth_keycloak_users.action_keycloak_role)d" type="action" string="Keycloak permissions" icon="oi-arrow-right" class="btn-link mt-2"/>
                     </div>

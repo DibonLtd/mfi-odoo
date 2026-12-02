@@ -57,21 +57,23 @@ Keycloak carries the result. Each access role becomes a realm role with the same
 - **If Keycloak can't be reached**, the user form shows "Keycloak roles not applied" and Odoo retries every 10 minutes. A role that wasn't published shows its error on the role.
 - **A role with holders can't be deleted.** Archive it, or take it from its holders first. Deleting an unheld role deletes its realm role in Keycloak.
 
-**Starting point for Roan Capital,** to confirm against its own role list (delivery map, open answer 7):
+**Roan Capital's roles** come in `roan_access_roles`, its own data module: install it on Roan Capital's databases only. Another institution starts empty and creates its own, or gets a module like it. It brings the eight positions agreed by Roan Capital's owner, each with its Microfinance group, its lending permissions and the roles it is never held with. It also makes the CEO the approver of access changes (DECISIONS D-028). Their lending permissions attach the first time you click **Load permissions from Keycloak**. After that, change the roles in Odoo like any other.
 
-| Key | Odoo groups | Lending permissions |
-|---|---|---|
-| `credit-officer` | Loan Officer | `client.read`, `client.create`, `client.update`, `client.phone`, `client.documents`, `client.submit` |
-| `committee` | Credit Manager | `client.read` |
-| `head-office-committee` | Head Office | `client.read` |
-| `finance` | Finance / Cashier | `client.read` |
-| `collections` | Collections Officer | `client.read` |
-| `auditor` | Auditor | `client.read` |
-| `administrator` | Settings (Odoo administrator); never an approval role | none. Never held with `access-approver` |
+### Approval: a second person for every role change (D-028)
 
-`client.reveal` is in no role until step-up exists (lending plan question 3).
+Tick **Role changes need a second person's approval** in **Settings → Users**, and choose **Approved by holders of** (Roan Capital: *Chief Executive Officer*). From then on:
 
-**Approval:** access-keycloak §6 asks for a second person's approval before a role is granted. Until the approval engine exists, Odoo grants directly (D-027, consequences).
+1. **To give or take away a role,** open the person and use **Access roles → Request access change**. Choose the roles to give or take away, the date it takes effect and the reason, then click **Ask for approval**.
+2. **The approvers get a to-do.** One of them opens the request (**Settings → Users & Companies → Access requests**) and clicks **Approve** or **Refuse**. Neither whoever asked nor the person it is for can decide it.
+3. **The change applies on its date,** at once if the date has come, and reaches Keycloak.
+
+**What Odoo refuses:**
+
+- Changing roles directly: on the person, on the role's **Held by**, or when creating a user.
+- A request that would give one person two roles never held together.
+- A request that only its asker, or the person it is for, could approve.
+
+**The record:** the request's history shows who asked, who decided, when and why.
 
 ### Keycloak sign-in only
 

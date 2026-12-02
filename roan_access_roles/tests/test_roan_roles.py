@@ -18,19 +18,19 @@ class TestRoanRoles(TransactionCase):
 
     def test_never_held_together_and_approver(self):
         ref = self.env.ref
-        self.assertIn(ref("mfi_access_roles.role_ceo"), ref("mfi_access_roles.role_super_admin").conflict_ids)
-        self.assertIn(ref("mfi_access_roles.role_credit_manager"),
-                      ref("mfi_access_roles.role_finance_cashier").conflict_ids)
-        self.assertEqual(len(ref("mfi_access_roles.role_auditor").conflict_ids), 7)
+        self.assertIn(ref("roan_access_roles.role_ceo"), ref("roan_access_roles.role_super_admin").conflict_ids)
+        self.assertIn(ref("roan_access_roles.role_credit_manager"),
+                      ref("roan_access_roles.role_finance_cashier").conflict_ids)
+        self.assertEqual(len(ref("roan_access_roles.role_auditor").conflict_ids), 7)
         self.assertEqual(self.env["ir.config_parameter"].sudo().get_int("auth_keycloak_users.approver_role_id"),
-                         ref("mfi_access_roles.role_ceo").id)
+                         ref("roan_access_roles.role_ceo").id)
 
     def test_permissions_attach_once_loaded(self):
         Perm = self.env["keycloak.role"]
         for i, name in enumerate(["client.read", "client.create", "client.update", "client.phone",
                                   "client.documents", "client.submit"]):
             Perm.create({"client_id": "lending-service", "name": name, "keycloak_id": f"id-{i}"})
-        officer = self.env.ref("mfi_access_roles.role_loan_officer")
+        officer = self.env.ref("roan_access_roles.role_loan_officer")
         officer._attach_permission_keys()
         self.assertEqual(len(officer.permission_ids), 6)
         self.assertFalse(officer.permission_keys)  # once: the tab is the list from now on

@@ -292,8 +292,8 @@ def _refusal(response):
     detail = (body.get("errorMessage") or body.get("error_description") or body.get("error")
               if isinstance(body, dict) else None)
     if response.status_code == 401:
-        return ("Keycloak's user API refused the admin client's token. The token must carry the admin API "
-                "audience: on the sandbox, use the dibon-setup client with Token scope kc-admin-api.")
+        return ("Keycloak's admin API refused the admin client's token. The token must carry the admin API's "
+                "audience: check the admin client in Settings and, if the realm uses one, its Token scope.")
     if response.status_code == 403:
         return "Keycloak refused: the admin client needs the realm-management role manage-users."
     return f"Keycloak answered {response.status_code}" + (f": {detail}" if detail else ".")

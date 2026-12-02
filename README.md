@@ -8,13 +8,14 @@ Dibon's Odoo 20 Enterprise add-ons for microfinance, deployed on Odoo.sh.
 |---|---|
 | `auth_oidc/` | OCA's `auth_oidc` (Keycloak sign-in), ported from 19.0 to Odoo 20 until OCA publishes 20.0; tokens kept in the session only (docs/lending-api/DECISIONS.md D-021) |
 | `auth_keycloak_users/` | Staff access set up in Odoo and carried to Keycloak: users created and disabled, access roles published and given, Keycloak-only sign-in, sign-out at Keycloak ([KEYCLOAK-USERS](docs/lending-api/KEYCLOAK-USERS.md), DECISIONS D-027) |
+| `roan_access_roles/` | Roan Capital's own data: its eight roles as access roles, with conflicts and the CEO as approver of access changes. Install it on Roan Capital's databases only (DECISIONS D-028) |
 | `requirements.txt` | Python packages Odoo.sh installs on build (`python-jose` for `auth_oidc`) |
 | `mfi_loan/` | Microfinance Loans: clients, loan applications, approvals, disbursement, repayments |
 | `mfi_helpdesk/` | An API for the lending service to open Helpdesk tickets ([HELPDESK-API](docs/lending-api/HELPDESK-API.md)) |
 | `mfi_lending_api/` | Kapu lending connector: calls the lending service's staff API (settings, sign-in, errors, command log with idempotency keys) |
 | `mfi_loan_demo/` | Kenyan sample data for `mfi_loan`; install to load it, uninstall to remove it |
 | `Requirements/` | The lending service's API contract (`kapu-lending.v1.yaml`) and its WireMock stub (`lending.json`) |
-| `docs/lending-api/` | Moving to the lending service: [TASKLIST](docs/lending-api/TASKLIST.md), [DECISIONS](docs/lending-api/DECISIONS.md), [HANDOFF](docs/lending-api/HANDOFF.md) |
+| `docs/lending-api/` | Moving to the lending service: [TASKLIST](docs/lending-api/TASKLIST.md), [DECISIONS](docs/lending-api/DECISIONS.md), [HANDOFF](docs/lending-api/HANDOFF.md), [ACCESS-HANDOFF](docs/lending-api/ACCESS-HANDOFF.md) (staff access: asks of the lending team and the architect) |
 | `tools/sso_setup.py` | Sets up the Keycloak provider and links users, per database |
 
 Custom modules go at the repository root. What Odoo needs from the Keycloak

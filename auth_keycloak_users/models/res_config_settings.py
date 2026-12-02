@@ -18,7 +18,7 @@ class ResConfigSettings(models.TransientModel):
              "service accounts switched on and the realm-management role manage-users.")
     keycloak_users_scope = fields.Char(
         "Token scope", config_parameter=PREFIX + "scope",
-        help="Only if the realm needs one to reach the admin API, for example kc-admin-api.")
+        help="Only if the realm needs one to reach the admin API: a client scope that adds the admin API's audience.")
     keycloak_users_lifespan_hours = fields.Integer(
         "Invitation valid (hours)", default=DEFAULT_LIFESPAN_HOURS, config_parameter=PREFIX + "lifespan_hours")
 
@@ -28,7 +28,7 @@ class ResConfigSettings(models.TransientModel):
              "roles holding their service permissions, and given to the people who hold them in Odoo. "
              "Realm roles not made by Odoo are never touched.")
     keycloak_role_clients = fields.Char(
-        "Services with permissions", config_parameter=PREFIX + "role_clients", default="lending-service",
+        "Services with permissions", config_parameter=PREFIX + "role_clients",
         help="The Keycloak clients whose client roles are service permissions, separated by commas.")
 
     keycloak_approval_required = fields.Boolean(
@@ -37,7 +37,7 @@ class ResConfigSettings(models.TransientModel):
              "(access-keycloak §6). Direct changes are refused.")
     keycloak_approver_role_id = fields.Many2one(
         "keycloak.access.role", "Approved by holders of", config_parameter=PREFIX + "approver_role_id",
-        help="The access role whose holders decide access requests (Roan Capital: the CEO). Empty: Odoo "
+        help="The access role whose holders decide access requests, e.g. the chief executive. Empty: Odoo "
              "administrators. Never whoever asked, nor the person it is for.")
 
     keycloak_sso_only = fields.Boolean(
