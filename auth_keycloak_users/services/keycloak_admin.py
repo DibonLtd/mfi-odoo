@@ -101,8 +101,11 @@ class KeycloakAdmin:
         same = self.client_id == provider.client_id
         self.secret = (provider.client_secret if same else "") or secret()
         if not (self.client_id and self.secret):
-            raise KeycloakError("The provider has no client secret: run tools/sso_setup.py provider, "
-                                "or set keycloak_admin_client_secret in odoo.conf for the admin client.")
+            if same:
+                raise KeycloakError("The provider has no client secret: run tools/sso_setup.py provider.")
+            raise KeycloakError(
+                f"Odoo has no secret for the admin client {self.client_id}: set keycloak_admin_client_secret "
+                "in odoo.conf (or KEYCLOAK_ADMIN_CLIENT_SECRET in the environment) and restart Odoo.")
         self.settings = settings
         self.token_url = provider.token_endpoint
         self.base = f"{match.group(1)}/admin/realms/{match.group(2)}"
