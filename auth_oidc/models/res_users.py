@@ -104,6 +104,7 @@ class ResUsers(models.Model):
                 keys.REFRESH_TOKEN: tokens.get("refresh_token"),
                 keys.EXPIRES_AT: time.time() + int(tokens.get("expires_in") or 300),
                 keys.PROVIDER: oauth_provider.id,
+                keys.ID_TOKEN: id_token,  # the hint for the provider's sign-out
             }
         # return user credentials
         return (self.env.cr.dbname, login, secret)

@@ -1,8 +1,13 @@
 """Keycloak sign-in only: passwords and passkeys for administrators only."""
 
+from urllib.parse import parse_qsl, urlsplit
+
 from odoo import fields
 from odoo.exceptions import AccessDenied
 from odoo.tests import HttpCase, tagged
+from odoo.tests.common import session_store
+
+from odoo.addons.auth_oidc import session as keys
 
 from ..services.keycloak_admin import PREFIX, SSO_ONLY_PARAM
 
@@ -65,3 +70,41 @@ class TestSsoOnly(HttpCase):
             self.assertNotIn(hidden, page)
         full = self.url_open("/web/login?login_form=1").text  # the administrators' way in
         self.assertIn('name="password"', full)
+
+
+@tagged("post_install", "-at_install")
+class TestKeycloakSignOut(HttpCase):
+
+    def test_sign_out_ends_the_keycloak_session(self):
+        provider = self.env["auth.oauth.provider"].create({
+            "name": "Test SSO", "flow": "id_token_code", "client_id": "odoo", "enabled": True,
+            "auth_endpoint": "https://sso.example.invalid/realms/staff/protocol/openid-connect/auth",
+            "token_endpoint": "https://sso.example.invalid/realms/staff/protocol/openid-connect/token",
+            "body": "Sign in with Keycloak",
+        })
+        self.env["res.users"].with_context(no_reset_password=True, keycloak_skip=True).create({
+            "name": "Staff Member", "login": "staff-out", "password": PASSWORD,
+            "group_ids": [(6, 0, [self.env.ref("base.group_user").id])]})
+        session = self.authenticate("staff-out", PASSWORD)
+        session[keys.PROVIDER] = provider.id
+        session[keys.ID_TOKEN] = "the.id.token"
+        session_store().save(session)
+        response = self.url_open("/web/session/logout", data={"csrf_token": self.csrf_token()},
+                                 allow_redirects=False)
+        self.assertEqual(response.status_code, 303)
+        location = urlsplit(response.headers["Location"])
+        self.assertEqual(f"{location.scheme}://{location.netloc}{location.path}",
+                         "https://sso.example.invalid/realms/staff/protocol/openid-connect/logout")
+        query = dict(parse_qsl(location.query))
+        self.assertEqual(query["id_token_hint"], "the.id.token")
+        self.assertEqual(query["client_id"], "odoo")
+        self.assertTrue(query["post_logout_redirect_uri"].endswith("/web/login"))
+        # Odoo's own session is gone too
+        self.assertIn("/web/login", self.url_open("/odoo", allow_redirects=True).url)
+
+    def test_password_session_signs_out_as_before(self):
+        self.authenticate("admin", "admin")
+        response = self.url_open("/web/session/logout", data={"csrf_token": self.csrf_token()},
+                                 allow_redirects=False)
+        self.assertEqual(response.status_code, 303)
+        self.assertNotIn("openid-connect", response.headers["Location"])

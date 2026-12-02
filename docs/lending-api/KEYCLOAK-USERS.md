@@ -4,7 +4,7 @@ Module `auth_keycloak_users`. Both features are off until switched on in **Setti
 
 ## What it does
 
-**Create users in Keycloak**
+### Create users in Keycloak
 
 - **Creating an internal user in Odoo** creates the same user in Keycloak:
   - The username is the Odoo login. The email and the first and last name come from the Odoo user.
@@ -21,13 +21,23 @@ Module `auth_keycloak_users`. Both features are off until switched on in **Setti
   - Changes to an existing user's login, email or name. These are not copied to Keycloak.
   - Sample-data staff and users linked by `tools/sso_setup.py`. These are skipped.
 
-**Keycloak sign-in only**
+### Keycloak sign-in only
 
 - **The login page shows only the Keycloak button** (the provider chosen above). The email and password form, the passkey button, "Don't have an account?", "Reset password" and the Odoo.com button are hidden.
 - **Odoo refuses a password or passkey from anyone except administrators** (Settings access). The server refuses it, not just the page.
 - **Administrators sign in with their password at `/web/login?login_form=1`.**
 - **API keys keep working.** These are the lending service's Helpdesk calls and `tools/sso_setup.py`.
 - **Sign-up is set to invitation only.**
+
+### Signing out
+
+- **Signing out of Odoo also ends the Keycloak session.** Odoo sends the person to Keycloak's logout address, and Keycloak sends them back to Odoo's login page. Without this, the Keycloak button would sign them straight back in without a password.
+- **This only applies to someone who signed in through Keycloak.** A password sign-in (an administrator) signs out as before.
+- **This needs one setting in Keycloak:** Clients → `odoo` → Settings → Logout settings → **Valid post logout redirect URIs**. Add:
+  - `https://roan-odoo.dibon.co.ke/web/login`
+  - `https://roan-odoo-staging.dibon.co.ke/web/login`
+
+  Without it, Keycloak shows "Invalid redirect uri" after sign-out. The Keycloak session has still ended by then.
 
 ## Keycloak, before switching on
 

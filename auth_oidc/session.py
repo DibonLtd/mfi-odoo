@@ -10,3 +10,4 @@ ACCESS_TOKEN = "auth_oidc.access_token"
 REFRESH_TOKEN = "auth_oidc.refresh_token"
 EXPIRES_AT = "auth_oidc.expires_at"  # epoch seconds
 PROVIDER = "auth_oidc.provider_id"
+ID_TOKEN = "auth_oidc.id_token"  # id_token_hint when signing out at the provider (auth_keycloak_users)
