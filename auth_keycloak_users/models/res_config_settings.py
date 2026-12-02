@@ -1,0 +1,44 @@
+from odoo import fields, models
+from odoo.exceptions import UserError
+
+from ..services.keycloak_admin import DEFAULT_LIFESPAN_HOURS, PREFIX, SSO_ONLY_PARAM, KeycloakAdmin, KeycloakError, Settings
+
+
+class ResConfigSettings(models.TransientModel):
+    _inherit = "res.config.settings"
+
+    keycloak_users_enabled = fields.Boolean("Create users in Keycloak", config_parameter=PREFIX + "enabled")
+    keycloak_users_provider_id = fields.Many2one(
+        "auth.oauth.provider", "Keycloak provider", config_parameter=PREFIX + "provider_id",
+        help="The sign-in provider whose realm gets the users. Its token address gives the Keycloak address and realm.")
+    keycloak_users_client_id = fields.Char(
+        "Admin client", config_parameter=PREFIX + "client_id",
+        help="A Keycloak client with a service account holding the realm-management role manage-users. "
+             "Its secret goes in odoo.conf as keycloak_admin_client_secret, never here.")
+    keycloak_users_scope = fields.Char(
+        "Token scope", config_parameter=PREFIX + "scope",
+        help="Only if the realm needs one to reach the admin API, for example kc-admin-api.")
+    keycloak_users_lifespan_hours = fields.Integer(
+        "Invitation valid (hours)", default=DEFAULT_LIFESPAN_HOURS, config_parameter=PREFIX + "lifespan_hours")
+
+    keycloak_sso_only = fields.Boolean(
+        "Keycloak sign-in only", config_parameter=SSO_ONLY_PARAM,
+        help="The login page shows only the Keycloak button, and Odoo refuses a password or passkey from "
+             "anyone but administrators. Administrators sign in with a password at /web/login?login_form=1. "
+             "API keys keep working.")
+
+    def set_values(self):
+        super().set_values()
+        if self.keycloak_sso_only:
+            # Sign-up would make accounts that can't sign in: invitation only.
+            self.env["ir.config_parameter"].sudo().set_str("auth_signup.invitation_scope", "b2b")
+
+    def action_keycloak_users_test(self):
+        self.ensure_one()
+        self.execute()
+        try:
+            KeycloakAdmin(Settings.load(self.env)).find("odoo-connection-test")
+        except KeycloakError as error:
+            raise UserError(str(error)) from None
+        return {"type": "ir.actions.client", "tag": "display_notification",
+                "params": {"type": "success", "message": self.env._("Keycloak answered: Odoo can manage its users.")}}

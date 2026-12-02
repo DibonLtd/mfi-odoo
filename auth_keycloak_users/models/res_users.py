@@ -1,0 +1,196 @@
+"""Staff accounts are created in Odoo, and Keycloak follows (access-keycloak §6).
+
+- A new internal user gets a Keycloak user with the same username and **no
+  roles**, linked by its id (the ``sub`` Odoo signs in with), and an email to
+  verify the address and choose a password. The invitation lapses after 72 hours.
+- Archiving a user disables the Keycloak user and signs it out everywhere (K6);
+  restoring the user enables it again.
+- Keycloak roles (``lending-service`` client roles, approval roles) are not
+  granted here: granting a role is a mandated act (access-keycloak §6).
+
+Nothing here stops Odoo's own work when Keycloak can't be reached: the user is
+saved, the failure is shown on the user, and a scheduled action retries.
+"""
+
+import logging
+
+from odoo import api, fields, models
+from odoo.exceptions import AccessDenied, UserError
+
+from ..services.keycloak_admin import SSO_ONLY_PARAM, KeycloakAdmin, KeycloakError, Settings
+
+_logger = logging.getLogger(__name__)
+
+STATES = [
+    ("none", "Not in Keycloak"),
+    ("invited", "Invited"),
+    ("linked", "In Keycloak"),
+    ("failed", "Not created in Keycloak"),
+    ("disabled", "Disabled in Keycloak"),
+    ("disable_failed", "Not yet disabled in Keycloak"),
+]
+
+
+class ResUsers(models.Model):
+    _inherit = "res.users"
+
+    keycloak_state = fields.Selection(STATES, "Keycloak", default="none", readonly=True, copy=False)
+    keycloak_error = fields.Char("Keycloak error", readonly=True, copy=False)
+    keycloak_invited_at = fields.Datetime("Invitation sent", readonly=True, copy=False)
+
+    # ------------------------------------------------------------------
+    # Odoo's own changes
+    # ------------------------------------------------------------------
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        settings = None if self.env.context.get("keycloak_skip") else Settings.load(self.env)
+        if not (settings and settings.enabled):
+            return super().create(vals_list)
+        # Keycloak's invitation replaces Odoo's own password email: one invitation, not two.
+        users = super(ResUsers, self.with_context(no_reset_password=True)).create(vals_list)
+        users.filtered(lambda u: not u.share and not u.oauth_uid)._keycloak_create(settings)
+        return users.with_env(self.env)
+
+    def write(self, vals):
+        result = super().write(vals)
+        if "active" in vals and not self.env.context.get("keycloak_skip"):
+            settings = Settings.load(self.env)
+            if settings.enabled:
+                self._keycloak_set_enabled(settings, bool(vals["active"]))
+        return result
+
+    def unlink(self):
+        settings = Settings.load(self.env)
+        if settings.enabled and not self.env.context.get("keycloak_skip"):
+            linked = self._keycloak_linked(settings).filtered(lambda u: u.keycloak_state != "disabled")
+            linked._keycloak_set_enabled(settings, False)
+            refused = linked.filtered(lambda u: u.keycloak_state != "disabled")
+            if refused:
+                raise UserError(self.env._(
+                    "%(users)s could not be disabled in Keycloak, so they were not deleted: %(error)s",
+                    users=", ".join(refused.mapped("login")), error=refused[0].keycloak_error))
+        return super().unlink()
+
+    # ------------------------------------------------------------------
+    # Keycloak sign-in only
+    # ------------------------------------------------------------------
+
+    def _check_credentials(self, credential, env):
+        """With "Keycloak sign-in only" on, an Odoo password or passkey signs in
+        administrators only. Keycloak sign-in (oauth) and API keys are untouched."""
+        auth_info = super()._check_credentials(credential, env)
+        if auth_info.get("auth_method") in ("password", "passkey") and not self.env.user._is_system() \
+                and self.env["ir.config_parameter"].sudo().get_bool(SSO_ONLY_PARAM):
+            _logger.info("%s sign-in refused for res.users %s: Keycloak sign-in only",
+                         auth_info["auth_method"], self.env.uid)
+            raise AccessDenied()
+        return auth_info
+
+    # ------------------------------------------------------------------
+    # Keycloak
+    # ------------------------------------------------------------------
+
+    def _keycloak_linked(self, settings):
+        return self.filtered(lambda u: u.oauth_uid and u.oauth_provider_id == settings.provider)
+
+    def _keycloak_note(self, values):
+        self.sudo().with_context(keycloak_skip=True).write(values)
+
+    def _keycloak_create(self, settings, invite=True):
+        _ = self.env._
+        try:
+            admin = KeycloakAdmin(settings)
+        except KeycloakError as error:
+            self._keycloak_note({"keycloak_state": "failed", "keycloak_error": str(error)})
+            return
+        for user in self:
+            email = (user.email or (user.login if "@" in (user.login or "") else "")).strip()
+            if not email:
+                user._keycloak_note({"keycloak_state": "failed",
+                                     "keycloak_error": _("An email address is needed for the invitation.")})
+                continue
+            first, _sep, last = (user.name or "").strip().partition(" ")
+            try:
+                with self.env.cr.savepoint():
+                    keycloak_id, created = admin.create(user.login.strip().lower(), email, first, last or first)
+                    other = self.sudo().with_context(active_test=False).search(
+                        [("oauth_provider_id", "=", settings.provider.id), ("oauth_uid", "=", keycloak_id),
+                         ("id", "!=", user.id)], limit=1)
+                    if other:
+                        raise KeycloakError(_("That Keycloak user is already linked to %s.", other.login))
+                    values = {"oauth_provider_id": settings.provider.id, "oauth_uid": keycloak_id,
+                              "keycloak_state": "linked", "keycloak_error": False}
+                    if created and invite:
+                        admin.invite(keycloak_id)
+                        values.update(keycloak_state="invited", keycloak_invited_at=fields.Datetime.now())
+                    user._keycloak_note(values)
+                    if not user.active:  # archived while Keycloak was unreachable
+                        user._keycloak_set_enabled(settings, False)
+            except KeycloakError as error:
+                user._keycloak_note({"keycloak_state": "failed", "keycloak_error": str(error)})
+            else:
+                _logger.info("keycloak user %s for res.users %s", "created" if created else "linked", user.id)
+
+    def _keycloak_set_enabled(self, settings, enabled):
+        users = self._keycloak_linked(settings)
+        if not users:
+            return
+        try:
+            admin = KeycloakAdmin(settings)
+        except KeycloakError as error:
+            if not enabled:
+                users._keycloak_note({"keycloak_state": "disable_failed", "keycloak_error": str(error)})
+            return
+        for user in users:
+            try:
+                admin.set_enabled(user.oauth_uid, enabled)
+                if not enabled:
+                    admin.sign_out(user.oauth_uid)
+                user._keycloak_note({"keycloak_state": "linked" if enabled else "disabled", "keycloak_error": False})
+            except KeycloakError as error:
+                if enabled:
+                    user._keycloak_note({"keycloak_error": str(error)})
+                else:
+                    user._keycloak_note({"keycloak_state": "disable_failed", "keycloak_error": str(error)})
+
+    # ------------------------------------------------------------------
+    # Buttons and the scheduled retry
+    # ------------------------------------------------------------------
+
+    def _keycloak_settings(self):
+        settings = Settings.load(self.env)
+        if not settings.enabled:
+            raise UserError(self.env._("Creating users in Keycloak is switched off in Settings."))
+        return settings
+
+    def action_keycloak_create(self):
+        settings = self._keycloak_settings()
+        self.filtered(lambda u: not u.share and not u.oauth_uid)._keycloak_create(settings)
+        failed = self.filtered(lambda u: u.keycloak_state == "failed")
+        if failed:
+            raise UserError(failed[0].keycloak_error)
+
+    def action_keycloak_invite(self):
+        settings = self._keycloak_settings()
+        admin = KeycloakAdmin(settings)
+        for user in self._keycloak_linked(settings).filtered("active"):
+            try:
+                admin.invite(user.oauth_uid)
+            except KeycloakError as error:
+                raise UserError(str(error)) from None
+            user._keycloak_note({"keycloak_state": "invited", "keycloak_invited_at": fields.Datetime.now(),
+                                 "keycloak_error": False})
+        return {"type": "ir.actions.client", "tag": "display_notification",
+                "params": {"type": "success", "message": self.env._("Invitation sent.")}}
+
+    @api.model
+    def _cron_keycloak_retry(self):
+        """Disable leavers Keycloak could not disable, and create users it could not create."""
+        settings = Settings.load(self.env)
+        if not settings.enabled:
+            return
+        Users = self.sudo().with_context(active_test=False)
+        Users.search([("keycloak_state", "=", "disable_failed")])._keycloak_set_enabled(settings, False)
+        Users.search([("keycloak_state", "=", "failed"), ("active", "=", True), ("share", "=", False),
+                      ("oauth_uid", "=", False)], limit=50)._keycloak_create(settings)

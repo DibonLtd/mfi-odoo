@@ -1,0 +1,193 @@
+"""Keycloak's admin REST API, the few calls Odoo needs to keep staff accounts in step.
+
+Odoo signs in to Keycloak as a service account (client credentials). The client
+needs the realm-management role ``manage-users`` (``view-users`` and
+``query-users`` are not enough to create a user or send an invitation).
+
+The endpoints (Keycloak admin REST API, Users):
+
+- ``POST   /admin/realms/{realm}/users``                              201, or 409 if taken
+- ``GET    /admin/realms/{realm}/users?username=..&exact=true``         200
+- ``PUT    /admin/realms/{realm}/users/{id}``                           204
+- ``PUT    /admin/realms/{realm}/users/{id}/execute-actions-email``     204
+- ``POST   /admin/realms/{realm}/users/{id}/logout``                    204
+
+The base address and realm come from the sign-in provider's token address
+(``https://sso.example/realms/<realm>/protocol/openid-connect/token``), so they
+are set in one place. The client secret is never in the database: odoo.conf
+``keycloak_admin_client_secret`` or the environment ``KEYCLOAK_ADMIN_CLIENT_SECRET``.
+
+Logging names the method, the path template and the status, never a name or an
+email address.
+"""
+
+import logging
+import os
+import re
+import time
+from dataclasses import dataclass
+
+import requests
+
+from odoo.tools import config as odoo_config
+
+_logger = logging.getLogger(__name__)
+
+PREFIX = "auth_keycloak_users."
+SSO_ONLY_PARAM = PREFIX + "sso_only"
+TOKEN_RE = re.compile(r"^(https?://.+?)/realms/([^/]+)/protocol/openid-connect/token/?$")
+TIMEOUT = (5, 15)
+INVITE_ACTIONS = ["VERIFY_EMAIL", "UPDATE_PASSWORD"]
+DEFAULT_LIFESPAN_HOURS = 72  # access-keycloak §6: an invitation lapses after 72 hours
+
+
+class KeycloakError(Exception):
+    """Keycloak refused, or could not be reached. ``message`` is safe to show."""
+
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
+
+
+def secret():
+    return odoo_config.get("keycloak_admin_client_secret") or os.environ.get("KEYCLOAK_ADMIN_CLIENT_SECRET") or ""
+
+
+def transport(method, url, **kwargs):
+    """The real network. Tests replace ``KeycloakAdmin.transport``."""
+    try:
+        return requests.request(method, url, timeout=TIMEOUT, allow_redirects=False, **kwargs)
+    except requests.RequestException as error:
+        raise KeycloakError(f"Keycloak could not be reached ({type(error).__name__}).") from None
+
+
+@dataclass(frozen=True)
+class Settings:
+    enabled: bool
+    provider: object  # auth.oauth.provider
+    client_id: str
+    scope: str
+    lifespan_hours: int
+
+    @classmethod
+    def load(cls, env):
+        params = env["ir.config_parameter"].sudo()
+        provider_id = params.get_int(PREFIX + "provider_id")
+        return cls(
+            enabled=params.get_bool(PREFIX + "enabled"),
+            provider=env["auth.oauth.provider"].sudo().browse(provider_id).exists(),
+            client_id=params.get_str(PREFIX + "client_id"),
+            scope=params.get_str(PREFIX + "scope"),
+            lifespan_hours=params.get_int(PREFIX + "lifespan_hours") or DEFAULT_LIFESPAN_HOURS,
+        )
+
+
+class KeycloakAdmin:
+    transport = staticmethod(transport)
+    _tokens = {}  # (token address, client id) -> (token, expires at): per process, never stored
+
+    def __init__(self, settings):
+        provider = settings.provider
+        if not provider:
+            raise KeycloakError("Choose the Keycloak sign-in provider in Settings.")
+        match = TOKEN_RE.match(provider.token_endpoint or "")
+        if not match:
+            raise KeycloakError("The provider's token address is not a Keycloak realm's token address.")
+        if not (settings.client_id and secret()):
+            raise KeycloakError("Set the admin client in Settings and keycloak_admin_client_secret in odoo.conf.")
+        self.settings = settings
+        self.token_url = provider.token_endpoint
+        self.base = f"{match.group(1)}/admin/realms/{match.group(2)}"
+
+    # ------------------------------------------------------------------
+    # Plumbing
+    # ------------------------------------------------------------------
+
+    def _token(self):
+        key = (self.token_url, self.settings.client_id)
+        token, expires = self._tokens.get(key, (None, 0))
+        if token and expires > time.time() + 30:
+            return token
+        data = {"grant_type": "client_credentials"}
+        if self.settings.scope:
+            data["scope"] = self.settings.scope
+        response = self.transport("POST", self.token_url, data=data, auth=(self.settings.client_id, secret()))
+        if response.status_code != 200:
+            _logger.warning("keycloak token -> %s", response.status_code)
+            raise KeycloakError("Keycloak refused the admin client's sign-in: check the client and its secret.",
+                                response.status_code)
+        body = response.json()
+        self._tokens[key] = (body["access_token"], time.time() + int(body.get("expires_in") or 60))
+        return body["access_token"]
+
+    def _call(self, method, template, path, ok=(200, 201, 204), **kwargs):
+        started = time.monotonic()
+        response = self.transport(method, self.base + path,
+                                  headers={"Authorization": f"Bearer {self._token()}"}, **kwargs)
+        _logger.info("keycloak %s %s -> %s in %dms", method, template, response.status_code,
+                     (time.monotonic() - started) * 1000)
+        if response.status_code == 401:
+            self._tokens.pop((self.token_url, self.settings.client_id), None)
+        if response.status_code not in ok:
+            raise KeycloakError(_refusal(response), response.status_code)
+        return response
+
+    # ------------------------------------------------------------------
+    # Users
+    # ------------------------------------------------------------------
+
+    def find(self, username):
+        """The Keycloak id of the user with exactly this username, or None."""
+        response = self._call("GET", "/users?username", "/users",
+                              params={"username": username, "exact": "true", "briefRepresentation": "true"})
+        users = [u for u in response.json() if (u.get("username") or "").lower() == username.lower()]
+        return users[0]["id"] if users else None
+
+    def create(self, username, email, first_name, last_name):
+        """(Keycloak id, created). A user who already exists with this username is
+        returned, not created again (a retry after a half-done attempt)."""
+        body = {"username": username, "email": email, "firstName": first_name, "lastName": last_name,
+                "enabled": True, "emailVerified": False, "requiredActions": INVITE_ACTIONS}
+        response = self._call("POST", "/users", "/users", ok=(201, 409), json=body)
+        if response.status_code == 201:
+            location = response.headers.get("Location") or ""
+            user_id = location.rstrip("/").rsplit("/", 1)[-1] if "/users/" in location else self.find(username)
+            return user_id, True
+        user_id = self.find(username)
+        if not user_id:
+            # 409 on the email: another Keycloak user has it under another username.
+            raise KeycloakError("Keycloak already has a user with this email address under another username.", 409)
+        return user_id, False
+
+    def invite(self, user_id):
+        """Email the person a link to verify the address and choose a password."""
+        params = {"lifespan": self.settings.lifespan_hours * 3600}
+        if self.settings.provider.client_id:
+            params["client_id"] = self.settings.provider.client_id
+        self._call("PUT", "/users/{id}/execute-actions-email", f"/users/{_id(user_id)}/execute-actions-email",
+                   params=params, json=INVITE_ACTIONS)
+
+    def set_enabled(self, user_id, enabled):
+        self._call("PUT", "/users/{id}", f"/users/{_id(user_id)}", json={"enabled": bool(enabled)})
+
+    def sign_out(self, user_id):
+        self._call("POST", "/users/{id}/logout", f"/users/{_id(user_id)}/logout")
+
+
+def _refusal(response):
+    try:
+        body = response.json()
+    except ValueError:
+        body = {}
+    detail = (body.get("errorMessage") or body.get("error_description") or body.get("error")
+              if isinstance(body, dict) else None)
+    if response.status_code == 403:
+        return "Keycloak refused: the admin client needs the realm-management role manage-users."
+    return f"Keycloak answered {response.status_code}" + (f": {detail}" if detail else ".")
+
+
+def _id(value):
+    text = str(value or "")
+    if not re.fullmatch(r"[0-9a-fA-F-]{8,64}", text):
+        raise KeycloakError("Not a Keycloak user id.")
+    return text

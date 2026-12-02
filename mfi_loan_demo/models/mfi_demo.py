@@ -185,7 +185,7 @@ class _Loader:
         staff = {}
         for key, name, role in D.STAFF:
             login = f"{key}@{D.STAFF_DOMAIN}"
-            user = self.env["res.users"].with_context(no_reset_password=True).create({
+            user = self.env["res.users"].with_context(no_reset_password=True, keycloak_skip=True).create({
                 "name": name, "login": login, "email": login, "password": password,
                 "notification_type": "inbox",
                 "group_ids": [(6, 0, [self.env.ref("base.group_user").id,

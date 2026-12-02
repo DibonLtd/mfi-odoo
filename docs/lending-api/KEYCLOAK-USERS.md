@@ -1,0 +1,56 @@
+# Staff users: created in Odoo, created in Keycloak
+
+Module `auth_keycloak_users`. Both features are off until switched on in **Settings → General Settings → Users**.
+
+## What it does
+
+**Create users in Keycloak**
+
+- **Creating an internal user in Odoo** creates the same user in Keycloak:
+  - The username is the Odoo login. The email and the first and last name come from the Odoo user.
+  - The user gets **no roles** (access-keycloak §6).
+  - The two are linked by the Keycloak id, which is the `sub` Odoo signs in with.
+  - Keycloak emails the person a link to verify their address and choose a password. The link is valid for 72 hours.
+- **If Keycloak already has that username**, the Odoo user is linked to it and no email is sent.
+- **Archiving a user in Odoo** disables the Keycloak user and signs them out everywhere. Restoring the user enables it again. Deleting a user disables it first.
+- **If Keycloak can't be reached**, the Odoo user is still saved, and the user form shows the error. A scheduled action retries every 10 minutes: users that weren't created, and leavers that weren't disabled.
+- **Buttons on the user form:** **Create in Keycloak** (for a user that isn't linked yet) and **Resend Keycloak invitation**.
+- **Odoo's own "set your password" email is not sent** while this is on. Keycloak's invitation replaces it.
+- **Not done here:**
+  - Keycloak roles (the `lending-service` client roles and approval roles). Granting a role is a mandated act (access-keycloak §6).
+  - Changes to an existing user's login, email or name. These are not copied to Keycloak.
+  - Sample-data staff and users linked by `tools/sso_setup.py`. These are skipped.
+
+**Keycloak sign-in only**
+
+- **The login page shows only the Keycloak button** (the provider chosen above). The email and password form, the passkey button, "Don't have an account?", "Reset password" and the Odoo.com button are hidden.
+- **Odoo refuses a password or passkey from anyone except administrators** (Settings access). The server refuses it, not just the page.
+- **Administrators sign in with their password at `/web/login?login_form=1`.**
+- **API keys keep working.** These are the lending service's Helpdesk calls and `tools/sso_setup.py`.
+- **Sign-up is set to invitation only.**
+
+## Keycloak, before switching on
+
+Use the realm's admin client (`dibon-setup` on the sandbox):
+
+1. **Service account roles.** Add `realm-management` → **`manage-users`**. It has `view-users` and `query-users`, which can't create a user or send an email.
+2. **Admin API 401.** The 401 from the admin API must be solved first (setup log §2). If the realm needs the `kc-admin-api` scope, enter it as **Token scope** in Settings.
+3. **Realm email (SMTP).** It must be set up (Realm settings → Email), or the invitation can't be sent.
+
+## Odoo
+
+1. **Put the client secret in `odoo.conf`, never in Settings:**
+
+   ```ini
+   keycloak_admin_client_secret = …
+   ```
+
+   Or set it in the environment as `KEYCLOAK_ADMIN_CLIENT_SECRET`.
+2. **Settings → Users → Create users in Keycloak:**
+   - Provider: **Dibon SSO**.
+   - Admin client: `dibon-setup`.
+   - Token scope: if the realm needs one.
+
+   Then click **Test connection**.
+3. **Create a test user with a real mailbox.** Check that the Keycloak user exists with no roles and that the email arrives. Then sign in with Keycloak.
+4. **Only then switch on Keycloak sign-in only.** First check that an administrator can sign in at `/web/login?login_form=1`.

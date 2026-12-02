@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_users_form_keycloak" model="ir.ui.view">
+        <field name="name">res.users.form.keycloak</field>
+        <field name="model">res.users</field>
+        <field name="inherit_id" ref="base.view_users_form"/>
+        <field name="arch" type="xml">
+            <header position="inside">
+                <button name="action_keycloak_create" type="object" string="Create in Keycloak"
+                        invisible="share or oauth_uid or not id"/>
+                <button name="action_keycloak_invite" type="object" string="Resend Keycloak invitation"
+                        invisible="not oauth_uid or not active or keycloak_state in ('disabled', 'disable_failed')"/>
+                <field name="keycloak_state" widget="statusbar" statusbar_visible="none" invisible="keycloak_state == 'none'"/>
+            </header>
+            <sheet position="before">
+                <div class="alert alert-warning mb-0" role="alert" invisible="not keycloak_error">
+                    <strong>Keycloak:</strong> <field name="keycloak_error" class="d-inline"/>
+                    <span invisible="keycloak_state != 'disable_failed'"> Odoo retries every 10 minutes.</span>
+                </div>
+                <div class="alert alert-info mb-0" role="status" invisible="keycloak_state != 'invited'">
+                    Keycloak invitation sent on <field name="keycloak_invited_at" class="d-inline"/>: the person verifies
+                    their email and chooses a password, then signs in with Keycloak.
+                </div>
+            </sheet>
+        </field>
+    </record>
+</odoo>

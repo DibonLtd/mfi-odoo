@@ -1,0 +1,67 @@
+"""Keycloak sign-in only: passwords and passkeys for administrators only."""
+
+from odoo import fields
+from odoo.exceptions import AccessDenied
+from odoo.tests import HttpCase, tagged
+
+from ..services.keycloak_admin import PREFIX, SSO_ONLY_PARAM
+
+PASSWORD = "Str0ng-enough-pass!"
+
+
+@tagged("post_install", "-at_install")
+class TestSsoOnly(HttpCase):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        Users = cls.env["res.users"].with_context(no_reset_password=True, keycloak_skip=True)
+        cls.staff = Users.create({"name": "Staff Member", "login": "staff-sso", "password": PASSWORD,
+                                  "group_ids": [(6, 0, [cls.env.ref("base.group_user").id])]})
+        cls.admin = Users.create({"name": "An Admin", "login": "admin-sso", "password": PASSWORD,
+                                  "group_ids": [(6, 0, [cls.env.ref("base.group_system").id])]})
+        cls.provider = cls.env["auth.oauth.provider"].create({
+            "name": "Test SSO", "flow": "id_token_code", "client_id": "odoo", "enabled": True,
+            "auth_endpoint": "https://sso.example.invalid/realms/staff/protocol/openid-connect/auth",
+            "token_endpoint": "https://sso.example.invalid/realms/staff/protocol/openid-connect/token",
+            "body": "Sign in with Keycloak",
+        })
+
+    def _check(self, user, credential, interactive=True):
+        return user.with_user(user)._check_credentials(credential, {"interactive": interactive})
+
+    def _sso_only(self, on=True):
+        self.env["ir.config_parameter"].sudo().set_bool(SSO_ONLY_PARAM, on)
+
+    def test_password_for_administrators_only(self):
+        password = {"type": "password", "password": PASSWORD}
+        self.assertEqual(self._check(self.staff, password)["auth_method"], "password")  # off: unchanged
+        self._sso_only()
+        with self.assertRaises(AccessDenied):
+            self._check(self.staff, password)
+        with self.assertRaises(AccessDenied):
+            self._check(self.staff, password, interactive=False)  # RPC with a password
+        self.assertEqual(self._check(self.admin, password)["auth_method"], "password")
+
+    def test_keycloak_sign_in_and_api_keys_still_work(self):
+        self._sso_only()
+        self.staff.sudo().write({"oauth_provider_id": self.provider.id, "oauth_uid": "sub-1",
+                                 "oauth_access_token": "one-time-secret"})
+        token = {"type": "oauth_token", "token": "one-time-secret"}
+        self.assertEqual(self._check(self.staff, token)["auth_method"], "oauth")
+        key = self.env["res.users.apikeys"].with_user(self.staff)._generate(
+            "rpc", "integration", fields.Datetime.add(fields.Datetime.now(), days=1))
+        self.env.flush_all()  # the key is checked in SQL
+        api = {"type": "password", "password": key}
+        self.assertEqual(self._check(self.staff, api, interactive=False)["auth_method"], "apikey")
+
+    def test_login_page_shows_only_keycloak(self):
+        self._sso_only()
+        self.env["ir.config_parameter"].sudo().set_int(PREFIX + "provider_id", self.provider.id)
+        page = self.url_open("/web/login").text
+        self.assertIn("Sign in with Keycloak", page)
+        for hidden in ('name="login"', 'name="password"', "/web/signup", "/web/reset_password",
+                       "Sign in with Odoo.com", "passkey_login_link"):
+            self.assertNotIn(hidden, page)
+        full = self.url_open("/web/login?login_form=1").text  # the administrators' way in
+        self.assertIn('name="password"', full)
