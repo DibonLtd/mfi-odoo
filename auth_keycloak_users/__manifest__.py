@@ -1,6 +1,6 @@
 {
     "name": "Keycloak users from Odoo",
-    "version": "20.0.1.3.0",
+    "version": "20.0.1.4.0",
     "summary": "Staff users created in Odoo are created in Keycloak, invited, and disabled when archived",
     "description": """
 Creating an internal user in Odoo creates the same user in Keycloak, with no
@@ -14,7 +14,9 @@ are not granted here. See docs/lending-api/KEYCLOAK-USERS.md.
     "license": "LGPL-3",
     "depends": ["auth_oidc", "base_setup"],
     "data": [
+        "security/ir.access.csv",
         "data/ir_cron.xml",
+        "views/keycloak_role_views.xml",
         "views/res_users_views.xml",
         "views/res_config_settings_views.xml",
     ],

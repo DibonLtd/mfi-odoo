@@ -70,6 +70,7 @@ class Settings:
     client_id: str
     scope: str
     lifespan_hours: int
+    roles_enabled: bool = False
 
     @classmethod
     def load(cls, env):
@@ -81,6 +82,7 @@ class Settings:
             client_id=params.get_str(PREFIX + "client_id"),
             scope=params.get_str(PREFIX + "scope"),
             lifespan_hours=params.get_int(PREFIX + "lifespan_hours") or DEFAULT_LIFESPAN_HOURS,
+            roles_enabled=params.get_bool(PREFIX + "roles_enabled"),
         )
 
 
@@ -183,6 +185,54 @@ class KeycloakAdmin:
 
     def sign_out(self, user_id):
         self._call("POST", "/users/{id}/logout", f"/users/{_id(user_id)}/logout")
+
+    # ------------------------------------------------------------------
+    # Roles: realm roles (client None) and a client's roles, by its clientId
+    # ------------------------------------------------------------------
+
+    def client_uuid(self, client_id):
+        """Keycloak's internal id of the client with this clientId (e.g. lending-service)."""
+        cache = self.__dict__.setdefault("_client_uuids", {})
+        if client_id not in cache:
+            found = self._call("GET", "/clients?clientId", "/clients",
+                               params={"clientId": client_id, "search": "false"}).json()
+            found = [c for c in found if c.get("clientId") == client_id]
+            if not found:
+                raise KeycloakError(f"Keycloak has no client {client_id}.", 404)
+            cache[client_id] = found[0]["id"]
+        return cache[client_id]
+
+    def _roles_path(self, client_id):
+        return ("/roles", "/roles") if not client_id else \
+            ("/clients/{id}/roles", f"/clients/{_id(self.client_uuid(client_id))}/roles")
+
+    def _mapping_path(self, user_id, client_id):
+        base = f"/users/{_id(user_id)}/role-mappings"
+        if not client_id:
+            return "/users/{id}/role-mappings/realm", f"{base}/realm"
+        return ("/users/{id}/role-mappings/clients/{client}",
+                f"{base}/clients/{_id(self.client_uuid(client_id))}")
+
+    def roles(self, client_id=None):
+        """[{id, name, description}] of the realm's roles, or of one client's."""
+        template, path = self._roles_path(client_id)
+        response = self._call("GET", template, path, params={"briefRepresentation": "false", "max": 1000})
+        return [{k: r.get(k) for k in ("id", "name", "description")} for r in response.json()]
+
+    def user_roles(self, user_id, client_id=None):
+        """The roles mapped to the user directly (not through a group or a composite)."""
+        template, path = self._mapping_path(user_id, client_id)
+        return [{"id": r["id"], "name": r["name"]} for r in self._call("GET", template, path).json()]
+
+    def add_roles(self, user_id, roles, client_id=None):
+        if roles:
+            template, path = self._mapping_path(user_id, client_id)
+            self._call("POST", template, path, json=[{"id": r["id"], "name": r["name"]} for r in roles])
+
+    def remove_roles(self, user_id, roles, client_id=None):
+        if roles:
+            template, path = self._mapping_path(user_id, client_id)
+            self._call("DELETE", template, path, json=[{"id": r["id"], "name": r["name"]} for r in roles])
 
 
 def _refusal(response):

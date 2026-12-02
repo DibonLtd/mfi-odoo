@@ -22,6 +22,14 @@ class ResConfigSettings(models.TransientModel):
     keycloak_users_lifespan_hours = fields.Integer(
         "Invitation valid (hours)", default=DEFAULT_LIFESPAN_HOURS, config_parameter=PREFIX + "lifespan_hours")
 
+    keycloak_roles_enabled = fields.Boolean(
+        "Give Keycloak roles from Odoo groups", config_parameter=PREFIX + "roles_enabled",
+        help="Users get, and lose, the Keycloak roles mapped to their Odoo groups (Settings → Users & "
+             "Companies → Keycloak roles). Roles not mapped to any group are never touched.")
+    keycloak_role_clients = fields.Char(
+        "Clients with roles", config_parameter=PREFIX + "role_clients", default="lending-service",
+        help="Keycloak clients whose roles are loaded, separated by commas. Realm roles are always loaded.")
+
     keycloak_sso_only = fields.Boolean(
         "Keycloak sign-in only", config_parameter=SSO_ONLY_PARAM,
         help="The login page shows only the Keycloak button, and Odoo refuses a password or passkey from "

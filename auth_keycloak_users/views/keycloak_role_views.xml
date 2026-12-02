@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="keycloak_role_view_list" model="ir.ui.view">
+        <field name="name">keycloak.role.list</field>
+        <field name="model">keycloak.role</field>
+        <field name="arch" type="xml">
+            <list string="Keycloak roles" editable="bottom" create="0" decoration-muted="missing">
+                <header>
+                    <button name="action_load_from_keycloak" type="object" string="Load roles from Keycloak"
+                            class="btn-primary" display="always"/>
+                    <button name="action_apply_to_all_users" type="object" string="Apply to all users"
+                            display="always"/>
+                </header>
+                <field name="client_id" string="Client" placeholder="realm"/>
+                <field name="name"/>
+                <field name="description" optional="show"/>
+                <field name="group_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                <field name="missing" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="keycloak_role_view_search" model="ir.ui.view">
+        <field name="name">keycloak.role.search</field>
+        <field name="model">keycloak.role</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="client_id"/>
+                <field name="group_ids"/>
+                <filter name="mapped" string="Given by Odoo groups" domain="[('group_ids', '!=', False)]"/>
+                <filter name="realm" string="Realm roles" domain="[('client_id', '=', False)]"/>
+                <filter name="client" string="Client roles" domain="[('client_id', '!=', False)]"/>
+                <group>
+                    <filter name="by_client" string="Client" context="{'group_by': 'client_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_keycloak_role" model="ir.actions.act_window">
+        <field name="name">Keycloak roles</field>
+        <field name="res_model">keycloak.role</field>
+        <field name="view_mode">list</field>
+        <field name="context">{'search_default_by_client': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Load the roles from Keycloak</p>
+            <p>Then, for each role, choose the Odoo groups whose members get it in Keycloak.
+               Roles with no group are left alone.</p>
+        </field>
+    </record>
+
+    <menuitem id="menu_keycloak_role" name="Keycloak roles" parent="base.menu_users"
+              action="action_keycloak_role" sequence="40" groups="base.group_system"/>
+</odoo>

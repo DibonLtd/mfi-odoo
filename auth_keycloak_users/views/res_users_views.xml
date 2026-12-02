@@ -17,6 +17,10 @@
                     <strong>Keycloak:</strong> <field name="keycloak_error" class="d-inline"/>
                     <span invisible="keycloak_state != 'disable_failed'"> Odoo retries every 10 minutes.</span>
                 </div>
+                <div class="alert alert-warning mb-0" role="alert" invisible="not keycloak_roles_error">
+                    <strong>Keycloak roles not applied:</strong> <field name="keycloak_roles_error" class="d-inline"/>
+                    Odoo retries every 10 minutes.
+                </div>
                 <div class="alert alert-info mb-0" role="status" invisible="keycloak_state != 'invited'">
                     Keycloak invitation sent on <field name="keycloak_invited_at" class="d-inline"/>: the person verifies
                     their email and chooses a password, then signs in with Keycloak.

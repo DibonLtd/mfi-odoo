@@ -17,6 +17,14 @@
                         <button name="action_keycloak_users_test" type="object" string="Test connection" class="btn-secondary mt-2"/>
                     </div>
                 </setting>
+                <setting id="keycloak_roles_setting" string="Give Keycloak roles from Odoo groups" invisible="not keycloak_users_enabled"
+                         help="Map Keycloak roles to Odoo groups in Odoo: users get the roles of their groups in Keycloak and lose them when they leave the group. Roles not mapped are never touched.">
+                    <field name="keycloak_roles_enabled"/>
+                    <div class="mt-2" invisible="not keycloak_roles_enabled">
+                        <div class="row"><label for="keycloak_role_clients" class="col-lg-4 o_light_label"/><field name="keycloak_role_clients" placeholder="lending-service"/></div>
+                        <button name="%(auth_keycloak_users.action_keycloak_role)d" type="action" string="Keycloak roles" icon="oi-arrow-right" class="btn-link mt-2"/>
+                    </div>
+                </setting>
                 <setting id="keycloak_sso_only_setting" string="Keycloak sign-in only"
                          help="The login page shows only the Keycloak button. A password or passkey works for administrators only, at /web/login?login_form=1. API keys keep working.">
                     <field name="keycloak_sso_only"/>

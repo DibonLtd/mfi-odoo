@@ -37,6 +37,8 @@ class ResUsers(models.Model):
     keycloak_state = fields.Selection(STATES, "Keycloak", default="none", readonly=True, copy=False)
     keycloak_error = fields.Char("Keycloak error", readonly=True, copy=False)
     keycloak_invited_at = fields.Datetime("Invitation sent", readonly=True, copy=False)
+    keycloak_roles_pending = fields.Boolean("Keycloak roles not yet applied", readonly=True, copy=False)
+    keycloak_roles_error = fields.Char("Keycloak roles error", readonly=True, copy=False)
 
     # ------------------------------------------------------------------
     # Odoo's own changes
@@ -54,10 +56,14 @@ class ResUsers(models.Model):
 
     def write(self, vals):
         result = super().write(vals)
-        if "active" in vals and not self.env.context.get("keycloak_skip"):
+        if self.env.context.get("keycloak_skip"):
+            return result
+        if "active" in vals:
             settings = Settings.load(self.env)
             if settings.enabled:
                 self._keycloak_set_enabled(settings, bool(vals["active"]))
+        if "group_ids" in vals or vals.get("active"):
+            self._keycloak_sync_roles()
         return result
 
     def unlink(self):
@@ -125,6 +131,7 @@ class ResUsers(models.Model):
                 user._keycloak_note({"keycloak_state": "failed", "keycloak_error": str(error)})
                 continue
             _logger.info("keycloak user %s for res.users %s", "created" if created else "linked", user.id)
+            user._keycloak_sync_roles()
             if not user.active:  # archived while Keycloak was unreachable
                 user._keycloak_set_enabled(settings, False)
             elif created and invite:
@@ -162,6 +169,51 @@ class ResUsers(models.Model):
                     user._keycloak_note({"keycloak_state": "disable_failed", "keycloak_error": str(error)})
 
     # ------------------------------------------------------------------
+    # Roles from Odoo groups (keycloak.role)
+    # ------------------------------------------------------------------
+
+    def _keycloak_sync_roles(self, changed_roles=None):
+        """Give each linked user the mapped roles of its groups and take away the mapped
+        roles it no longer has a group for. Roles with no Odoo group are left alone,
+        except ``changed_roles``: a role just taken off its last group is taken back."""
+        settings = Settings.load(self.env)
+        if not (settings.enabled and settings.roles_enabled) or self.env.context.get("keycloak_skip"):
+            return
+        users = self.sudo()._keycloak_linked(settings).filtered(lambda u: not u.share)
+        managed = self.env["keycloak.role"].sudo().search([("group_ids", "!=", False), ("missing", "=", False)])
+        if changed_roles:
+            managed |= changed_roles.sudo().filtered(lambda r: not r.missing)
+        if not (users and managed):
+            return
+        try:
+            admin = KeycloakAdmin(settings)
+        except KeycloakError as error:
+            users._keycloak_note({"keycloak_roles_pending": True, "keycloak_roles_error": str(error)})
+            return
+        clients = set(managed.mapped("client_id"))
+        for user in users:
+            wanted = managed.filtered(lambda r: r.group_ids & user.all_group_ids) if user.active else managed[:0]
+            try:
+                changes = []
+                for client in clients:
+                    mine = managed.filtered(lambda r: r.client_id == client)
+                    current = {r["name"]: r for r in admin.user_roles(user.oauth_uid, client or None)}
+                    want = {r.name: {"id": r.keycloak_id, "name": r.name} for r in wanted & mine}
+                    add = [role for name, role in want.items() if name not in current]
+                    remove = [role for name, role in current.items() if name in mine.mapped("name") and name not in want]
+                    admin.add_roles(user.oauth_uid, add, client or None)
+                    admin.remove_roles(user.oauth_uid, remove, client or None)
+                    changes += [f"+{client or 'realm'}:{r['name']}" for r in add]
+                    changes += [f"-{client or 'realm'}:{r['name']}" for r in remove]
+            except KeycloakError as error:
+                user._keycloak_note({"keycloak_roles_pending": True, "keycloak_roles_error": str(error)})
+                continue
+            if changes:
+                _logger.info("keycloak roles for res.users %s: %s", user.id, " ".join(changes))
+            if user.keycloak_roles_pending or user.keycloak_roles_error:
+                user._keycloak_note({"keycloak_roles_pending": False, "keycloak_roles_error": False})
+
+    # ------------------------------------------------------------------
     # Buttons and the scheduled retry
     # ------------------------------------------------------------------
 
@@ -193,7 +245,8 @@ class ResUsers(models.Model):
 
     @api.model
     def _cron_keycloak_retry(self):
-        """Disable leavers Keycloak could not disable, and create users it could not create."""
+        """Disable leavers Keycloak could not disable, create users it could not create,
+        and apply roles it could not apply."""
         settings = Settings.load(self.env)
         if not settings.enabled:
             return
@@ -201,3 +254,4 @@ class ResUsers(models.Model):
         Users.search([("keycloak_state", "=", "disable_failed")])._keycloak_set_enabled(settings, False)
         Users.search([("keycloak_state", "=", "failed"), ("active", "=", True), ("share", "=", False),
                       ("oauth_uid", "=", False)], limit=50)._keycloak_create(settings)
+        Users.search([("keycloak_roles_pending", "=", True)], limit=100)._keycloak_sync_roles()
