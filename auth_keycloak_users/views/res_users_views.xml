@@ -10,7 +10,7 @@
                         invisible="share or oauth_uid or not id"/>
                 <button name="action_keycloak_invite" type="object" string="Resend Keycloak invitation"
                         invisible="not oauth_uid or not active or keycloak_state in ('disabled', 'disable_failed')"/>
-                <field name="keycloak_state" widget="statusbar" statusbar_visible="none" invisible="keycloak_state == 'none'"/>
+                <button name="action_keycloak_check" type="object" string="Check against Keycloak" invisible="share or not id"/>
             </header>
             <page name="access_rights" position="before">
                 <page name="access_roles" string="Access roles" invisible="share">
@@ -26,6 +26,15 @@
                     </div>
                 </page>
             </page>
+            <div name="button_box" position="after">
+                <div class="d-flex justify-content-end mb-2" invisible="share">
+                    <span class="me-2 text-muted">Keycloak:</span>
+                    <field name="keycloak_state" widget="badge" readonly="1"
+                           decoration-success="keycloak_state == 'linked'" decoration-info="keycloak_state == 'invited'"
+                           decoration-warning="keycloak_state in ('failed', 'disable_failed')"
+                           decoration-muted="keycloak_state in ('none', 'disabled')"/>
+                </div>
+            </div>
             <sheet position="before">
                 <div class="alert alert-warning mb-0" role="alert" invisible="not keycloak_error">
                     <strong>Keycloak:</strong> <field name="keycloak_error" class="d-inline"/>
@@ -36,10 +45,51 @@
                     Odoo retries every 10 minutes.
                 </div>
                 <div class="alert alert-info mb-0" role="status" invisible="keycloak_state != 'invited'">
-                    Keycloak invitation sent on <field name="keycloak_invited_at" class="d-inline"/>: the person verifies
-                    their email and chooses a password, then signs in with Keycloak.
+                    <span>Keycloak invitation sent</span>
+                    <span invisible="not keycloak_invited_at"> on <field name="keycloak_invited_at" class="d-inline" readonly="1"/></span>.
+                    <span>The person verifies their email and chooses a password, then signs in with Keycloak.</span>
                 </div>
             </sheet>
         </field>
+    </record>
+
+    <record id="view_users_tree_keycloak" model="ir.ui.view">
+        <field name="name">res.users.list.keycloak</field>
+        <field name="model">res.users</field>
+        <field name="inherit_id" ref="base.view_users_tree"/>
+        <field name="arch" type="xml">
+            <field name="login" position="after">
+                <field name="keycloak_state" widget="badge" optional="show" string="Keycloak"
+                       decoration-success="keycloak_state == 'linked'" decoration-info="keycloak_state == 'invited'"
+                       decoration-warning="keycloak_state in ('failed', 'disable_failed')"
+                       decoration-muted="keycloak_state in ('none', 'disabled')"/>
+                <field name="access_role_ids" widget="many2many_tags" optional="hide"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="view_users_search_keycloak" model="ir.ui.view">
+        <field name="name">res.users.search.keycloak</field>
+        <field name="model">res.users</field>
+        <field name="inherit_id" ref="base.view_users_search"/>
+        <field name="arch" type="xml">
+            <xpath expr="//search" position="inside">
+                <separator/>
+                <filter name="keycloak_in" string="In Keycloak" domain="[('keycloak_state', 'in', ('linked', 'invited'))]"/>
+                <filter name="keycloak_out" string="Not in Keycloak" domain="[('keycloak_state', 'in', ('none', 'failed')), ('share', '=', False)]"/>
+                <filter name="keycloak_problem" string="Keycloak needs attention" domain="['|', ('keycloak_error', '!=', False), ('keycloak_roles_pending', '=', True)]"/>
+                <filter name="keycloak_group" string="Keycloak" context="{'group_by': 'keycloak_state'}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="action_keycloak_check_users" model="ir.actions.server">
+        <field name="name">Check against Keycloak</field>
+        <field name="model_id" ref="base.model_res_users"/>
+        <field name="binding_model_id" ref="base.model_res_users"/>
+        <field name="binding_view_types">list,form</field>
+        <field name="group_ids" eval="[(4, ref('base.group_system'))]"/>
+        <field name="state">code</field>
+        <field name="code">action = records.action_keycloak_check()</field>
     </record>
 </odoo>

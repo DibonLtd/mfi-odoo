@@ -35,8 +35,11 @@ class KeycloakSignOut(Session):
     doesn't sign the person straight back in without a password.
 
     Keycloak's end-session address (RP-initiated logout) is the realm's
-    ``.../protocol/openid-connect/logout``; it sends the person back to Odoo's login
-    page, which must be in the ``odoo`` client's "Valid post logout redirect URIs".
+    ``.../protocol/openid-connect/logout``. Keycloak refuses the whole sign-out, and the
+    session stays, if it is sent a return address the client hasn't registered. So
+    the return to Odoo's login page is sent only when "Return to Odoo after signing
+    out" is on (the address registered in the client's "Valid post logout redirect
+    URIs"); otherwise Keycloak ends the session and shows its own "logged out" page.
     """
 
     @route()
@@ -44,8 +47,10 @@ class KeycloakSignOut(Session):
         provider_id = request.session.get(keys.PROVIDER)
         id_token = request.session.get(keys.ID_TOKEN)
         response = super().logout(redirect=redirect)
-        url = provider_id and keycloak_logout_url(request.env, provider_id, id_token,
-                                                  request.httprequest.url_root + "web/login")
+        back_to = None
+        if request.env["ir.config_parameter"].sudo().get_bool(PREFIX + "logout_return"):
+            back_to = request.httprequest.url_root + "web/login"
+        url = provider_id and keycloak_logout_url(request.env, provider_id, id_token, back_to)
         return request.redirect(url, 303, local=False) if url else response
 
 
@@ -54,7 +59,9 @@ def keycloak_logout_url(env, provider_id, id_token, back_to):
     match = provider and TOKEN_RE.match(provider.token_endpoint or "")
     if not match:
         return None
-    params = {"client_id": provider.client_id, "post_logout_redirect_uri": back_to}
+    params = {"client_id": provider.client_id}
+    if back_to:
+        params["post_logout_redirect_uri"] = back_to
     if id_token:
         params["id_token_hint"] = id_token  # without it Keycloak asks "Do you want to log out?"
     return f"{match.group(1)}/realms/{match.group(2)}/protocol/openid-connect/logout?{urlencode(params)}"

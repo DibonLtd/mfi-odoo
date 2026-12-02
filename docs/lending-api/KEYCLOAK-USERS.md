@@ -85,13 +85,15 @@ Tick **Role changes need a second person's approval** in **Settings → Users**,
 
 ### Signing out
 
-- **Signing out of Odoo also ends the Keycloak session.** Odoo sends the person to Keycloak's logout address, and Keycloak sends them back to Odoo's login page. Without this, the Keycloak button would sign them straight back in without a password.
+- **Signing out of Odoo also ends the Keycloak session.** Without this, the Keycloak button would sign the person straight back in without a password.
 - **This only applies to someone who signed in through Keycloak.** A password sign-in (an administrator) signs out as before.
-- **This needs one setting in Keycloak:** Clients → `odoo` → Settings → Logout settings → **Valid post logout redirect URIs**. Add:
+- **By default, Keycloak shows its own "You are logged out" page.** The person then opens Odoo again to sign in.
+- **Return to Odoo after signing out** (Settings → Users) sends the person back to Odoo's login page instead. Switch it on only after registering the address in Keycloak: Clients → `odoo` → Settings → Logout settings → **Valid post logout redirect URIs**, one per Odoo, for example:
   - `https://roan-odoo.dibon.co.ke/web/login`
   - `https://roan-odoo-staging.dibon.co.ke/web/login`
 
-  Without it, Keycloak shows "Invalid redirect uri" after sign-out. The Keycloak session has still ended by then.
+  **If Odoo sends an address Keycloak doesn't know, Keycloak refuses the whole sign-out**: it shows "Invalid redirect uri", and the Keycloak session stays. That's why the return is off until you say it's registered.
+- **People already signed in before this version** have no ID token in their session. Keycloak asks them "Do you want to log out?" once.
 
 ## Keycloak, before switching on
 

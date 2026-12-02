@@ -40,6 +40,12 @@ class ResConfigSettings(models.TransientModel):
         help="The access role whose holders decide access requests, e.g. the chief executive. Empty: Odoo "
              "administrators. Never whoever asked, nor the person it is for.")
 
+    keycloak_logout_return = fields.Boolean(
+        "Return to Odoo after signing out", config_parameter=PREFIX + "logout_return",
+        help="After the Keycloak sign-out, send the person back to Odoo's login page. Switch on only once "
+             "<odoo address>/web/login is in the Keycloak client's Valid post logout redirect URIs: otherwise "
+             "Keycloak refuses the sign-out and the session stays.")
+
     keycloak_sso_only = fields.Boolean(
         "Keycloak sign-in only", config_parameter=SSO_ONLY_PARAM,
         help="The login page shows only the Keycloak button, and Odoo refuses a password or passkey from "
@@ -51,6 +57,10 @@ class ResConfigSettings(models.TransientModel):
         if self.keycloak_sso_only:
             # Sign-up would make accounts that can't sign in: invitation only.
             self.env["ir.config_parameter"].sudo().set_str("auth_signup.invitation_scope", "b2b")
+
+    def action_keycloak_check_all_users(self):
+        self.execute()
+        return self.env["res.users"].action_keycloak_check_all()
 
     def action_keycloak_users_test(self):
         self.ensure_one()

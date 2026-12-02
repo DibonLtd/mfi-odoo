@@ -14,7 +14,10 @@
                         <div class="row"><label for="keycloak_users_client_id" class="col-lg-4 o_light_label"/><field name="keycloak_users_client_id" placeholder="the provider's client (odoo)"/></div>
                         <div class="row"><label for="keycloak_users_scope" class="col-lg-4 o_light_label"/><field name="keycloak_users_scope" placeholder="only if the realm needs one"/></div>
                         <div class="row"><label for="keycloak_users_lifespan_hours" class="col-lg-4 o_light_label"/><field name="keycloak_users_lifespan_hours"/></div>
-                        <button name="action_keycloak_users_test" type="object" string="Test connection" class="btn-secondary mt-2"/>
+                        <div class="d-flex gap-2 mt-2">
+                            <button name="action_keycloak_users_test" type="object" string="Test connection" class="btn-secondary"/>
+                            <button name="action_keycloak_check_all_users" type="object" string="Check all users against Keycloak" class="btn-secondary"/>
+                        </div>
                     </div>
                 </setting>
                 <setting id="keycloak_roles_setting" string="Give Keycloak roles from access roles" invisible="not keycloak_users_enabled"
@@ -38,6 +41,10 @@
                 <setting id="keycloak_sso_only_setting" string="Keycloak sign-in only"
                          help="The login page shows only the Keycloak button. A password or passkey works for administrators only, at /web/login?login_form=1. API keys keep working.">
                     <field name="keycloak_sso_only"/>
+                </setting>
+                <setting id="keycloak_logout_return_setting" string="Return to Odoo after signing out"
+                         help="Signing out of Odoo always ends the Keycloak session. On: Keycloak then sends the person back to Odoo's login page. Needs [Odoo address]/web/login in the Keycloak client's Valid post logout redirect URIs first, or Keycloak refuses the sign-out.">
+                    <field name="keycloak_logout_return"/>
                 </setting>
             </block>
         </field>

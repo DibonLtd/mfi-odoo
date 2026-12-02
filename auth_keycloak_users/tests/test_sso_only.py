@@ -98,9 +98,19 @@ class TestKeycloakSignOut(HttpCase):
         query = dict(parse_qsl(location.query))
         self.assertEqual(query["id_token_hint"], "the.id.token")
         self.assertEqual(query["client_id"], "odoo")
-        self.assertTrue(query["post_logout_redirect_uri"].endswith("/web/login"))
+        # No return address unless it is switched on: Keycloak refuses one it doesn't know.
+        self.assertNotIn("post_logout_redirect_uri", query)
         # Odoo's own session is gone too
         self.assertIn("/web/login", self.url_open("/odoo", allow_redirects=True).url)
+        # With the return switched on, Keycloak sends the person back to Odoo's login page.
+        self.env["ir.config_parameter"].sudo().set_bool(PREFIX + "logout_return", True)
+        session = self.authenticate("staff-out", PASSWORD)
+        session[keys.PROVIDER] = provider.id
+        session_store().save(session)
+        response = self.url_open("/web/session/logout", data={"csrf_token": self.csrf_token()},
+                                 allow_redirects=False)
+        query = dict(parse_qsl(urlsplit(response.headers["Location"]).query))
+        self.assertTrue(query["post_logout_redirect_uri"].endswith("/web/login"))
 
     def test_password_session_signs_out_as_before(self):
         self.authenticate("admin", "admin")

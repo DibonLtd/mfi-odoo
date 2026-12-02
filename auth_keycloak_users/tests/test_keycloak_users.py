@@ -54,6 +54,9 @@ class FakeKeycloak:
             name = kwargs["params"]["username"]
             return Response(200, [u for u in self.users.values() if u["username"] == name])
         match = re.fullmatch(r"/users/([0-9a-f-]+)(/.*)?", path)
+        if match and not match.group(2) and method == "GET":
+            found = self.users.get(match.group(1))
+            return Response(200, found) if found else Response(404, {"error": "User not found"})
         if match and match.group(1) in self.users:
             user = self.users[match.group(1)]
             if method == "PUT" and not match.group(2):
@@ -196,6 +199,30 @@ class TestKeycloakUsers(TransactionCase):
             user.action_keycloak_invite()
         self.assertEqual(user.keycloak_state, "invited")
         self.assertFalse(user.keycloak_error)
+
+    def test_check_against_keycloak(self):
+        Users = self.env["res.users"].with_context(keycloak_skip=True, no_reset_password=True)
+        internal = [(6, 0, [self.env.ref("base.group_user").id])]
+        made = {}
+        for login, extra in (("active@roan.example", {"requiredActions": []}),
+                             ("pending@roan.example", {"requiredActions": ["UPDATE_PASSWORD"]}),
+                             ("off@roan.example", {"enabled": False, "requiredActions": []})):
+            self.keycloak.next_id += 1
+            kc_id = f"00000000-0000-4000-8000-{self.keycloak.next_id:012d}"
+            self.keycloak.users[kc_id] = dict({"id": kc_id, "username": login, "email": login, "enabled": True},
+                                              **extra)
+            made[login] = Users.create({"name": login, "login": login, "group_ids": internal})
+        nowhere = Users.create({"name": "Nowhere", "login": "nowhere@roan.example", "group_ids": internal})
+        users = nowhere | Users.browse([u.id for u in made.values()])
+        self.assertEqual(set(users.mapped("keycloak_state")), {"none"})  # before the check: unknown
+        users.action_keycloak_check()
+        self.assertEqual(made["active@roan.example"].keycloak_state, "linked")
+        self.assertEqual(made["pending@roan.example"].keycloak_state, "invited")
+        self.assertEqual(made["off@roan.example"].keycloak_state, "disabled")
+        self.assertEqual(nowhere.keycloak_state, "none")
+        self.assertEqual(made["active@roan.example"].oauth_provider_id, self.provider)
+        self.assertTrue(made["active@roan.example"].oauth_uid)
+        self.assertFalse([c for c in self.keycloak.calls if c[0] in ("POST", "PUT")])  # nothing made or sent
 
     def test_resend_invitation(self):
         user = self._user()

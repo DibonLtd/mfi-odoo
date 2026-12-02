@@ -158,6 +158,11 @@ class KeycloakAdmin:
         users = [u for u in response.json() if (u.get("username") or "").lower() == username.lower()]
         return users[0]["id"] if users else None
 
+    def user(self, user_id):
+        """The Keycloak user (enabled, requiredActions...), or None if it is gone."""
+        response = self._call("GET", "/users/{id}", f"/users/{_id(user_id)}", ok=(200, 404))
+        return response.json() if response.status_code == 200 else None
+
     def create(self, username, email, first_name, last_name):
         """(Keycloak id, created). A user who already exists with this username is
         returned, not created again (a retry after a half-done attempt)."""

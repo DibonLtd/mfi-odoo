@@ -305,6 +305,56 @@ class ResUsers(models.Model):
         if failed:
             raise UserError(failed[0].keycloak_error)
 
+    def action_keycloak_check(self):
+        """Look each internal user up in Keycloak and show what is there: link a user
+        Keycloak already has (same username), and set the state from Keycloak's own
+        record. Creates nothing and sends no email. For users that were in Keycloak
+        before this module, and to repair the indicator after changes made in Keycloak."""
+        settings = self._keycloak_settings()
+        try:
+            admin = KeycloakAdmin(settings)
+        except KeycloakError as error:
+            raise UserError(str(error)) from None
+        counts = dict.fromkeys(("linked", "invited", "disabled", "none"), 0)
+        for user in self.sudo().with_context(active_test=False).filtered(lambda u: not u.share):
+            try:
+                keycloak_id = user.oauth_uid if user.oauth_provider_id == settings.provider else None
+                record = admin.user(keycloak_id) if keycloak_id else None
+                if record is None:
+                    found = admin.find(user.login.strip().lower())
+                    record = admin.user(found) if found else None
+            except KeycloakError as error:
+                raise UserError(str(error)) from None
+            if record is None:
+                values = {"keycloak_state": "none"}
+                if user.oauth_provider_id == settings.provider:
+                    values.update(oauth_uid=False)  # the Keycloak user it pointed to is gone
+            else:
+                other = self.sudo().with_context(active_test=False).search(
+                    [("oauth_provider_id", "=", settings.provider.id), ("oauth_uid", "=", record["id"]),
+                     ("id", "!=", user.id)], limit=1)
+                if other:
+                    user._keycloak_note({"keycloak_error": self.env._(
+                        "The Keycloak user %(login)s is already linked to %(other)s.",
+                        login=record.get("username"), other=other.login)})
+                    continue
+                pending = set(record.get("requiredActions") or []) & {"UPDATE_PASSWORD", "VERIFY_EMAIL"}
+                state = "disabled" if not record.get("enabled") else "invited" if pending else "linked"
+                values = {"oauth_provider_id": settings.provider.id, "oauth_uid": record["id"],
+                          "keycloak_state": state}
+            values["keycloak_error"] = False
+            counts[values["keycloak_state"]] += 1
+            user._keycloak_note(values)
+        return {"type": "ir.actions.client", "tag": "display_notification", "params": {
+            "type": "success", "next": {"type": "ir.actions.client", "tag": "soft_reload"},
+            "message": self.env._(
+                "Checked against Keycloak: %(linked)s in Keycloak, %(invited)s invited, %(disabled)s disabled, "
+                "%(none)s not in Keycloak.", **counts)}}
+
+    @api.model
+    def action_keycloak_check_all(self):
+        return self.search([("share", "=", False)]).action_keycloak_check()
+
     def action_request_access_change(self):
         self.ensure_one()
         return {"type": "ir.actions.act_window", "res_model": "keycloak.access.request", "view_mode": "form",
