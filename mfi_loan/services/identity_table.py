@@ -63,11 +63,11 @@ def check(partner):
     first, middle, last, born = record
     entered_middle = (partner.mfi_middle_name or "").strip()
     if (partner.mfi_first_name or "").strip() != first:
-        return "CORRECTION_NEEDED", "firstName", "firstName"
+        return "CORRECTION_NEEDED", "names", "names"
     if entered_middle and entered_middle != middle:
-        return "CORRECTION_NEEDED", "middleName", "middleName"
+        return "CORRECTION_NEEDED", "names", "names"
     if (partner.mfi_last_name or "").strip() != last:
-        return "CORRECTION_NEEDED", "lastName", "lastName"
+        return "CORRECTION_NEEDED", "names", "names"
     if partner.mfi_date_of_birth != born:
         return "CORRECTION_NEEDED", "dateOfBirth", "dateOfBirth"
     return "PASSED", None, None

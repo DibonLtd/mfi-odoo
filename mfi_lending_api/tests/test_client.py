@@ -117,7 +117,7 @@ class TestLendingClient(LendingCase):
 
     def test_refusal_extras(self):
         self.stub(createClient="client_already_exists", submitClient="documents_missing",
-                  sendPhoneCode="too_many_requests")
+                  sendPhoneCode="code_too_soon")
         client = self.client()
         with self.assertRaises(LendingRefusal) as caught:
             client.create_client(CREATE, idempotency_key=KEY)
@@ -130,6 +130,12 @@ class TestLendingClient(LendingCase):
         with self.assertRaises(LendingRefusal) as caught:
             client.send_phone_code(CLIENT_ID, idempotency_key=KEY)
         self.assertEqual(caught.exception.retry_after_seconds, 60)
+        self.stub(sendPhoneCode="too_many_codes")
+        self.env.user.tz = "Africa/Nairobi"
+        with self.assertRaises(LendingRefusal) as caught:
+            client.send_phone_code(CLIENT_ID, idempotency_key=KEY)
+        # retryAt 05:00 UTC is 08:00 in Nairobi: the next working day's opening
+        self.assertIn("08:00", caught.exception.message(self.env))
 
     def test_swahili(self):
         self.stub(confirmPhoneCode="code_expired")
@@ -172,9 +178,16 @@ class TestLendingClient(LendingCase):
         put = transport.calls[-1]
         self.assertEqual(put["method"], "PUT")
         self.assertNotIn("Authorization", put["headers"])  # our token never goes to the upload address
-        for url in ("https://evil.example/uploads/x", "http://vault.example.invalid/x"):
-            with self.subTest(url=url), self.assertRaises(LendingUnavailable):
+        for url in ("https://evil.example/uploads/x?token=secret", "http://vault.example.invalid/x"):
+            with self.subTest(url=url), self.assertRaises(LendingNotConfigured) as refused, \
+                    self.assertLogs("odoo.addons.mfi_lending_api.services.client", "WARNING") as logged:
                 client.put_upload(url, b"%PDF", "application/pdf")
+            # The refusal names the host so an administrator can fix the setting, never the token.
+            host = url.split("/")[2]
+            self.assertIn(host, refused.exception.message(self.env))
+            self.assertIn(host, logged.output[0])
+            self.assertNotIn("secret", logged.output[0] + refused.exception.message(self.env))
+        self.assertEqual(len(transport.calls), 1)  # nothing sent to a refused host
         with self.assertRaises(ValueError):
             client.put_upload("https://vault.example.invalid/x", b"MZ", "application/x-msdownload")
 

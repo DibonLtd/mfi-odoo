@@ -222,7 +222,7 @@ class TestKeycloakUsers(TransactionCase):
         self.assertEqual(nowhere.keycloak_state, "none")
         self.assertEqual(made["active@roan.example"].oauth_provider_id, self.provider)
         self.assertTrue(made["active@roan.example"].oauth_uid)
-        self.assertFalse([c for c in self.keycloak.calls if c[0] in ("POST", "PUT")])  # nothing made or sent
+        self.assertFalse([c for c in self.keycloak.calls if c[0] in ("POST", "PUT") and c[1] != TOKEN_URL])  # nothing made or sent
 
     def test_resend_invitation(self):
         user = self._user()

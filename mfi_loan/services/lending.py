@@ -366,9 +366,7 @@ class Onboarding:
         return {
             "idNumber": _("The ID number is not in the register."),
             "deceased": _("The register records this person as deceased."),
-            "firstName": _("The first name does not match the register."),
-            "middleName": _("The middle name does not match the register."),
-            "lastName": _("The last name does not match the register."),
+            "names": _("The names do not match the register."),
             "dateOfBirth": _("The date of birth does not match the register."),
         }[reason]
 

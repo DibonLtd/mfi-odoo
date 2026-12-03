@@ -123,13 +123,13 @@
                                 <div class="small fw-bold mb-1">Identity</div>
                                 <div class="row g-2 mb-2">
                                     <div class="col-6"><label class="form-label small" for="mfi_lending_firstName">First name</label>
-                                        <input id="mfi_lending_firstName" type="text" t-attf-class="form-control form-control-sm {{ this.correctionField === 'firstName' ? 'is-invalid' : '' }}"
+                                        <input id="mfi_lending_firstName" type="text" t-attf-class="form-control form-control-sm {{ ['firstName', 'names'].includes(this.correctionField) ? 'is-invalid' : '' }}"
                                                t-att-value="this.state.contact.firstName" t-on-input="(ev) => this.state.contact.firstName = ev.target.value"/></div>
                                     <div class="col-6"><label class="form-label small" for="mfi_lending_middleName">Middle name</label>
-                                        <input id="mfi_lending_middleName" type="text" t-attf-class="form-control form-control-sm {{ this.correctionField === 'middleName' ? 'is-invalid' : '' }}"
+                                        <input id="mfi_lending_middleName" type="text" t-attf-class="form-control form-control-sm {{ ['middleName', 'names'].includes(this.correctionField) ? 'is-invalid' : '' }}"
                                                t-att-value="this.state.contact.middleName" t-on-input="(ev) => this.state.contact.middleName = ev.target.value"/></div>
                                     <div class="col-6"><label class="form-label small" for="mfi_lending_lastName">Last name</label>
-                                        <input id="mfi_lending_lastName" type="text" t-attf-class="form-control form-control-sm {{ this.correctionField === 'lastName' ? 'is-invalid' : '' }}"
+                                        <input id="mfi_lending_lastName" type="text" t-attf-class="form-control form-control-sm {{ ['lastName', 'names'].includes(this.correctionField) ? 'is-invalid' : '' }}"
                                                t-att-value="this.state.contact.lastName" t-on-input="(ev) => this.state.contact.lastName = ev.target.value"/></div>
                                     <div class="col-6"><label class="form-label small" for="mfi_lending_idType">ID type</label>
                                         <select id="mfi_lending_idType" class="form-select form-select-sm"

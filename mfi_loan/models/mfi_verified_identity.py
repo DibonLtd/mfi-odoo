@@ -76,11 +76,11 @@ class MfiVerifiedIdentity(models.Model):
         self.ensure_one()
         entered_middle = (partner.mfi_middle_name or "").strip()
         if (partner.mfi_first_name or "").strip() != self.first_name:
-            return "CORRECTION_NEEDED", "firstName"
+            return "CORRECTION_NEEDED", "names"
         if entered_middle and entered_middle != (self.middle_name or ""):
-            return "CORRECTION_NEEDED", "middleName"
+            return "CORRECTION_NEEDED", "names"
         if (partner.mfi_last_name or "").strip() != self.last_name:
-            return "CORRECTION_NEEDED", "lastName"
+            return "CORRECTION_NEEDED", "names"
         if partner.mfi_date_of_birth != self.date_of_birth:
             return "CORRECTION_NEEDED", "dateOfBirth"
         return "PASSED", None

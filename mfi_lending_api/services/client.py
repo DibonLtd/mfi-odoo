@@ -20,7 +20,7 @@ import requests
 
 from .auth import token_provider
 from .config import LendingConfig
-from .errors import LendingRefusal, LendingUnavailable
+from .errors import LendingNotConfigured, LendingRefusal, LendingUnavailable
 
 _logger = logging.getLogger(__name__)
 
@@ -215,7 +215,13 @@ class LendingClient:
             _logger.info("lending PUT upload skipped (stub, skip transfer)")
             return
         if parsed.scheme != "https" or host not in self.cfg.upload_hosts:
-            raise LendingUnavailable(f"upload address host {host or '?'} is not allowed")
+            # A set-up problem, not an outage: name the host (never the path or its token) so an
+            # administrator can add it to "Document upload hosts" if it is the vault's.
+            _logger.warning("lending PUT upload refused: host %s (%s) is not in Document upload hosts",
+                            host or "?", parsed.scheme or "?")
+            if parsed.scheme != "https":
+                raise LendingNotConfigured(f"the upload address for {host or '?'} is not https")
+            raise LendingNotConfigured(f"the upload host {host or '?'} is not in Document upload hosts")
         started = time.monotonic()
         raw = self.transport("PUT", upload_url, {"Content-Type": content_type}, content,
                              (self.cfg.connect_timeout, max(self.cfg.read_timeout, 60)))

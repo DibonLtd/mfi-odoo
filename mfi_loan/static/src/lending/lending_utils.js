@@ -67,6 +67,7 @@ export const OUTCOME_TONES = {
 };
 
 export const FIELD_LABELS = {
+    names: _t("Names (first, middle and last)"),  // contract draft.7: identity compares the full name
     firstName: _t("First name"),
     middleName: _t("Middle name"),
     lastName: _t("Last name"),

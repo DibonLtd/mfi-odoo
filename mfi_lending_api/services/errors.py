@@ -12,6 +12,9 @@ Neither carries personal data: ``detail`` from the service holds none, and we
 add none (DECISIONS D-012).
 """
 
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+
 from odoo.tools.translate import LazyTranslate
 
 _lt = LazyTranslate(__name__)
@@ -38,7 +41,11 @@ REFUSAL_MESSAGES = {
     "code_expired": _lt("The code has expired. Send a new one."),
     "stale_version": _lt("Someone changed this client since you opened it. It has been refreshed: check the changes and try again."),
     "if_match_required": _lt("The request was sent without its version. This is a fault in Odoo: report it with the reference."),
-    "too_many_requests": _lt("Too many codes have been sent. Wait before sending another."),
+    # Phone codes, contract draft.7 (identity sends and checks them).
+    "code_too_soon": _lt("Wait a moment before sending another code."),
+    "too_many_codes": _lt("No more codes can be sent to this client today. Try again on the next working day."),
+    "outside_working_hours": _lt("Codes are sent and checked from 08:00 to 20:00, Monday to Saturday, not on public holidays."),
+    "dependency_unavailable": _lt("A service the lending service relies on (identity or messaging) did not answer. Nothing was done: try again shortly."),
     "not_implemented": _lt("The lending service does not offer this yet."),
     "request_not_supported": _lt("The lending service did not accept how Odoo sent this request. This is a fault in Odoo: report it with the reference."),
     "internal_error": _lt("The lending service failed while doing this. Nothing was done twice: try again shortly, and report it with the reference if it persists."),
@@ -49,6 +56,7 @@ REFERENCE = _lt("Reference: %s")
 
 # The request fields the service may name, in staff's words.
 FIELD_LABELS = {
+    "names": _lt("Names (first, middle and last)"),  # contract draft.7: identity compares the full name
     "firstName": _lt("First name"),
     "middleName": _lt("Middle name"),
     "lastName": _lt("Last name"),
@@ -68,6 +76,18 @@ FIELD_LABELS = {
     "contentType": _lt("File type"),
     "cursor": _lt("Page"),
 }
+
+
+def retry_when(env, retry_at):
+    """The service's retryAt (UTC, ISO 8601) in the person's own time zone, or None."""
+    if not retry_at:
+        return None
+    try:
+        moment = datetime.fromisoformat(str(retry_at).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    zone = ZoneInfo(env.user.tz) if env.user.tz else timezone.utc
+    return moment.astimezone(zone).strftime("%a %d %b, %H:%M")
 
 
 def field_label(env, field):
@@ -95,6 +115,7 @@ class LendingRefusal(LendingError):
         self.existing_client_id = problem.get("existingClientId")
         self.missing_documents = problem.get("missingDocuments") or []
         self.retry_after_seconds = problem.get("retryAfterSeconds")
+        self.retry_at = problem.get("retryAt")  # draft.7: when to try again (UTC)
         super().__init__(f"{status} {self.code}")
 
     def message(self, env):
@@ -103,6 +124,9 @@ class LendingRefusal(LendingError):
             text = f"{text} ({field_label(env, self.field)})"
         if self.missing_documents:
             text = f"{text}: {', '.join(self.missing_documents)}"
+        when = retry_when(env, self.retry_at)
+        if when:
+            text = f"{text} {env._('Possible again from %s.') % when}"
         if self.trace_id:
             text = f"{text} {env._(REFERENCE) % self.trace_id}"
         return text
@@ -118,6 +142,7 @@ class LendingRefusal(LendingError):
             "existingClientId": self.existing_client_id,
             "missingDocuments": self.missing_documents,
             "retryAfterSeconds": self.retry_after_seconds,
+            "retryAt": self.retry_at,
         }
 
 

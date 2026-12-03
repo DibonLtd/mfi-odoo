@@ -285,7 +285,7 @@ class TestLendingOnboarding(LendingSetup):
         self.assertEqual(result["error"]["field"], "code")
         self.stub()
         self.assertTrue(client.mfi_lending_command("confirm_phone", {"code": "123456"})["confirmed"]["phoneConfirmed"])
-        self.stub(sendPhoneCode="too_many_requests")
+        self.stub(sendPhoneCode="code_too_soon")
         self.assertEqual(client.mfi_lending_command("send_phone_code")["error"]["retryAfterSeconds"], 60)
 
     # The service lists steps before it has built them (lending-main answers 404
@@ -441,14 +441,14 @@ class TestLendingOnboarding(LendingSetup):
             ("national_id", "12345670", "Amani", False, "Otieno", date(1990, 1, 15)): ("PASSED", None),
             ("passport", "AK2234561", "Grace", "Akinyi", "Mutua", date(1985, 6, 30)): ("PASSED", None),
             ("national_id", "12345670", "Amani", "Wanjiru", "Otieno", date(1990, 1, 16)): ("CORRECTION_NEEDED", "dateOfBirth"),
-            ("national_id", "12345674", "Amani", "Wanjiru", "Otieno", date(1990, 1, 15)): ("CORRECTION_NEEDED", "firstName"),
+            ("national_id", "12345674", "Amani", "Wanjiru", "Otieno", date(1990, 1, 15)): ("CORRECTION_NEEDED", "names"),
             ("national_id", "12345675", "Amani", "Wanjiru", "Otieno", date(1990, 1, 15)): ("CORRECTION_NEEDED", "dateOfBirth"),
             ("national_id", "12345676", "Amani", "Wanjiru", "Otieno", date(1990, 1, 15)): ("CORRECTION_NEEDED", "idNumber"),
             ("national_id", "12345677", "Amani", "Wanjiru", "Otieno", date(1990, 1, 15)): ("CORRECTION_NEEDED", "idNumber"),
             ("national_id", "12345678", "Amani", "Wanjiru", "Otieno", date(1990, 1, 15)): ("RUNNING", None),
             ("national_id", "12345679", "Amani", "Wanjiru", "Otieno", date(1990, 1, 15)): ("REGISTER_UNAVAILABLE", None),
             ("alien_id", "92345670", "Amani", "Wanjiru", "Otieno", date(1990, 1, 15)): ("CORRECTION_NEEDED", "idNumber"),
-            ("national_id", "32345672", "Joseph", "Chebet", "Kiprotich", date(1978, 11, 2)): ("CORRECTION_NEEDED", "middleName"),
+            ("national_id", "32345672", "Joseph", "Chebet", "Kiprotich", date(1978, 11, 2)): ("CORRECTION_NEEDED", "names"),
         }
         for (id_type, number, first, middle, last, born), expected in cases.items():
             partner = self.env["res.partner"].new({

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Kapu lending staff API
-  version: 1.0.0-draft.6
+  version: 1.0.0-draft.7
   summary: The calls the Odoo staff workspace makes to Kapu lending. Slice 1, individual onboarding.
   description: |
     Draft for review (staff-api-plan.md, slice 1; conventions in docs/tasks/step-2-conventions.md).
@@ -466,6 +466,12 @@ paths:
       description: |
         `DRAFT` to `VERIFYING`. Refused while the phone is unconfirmed or a required document is not
         stored (the completeness gate, MF-02, never overridden). Follow progress with `GET .../verifications`.
+
+        Identity checks the claims against the register; the client then becomes `VERIFIED`, goes back to
+        `DRAFT` for one field to be corrected (the first mismatch or number not found), or becomes `HELD`
+        (a second failure, or a result that isn't a typing mistake). After a correction is asked for,
+        submitting again before that field changes is 409 `wrong_state` naming the field: the same value
+        would fail again, and a second failure holds the client.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
         - $ref: '#/components/parameters/IfMatch'
@@ -507,6 +513,11 @@ paths:
       description: |
         A held client shows only that it is held: no checks, no reason (JN-01 §3 a, no tipping off).
         What a failed check shows is plan question 6; `CORRECTION_NEEDED` follows proposal A2.
+
+        Only `REGISTER` for now: `PENDING` before the first submit, `RUNNING` while identity checks,
+        `REGISTER_UNAVAILABLE` while the register is down and identity retries, `CORRECTION_NEEDED` with
+        `field` (`names`, `idNumber` or `dateOfBirth`; `names` means first, middle and last together),
+        `PASSED` once verified. `KRA_PIN`, `SCREENING` and `PHOTO` appear once they are checked.
       responses:
         '200':
           description: The checks
@@ -516,6 +527,7 @@ paths:
               examples:
                 running: { $ref: '#/components/examples/VerificationsRunning' }
                 correction: { $ref: '#/components/examples/VerificationsCorrection' }
+                verified: { $ref: '#/components/examples/VerificationsVerified' }
                 held: { $ref: '#/components/examples/VerificationsHeld' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/NotPermitted' }
@@ -1010,7 +1022,7 @@ components:
           type: string
           enum: [PENDING, RUNNING, PASSED, CORRECTION_NEEDED, REGISTER_UNAVAILABLE]
           description: REGISTER_UNAVAILABLE means the register is down and identity is retrying (JN-01 §3 b)
-        field: { type: [string, 'null'], description: With CORRECTION_NEEDED, the field to key in again }
+        field: { type: [string, 'null'], description: 'With CORRECTION_NEEDED, the field to key in again: names, idNumber or dateOfBirth' }
         at: { type: [string, 'null'], format: date-time }
     Verifications:
       type: object
@@ -1225,7 +1237,6 @@ components:
         state: VERIFYING
         checks:
           - { check: REGISTER, outcome: RUNNING, field: null, at: '2026-11-24T07:33:05Z' }
-          - { check: KRA_PIN, outcome: PENDING, field: null, at: null }
         nextStep: WAIT
         fetchedAt: '2026-11-24T07:33:20Z'
     VerificationsCorrection:
@@ -1235,9 +1246,16 @@ components:
         state: DRAFT
         checks:
           - { check: REGISTER, outcome: CORRECTION_NEEDED, field: dateOfBirth, at: '2026-11-24T07:33:41Z' }
-          - { check: KRA_PIN, outcome: PASSED, field: null, at: '2026-11-24T07:33:44Z' }
         nextStep: CORRECT_FIELD
         fetchedAt: '2026-11-24T07:34:00Z'
+    VerificationsVerified:
+      value:
+        clientId: 0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11
+        state: VERIFIED
+        checks:
+          - { check: REGISTER, outcome: PASSED, field: null, at: '2026-11-24T07:34:12Z' }
+        nextStep: NONE
+        fetchedAt: '2026-11-24T07:34:30Z'
     VerificationsHeld:
       summary: 'Held: no checks and no reason are shown (JN-01 §3 a)'
       value:

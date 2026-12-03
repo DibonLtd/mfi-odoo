@@ -432,6 +432,33 @@
       }
     }
   }, {
+    "name" : "createClient: dependency_unavailable",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/clients",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "dependency_unavailable"
+        }
+      }
+    },
+    "response" : {
+      "status" : 503,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:dependency_unavailable",
+        "title" : "A service lending needs is unavailable",
+        "status" : 503,
+        "detail" : "The identity service could not be reached or could not send the code. Retry shortly with the same Idempotency-Key.",
+        "instance" : "/v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification",
+        "code" : "dependency_unavailable",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
     "name" : "createClient: client_already_exists",
     "priority" : 2,
     "request" : {
@@ -867,6 +894,33 @@
       }
     }
   }, {
+    "name" : "getClient: dependency_unavailable",
+    "priority" : 2,
+    "request" : {
+      "method" : "GET",
+      "urlPathPattern" : "/v1/clients/[^/]+",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "dependency_unavailable"
+        }
+      }
+    },
+    "response" : {
+      "status" : 503,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:dependency_unavailable",
+        "title" : "A service lending needs is unavailable",
+        "status" : 503,
+        "detail" : "The identity service could not be reached or could not send the code. Retry shortly with the same Idempotency-Key.",
+        "instance" : "/v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification",
+        "code" : "dependency_unavailable",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
     "name" : "getClient: not_found",
     "priority" : 2,
     "request" : {
@@ -1212,6 +1266,33 @@
         "detail" : "The service failed. Retry later; quote the traceId if it persists.",
         "instance" : "/v1/clients",
         "code" : "internal_error",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
+    "name" : "updateClient: dependency_unavailable",
+    "priority" : 2,
+    "request" : {
+      "method" : "PATCH",
+      "urlPathPattern" : "/v1/clients/[^/]+",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "dependency_unavailable"
+        }
+      }
+    },
+    "response" : {
+      "status" : 503,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:dependency_unavailable",
+        "title" : "A service lending needs is unavailable",
+        "status" : 503,
+        "detail" : "The identity service could not be reached or could not send the code. Retry shortly with the same Idempotency-Key.",
+        "instance" : "/v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification",
+        "code" : "dependency_unavailable",
         "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
       }
     }
@@ -1584,6 +1665,33 @@
       }
     }
   }, {
+    "name" : "sendPhoneCode: dependency_unavailable",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/clients/[^/]+/phone-verification",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "dependency_unavailable"
+        }
+      }
+    },
+    "response" : {
+      "status" : 503,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:dependency_unavailable",
+        "title" : "A service lending needs is unavailable",
+        "status" : 503,
+        "detail" : "The identity service could not be reached or could not send the code. Retry shortly with the same Idempotency-Key.",
+        "instance" : "/v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification",
+        "code" : "dependency_unavailable",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
     "name" : "sendPhoneCode: not_found",
     "priority" : 2,
     "request" : {
@@ -1638,14 +1746,43 @@
       }
     }
   }, {
-    "name" : "sendPhoneCode: too_many_requests",
+    "name" : "sendPhoneCode: outside_working_hours",
     "priority" : 2,
     "request" : {
       "method" : "POST",
       "urlPathPattern" : "/v1/clients/[^/]+/phone-verification",
       "headers" : {
         "X-Stub-Example" : {
-          "equalTo" : "too_many_requests"
+          "equalTo" : "outside_working_hours"
+        }
+      }
+    },
+    "response" : {
+      "status" : 409,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:outside_working_hours",
+        "title" : "Outside working hours",
+        "status" : 409,
+        "detail" : "Codes are sent and checked from 08:00 to 20:00, Monday to Saturday, not on public holidays.",
+        "instance" : "/v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification",
+        "code" : "outside_working_hours",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736",
+        "retryAfterSeconds" : 36000,
+        "retryAt" : "2026-11-28T05:00:00Z"
+      }
+    }
+  }, {
+    "name" : "sendPhoneCode: code_too_soon",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/clients/[^/]+/phone-verification",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "code_too_soon"
         }
       }
     },
@@ -1656,14 +1793,45 @@
         "Retry-After" : "60"
       },
       "jsonBody" : {
-        "type" : "urn:kapu:problem:too_many_requests",
-        "title" : "Too many codes sent",
+        "type" : "urn:kapu:problem:code_too_soon",
+        "title" : "Too soon for another code",
         "status" : 429,
         "detail" : "Wait before sending another code.",
         "instance" : "/v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification",
-        "code" : "too_many_requests",
+        "code" : "code_too_soon",
         "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736",
-        "retryAfterSeconds" : 60
+        "retryAfterSeconds" : 60,
+        "retryAt" : "2026-11-27T09:31:00Z"
+      }
+    }
+  }, {
+    "name" : "sendPhoneCode: too_many_codes",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/clients/[^/]+/phone-verification",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "too_many_codes"
+        }
+      }
+    },
+    "response" : {
+      "status" : 429,
+      "headers" : {
+        "Content-Type" : "application/problem+json",
+        "Retry-After" : "60"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:too_many_codes",
+        "title" : "No more codes today",
+        "status" : 429,
+        "detail" : "No more codes can be sent to this client today; try again on the next working day.",
+        "instance" : "/v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification",
+        "code" : "too_many_codes",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736",
+        "retryAfterSeconds" : 81000,
+        "retryAt" : "2026-11-28T05:00:00Z"
       }
     }
   }, {
@@ -1898,6 +2066,33 @@
       }
     }
   }, {
+    "name" : "confirmPhoneCode: dependency_unavailable",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/clients/[^/]+/phone-verification/confirm",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "dependency_unavailable"
+        }
+      }
+    },
+    "response" : {
+      "status" : 503,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:dependency_unavailable",
+        "title" : "A service lending needs is unavailable",
+        "status" : 503,
+        "detail" : "The identity service could not be reached or could not send the code. Retry shortly with the same Idempotency-Key.",
+        "instance" : "/v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification",
+        "code" : "dependency_unavailable",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
     "name" : "confirmPhoneCode: not_found",
     "priority" : 2,
     "request" : {
@@ -1952,6 +2147,35 @@
       }
     }
   }, {
+    "name" : "confirmPhoneCode: outside_working_hours",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/clients/[^/]+/phone-verification/confirm",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "outside_working_hours"
+        }
+      }
+    },
+    "response" : {
+      "status" : 409,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:outside_working_hours",
+        "title" : "Outside working hours",
+        "status" : 409,
+        "detail" : "Codes are sent and checked from 08:00 to 20:00, Monday to Saturday, not on public holidays.",
+        "instance" : "/v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification",
+        "code" : "outside_working_hours",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736",
+        "retryAfterSeconds" : 36000,
+        "retryAt" : "2026-11-28T05:00:00Z"
+      }
+    }
+  }, {
     "name" : "confirmPhoneCode: code_incorrect",
     "priority" : 2,
     "request" : {
@@ -1976,7 +2200,8 @@
         "instance" : "/v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification/confirm",
         "code" : "code_incorrect",
         "field" : "code",
-        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736",
+        "attemptsLeft" : 4
       }
     }
   }, {
@@ -2046,16 +2271,19 @@
           "id" : "4f5a6b7c-8d9e-4f0a-9b1c-2d3e4f5a6b7c",
           "documentType" : "KRA_PIN_CERTIFICATE",
           "state" : "STORED",
+          "countsTowardsChecklist" : true,
           "updatedAt" : "2026-11-24T07:23:30Z"
         }, {
           "id" : "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d",
           "documentType" : "ID_DOCUMENT",
           "state" : "STORED",
+          "countsTowardsChecklist" : true,
           "updatedAt" : "2026-11-24T07:22:10Z"
         }, {
           "id" : "6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e",
           "documentType" : "CLIENT_PHOTO",
           "state" : "RECEIVED",
+          "countsTowardsChecklist" : false,
           "updatedAt" : "2026-11-24T07:24:51Z"
         } ],
         "fetchedAt" : "2026-11-24T07:25:00Z"
@@ -2143,6 +2371,33 @@
       }
     }
   }, {
+    "name" : "listDocuments: dependency_unavailable",
+    "priority" : 2,
+    "request" : {
+      "method" : "GET",
+      "urlPathPattern" : "/v1/clients/[^/]+/documents",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "dependency_unavailable"
+        }
+      }
+    },
+    "response" : {
+      "status" : 503,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:dependency_unavailable",
+        "title" : "A service lending needs is unavailable",
+        "status" : 503,
+        "detail" : "The identity service could not be reached or could not send the code. Retry shortly with the same Idempotency-Key.",
+        "instance" : "/v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification",
+        "code" : "dependency_unavailable",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
     "name" : "listDocuments: not_found",
     "priority" : 2,
     "request" : {
@@ -2186,16 +2441,19 @@
           "id" : "4f5a6b7c-8d9e-4f0a-9b1c-2d3e4f5a6b7c",
           "documentType" : "KRA_PIN_CERTIFICATE",
           "state" : "STORED",
+          "countsTowardsChecklist" : true,
           "updatedAt" : "2026-11-24T07:23:30Z"
         }, {
           "id" : "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d",
           "documentType" : "ID_DOCUMENT",
           "state" : "STORED",
+          "countsTowardsChecklist" : true,
           "updatedAt" : "2026-11-24T07:22:10Z"
         }, {
           "id" : "6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e",
           "documentType" : "CLIENT_PHOTO",
           "state" : "RECEIVED",
+          "countsTowardsChecklist" : false,
           "updatedAt" : "2026-11-24T07:24:51Z"
         } ],
         "fetchedAt" : "2026-11-24T07:25:00Z"
@@ -2416,6 +2674,33 @@
       }
     }
   }, {
+    "name" : "requestDocumentUpload: dependency_unavailable",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/clients/[^/]+/documents",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "dependency_unavailable"
+        }
+      }
+    },
+    "response" : {
+      "status" : 503,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:dependency_unavailable",
+        "title" : "A service lending needs is unavailable",
+        "status" : 503,
+        "detail" : "The identity service could not be reached or could not send the code. Retry shortly with the same Idempotency-Key.",
+        "instance" : "/v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification",
+        "code" : "dependency_unavailable",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
     "name" : "requestDocumentUpload: not_found",
     "priority" : 2,
     "request" : {
@@ -2563,6 +2848,7 @@
         "id" : "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d",
         "documentType" : "ID_DOCUMENT",
         "state" : "RECEIVED",
+        "countsTowardsChecklist" : false,
         "updatedAt" : "2026-11-24T07:21:40Z"
       }
     }
@@ -2675,6 +2961,33 @@
       }
     }
   }, {
+    "name" : "completeDocumentUpload: dependency_unavailable",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/clients/[^/]+/documents/[^/]+/complete",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "dependency_unavailable"
+        }
+      }
+    },
+    "response" : {
+      "status" : 503,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:dependency_unavailable",
+        "title" : "A service lending needs is unavailable",
+        "status" : 503,
+        "detail" : "The identity service could not be reached or could not send the code. Retry shortly with the same Idempotency-Key.",
+        "instance" : "/v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification",
+        "code" : "dependency_unavailable",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
     "name" : "completeDocumentUpload: not_found",
     "priority" : 2,
     "request" : {
@@ -2744,6 +3057,7 @@
         "id" : "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d",
         "documentType" : "ID_DOCUMENT",
         "state" : "RECEIVED",
+        "countsTowardsChecklist" : false,
         "updatedAt" : "2026-11-24T07:21:40Z"
       }
     }
@@ -2962,6 +3276,33 @@
       }
     }
   }, {
+    "name" : "sendUploadLink: dependency_unavailable",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/clients/[^/]+/upload-links",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "dependency_unavailable"
+        }
+      }
+    },
+    "response" : {
+      "status" : 503,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:dependency_unavailable",
+        "title" : "A service lending needs is unavailable",
+        "status" : 503,
+        "detail" : "The identity service could not be reached or could not send the code. Retry shortly with the same Idempotency-Key.",
+        "instance" : "/v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification",
+        "code" : "dependency_unavailable",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
     "name" : "sendUploadLink: not_found",
     "priority" : 2,
     "request" : {
@@ -2989,6 +3330,34 @@
       }
     }
   }, {
+    "name" : "sendUploadLink: phone_not_confirmed",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/clients/[^/]+/upload-links",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "phone_not_confirmed"
+        }
+      }
+    },
+    "response" : {
+      "status" : 409,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:phone_not_confirmed",
+        "title" : "Phone not confirmed",
+        "status" : 409,
+        "detail" : "Confirm the phone with a one-time code before sending an upload link.",
+        "instance" : "/v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/upload-links",
+        "code" : "phone_not_confirmed",
+        "field" : "phone",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
     "name" : "sendUploadLink: wrong_state",
     "priority" : 2,
     "request" : {
@@ -3009,9 +3378,10 @@
         "type" : "urn:kapu:problem:wrong_state",
         "title" : "Not allowed in this state",
         "status" : 409,
-        "detail" : "This command is not allowed while the client is VERIFYING.",
-        "instance" : "/v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/submit",
+        "detail" : "There is no email on record; add one first.",
+        "instance" : "/v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/upload-links",
         "code" : "wrong_state",
+        "field" : "email",
         "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
       }
     }
@@ -3270,6 +3640,33 @@
         "detail" : "The service failed. Retry later; quote the traceId if it persists.",
         "instance" : "/v1/clients",
         "code" : "internal_error",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
+    "name" : "submitClient: dependency_unavailable",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/clients/[^/]+/submit",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "dependency_unavailable"
+        }
+      }
+    },
+    "response" : {
+      "status" : 503,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:dependency_unavailable",
+        "title" : "A service lending needs is unavailable",
+        "status" : 503,
+        "detail" : "The identity service could not be reached or could not send the code. Retry shortly with the same Idempotency-Key.",
+        "instance" : "/v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification",
+        "code" : "dependency_unavailable",
         "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
       }
     }
@@ -3534,9 +3931,6 @@
           "check" : "REGISTER",
           "outcome" : "RUNNING",
           "at" : "2026-11-24T07:33:05Z"
-        }, {
-          "check" : "KRA_PIN",
-          "outcome" : "PENDING"
         } ],
         "nextStep" : "WAIT",
         "fetchedAt" : "2026-11-24T07:33:20Z"
@@ -3567,13 +3961,38 @@
           "outcome" : "CORRECTION_NEEDED",
           "field" : "dateOfBirth",
           "at" : "2026-11-24T07:33:41Z"
-        }, {
-          "check" : "KRA_PIN",
-          "outcome" : "PASSED",
-          "at" : "2026-11-24T07:33:44Z"
         } ],
         "nextStep" : "CORRECT_FIELD",
         "fetchedAt" : "2026-11-24T07:34:00Z"
+      }
+    }
+  }, {
+    "name" : "getVerifications: verified",
+    "priority" : 2,
+    "request" : {
+      "method" : "GET",
+      "urlPathPattern" : "/v1/clients/[^/]+/verifications",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "verified"
+        }
+      }
+    },
+    "response" : {
+      "status" : 200,
+      "headers" : {
+        "Content-Type" : "application/json"
+      },
+      "jsonBody" : {
+        "clientId" : "0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11",
+        "state" : "VERIFIED",
+        "checks" : [ {
+          "check" : "REGISTER",
+          "outcome" : "PASSED",
+          "at" : "2026-11-24T07:34:12Z"
+        } ],
+        "nextStep" : "NONE",
+        "fetchedAt" : "2026-11-24T07:34:30Z"
       }
     }
   }, {
@@ -3683,6 +4102,33 @@
       }
     }
   }, {
+    "name" : "getVerifications: dependency_unavailable",
+    "priority" : 2,
+    "request" : {
+      "method" : "GET",
+      "urlPathPattern" : "/v1/clients/[^/]+/verifications",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "dependency_unavailable"
+        }
+      }
+    },
+    "response" : {
+      "status" : 503,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:dependency_unavailable",
+        "title" : "A service lending needs is unavailable",
+        "status" : 503,
+        "detail" : "The identity service could not be reached or could not send the code. Retry shortly with the same Idempotency-Key.",
+        "instance" : "/v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification",
+        "code" : "dependency_unavailable",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
     "name" : "getVerifications: not_found",
     "priority" : 2,
     "request" : {
@@ -3728,9 +4174,6 @@
           "check" : "REGISTER",
           "outcome" : "RUNNING",
           "at" : "2026-11-24T07:33:05Z"
-        }, {
-          "check" : "KRA_PIN",
-          "outcome" : "PENDING"
         } ],
         "nextStep" : "WAIT",
         "fetchedAt" : "2026-11-24T07:33:20Z"
