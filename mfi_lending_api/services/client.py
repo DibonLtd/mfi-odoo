@@ -234,5 +234,5 @@ def _id(value):
     """Path ids are UUIDs: refuse anything else rather than build a strange path."""
     text = str(value or "")
     if not text or any(c not in "0123456789abcdefABCDEF-" for c in text) or len(text) > 64:
-        raise ValueError("not a lending-service id")
+        raise ValueError("not a lending service id")
     return text

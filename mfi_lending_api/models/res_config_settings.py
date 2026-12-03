@@ -3,7 +3,7 @@ from odoo.exceptions import UserError
 
 from ..services.auth import clear_cached_tokens
 from ..services.client import LendingClient
-from ..services.config import AUTH_MODES, DEFAULT_CONNECT_TIMEOUT, DEFAULT_READ_TIMEOUT, PREFIX
+from ..services.config import AUTH_MODES, DEFAULT_AUDIENCE, DEFAULT_CONNECT_TIMEOUT, DEFAULT_READ_TIMEOUT, PREFIX
 from ..services.errors import LendingError
 
 
@@ -18,7 +18,10 @@ class ResConfigSettings(models.TransientModel):
     mfi_lending_token_url = fields.Char("Keycloak token address", config_parameter=PREFIX + "token_url",
                                         help=".../realms/staff/protocol/openid-connect/token")
     mfi_lending_client_id = fields.Char("Keycloak client", config_parameter=PREFIX + "client_id")
-    mfi_lending_audience = fields.Char("Audience", default="lending-service", config_parameter=PREFIX + "audience")
+    mfi_lending_audience = fields.Char(
+        "Audience", default=DEFAULT_AUDIENCE, config_parameter=PREFIX + "audience",
+        help="The lending service's Keycloak client: Odoo asks Keycloak for tokens addressed to it, and the "
+             "person's permissions are its client roles. It must be the client ID the lending service checks.")
     mfi_lending_connect_timeout = fields.Integer("Connect timeout (s)", default=DEFAULT_CONNECT_TIMEOUT,
                                                  config_parameter=PREFIX + "connect_timeout")
     mfi_lending_read_timeout = fields.Integer("Read timeout (s)", default=DEFAULT_READ_TIMEOUT,

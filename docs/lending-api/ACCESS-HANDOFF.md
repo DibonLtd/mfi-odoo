@@ -2,20 +2,20 @@
 
 From the Odoo side, 2 December 2026. The design is DECISIONS D-027 and D-028 in this folder. The module is `auth_keycloak_users`, and Roan Capital's roles are in `roan_access_roles`.
 
-**In one paragraph.** Each service keeps its own permissions in its code. Odoo defines the institution's access roles, which bundle permissions and Odoo groups, and decides who holds each one, with a second person approving every change. Odoo publishes each access role to Keycloak as a composite realm role and maps it to its holders. The lending service reads `resource_access.lending-service.roles` exactly as it does today.
+**In one paragraph.** Each service keeps its own permissions in its code. Odoo defines the institution's access roles, which bundle permissions and Odoo groups, and decides who holds each one, with a second person approving every change. Odoo publishes each access role to Keycloak as a composite realm role and maps it to its holders. The lending service reads `resource_access.lending.roles` exactly as it does today.
 
 ---
 
-## 1 · For the lending team: create the `lending-service` permissions from the code
+## 1 · For the lending team: create the `lending` permissions from the code
 
 **Today.** The seven client roles (`client.read` … `client.reveal`) were typed into the sandbox realm's admin console on 26 November (`docs/keycloak-client-roles.md`, "Setting it up", step 2). The `Permission` enum and Keycloak can drift apart: a new permission in code that nobody adds in Keycloak, or a role renamed in one place only. Nothing would notice until a call got 403.
 
 **What we ask.** Make the enum the only source, and Keycloak a copy made from it:
 
-1. **A file generated from the enum**, kept in the repository. For example `deploy/keycloak/lending-service-roles.json`, one entry per `Permission` with its key and a description:
+1. **A file generated from the enum**, kept in the repository. For example `deploy/keycloak/lending-roles.json`, one entry per `Permission` with its key and a description:
 
    ```json
-   {"clientId": "lending-service", "roles": [
+   {"clientId": "lending", "roles": [
      {"name": "client.read", "description": "List and read clients, their documents and their verifications"},
      {"name": "client.create", "description": "Convert a lead into a client"}
    ]}
@@ -26,7 +26,7 @@ From the Odoo side, 2 December 2026. The design is DECISIONS D-027 and D-028 in 
    ```java
    @Test
    void keycloakRolesFileListsEveryPermission() throws Exception {
-       var file = new ObjectMapper().readTree(Path.of("../deploy/keycloak/lending-service-roles.json").toFile());
+       var file = new ObjectMapper().readTree(Path.of("../deploy/keycloak/lending-roles.json").toFile());
        Set<String> inFile = new HashSet<>();
        file.get("roles").forEach(r -> inFile.add(r.get("name").asText()));
        Set<String> inCode = Arrays.stream(Permission.values()).map(Permission::key).collect(toSet());
@@ -36,12 +36,12 @@ From the Odoo side, 2 December 2026. The design is DECISIONS D-027 and D-028 in 
 
 3. **The deploy applies the file to each realm.** That can be `keycloak-config-cli` in the pipeline, or a startup step with the service's own service account. The service account needs `manage-clients` for its own client only. Applying only adds and updates. Removing a permission is a reviewed change, because the access roles that include it lose it.
 
-**What Odoo does with them.** It only reads them (**Keycloak permissions**, *Load permissions from Keycloak*). An access role includes a permission by its key. A permission the service drops is marked "No longer in Keycloak" and leaves its roles at the next publish. Odoo never creates, renames or deletes a `lending-service` role.
+**What Odoo does with them.** It only reads them (**Keycloak permissions**, *Load permissions from Keycloak*). An access role includes a permission by its key. A permission the service drops is marked "No longer in Keycloak" and leaves its roles at the next publish. Odoo never creates, renames or deletes a `lending` role.
 
 **Two small alignments:**
 
 - **Realm role names.** `local/mock-oauth2` names its realm roles `credit-officer` and `auditor`. Roan Capital's keys are its own eight: `loan-officer`, `credit-manager`, `head-office`, `ceo`, `finance-cashier`, `collections-officer`, `auditor`, `super-admin`. Lending doesn't read realm roles, so nothing breaks. Using Roan Capital's keys in the mock keeps the examples honest.
-- **The audience gap.** `docs/keycloak-client-roles.md`, "Known gaps": Odoo's own sign-in token already carries `aud: lending-service`. That is still open, and it is the lending side's plan question 19 (c).
+- **The audience gap.** `docs/keycloak-client-roles.md`, "Known gaps": Odoo's own sign-in token already carried the lending service's audience (`aud: lending-service` on 26 November; `lending` after D-029). That is still open, and it is the lending side's plan question 19 (c).
 
 ---
 

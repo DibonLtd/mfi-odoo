@@ -106,7 +106,7 @@
                             </field>
                         </page>
                         <page name="permissions" string="Service permissions">
-                            <p class="text-muted">What holders get in the services, through Keycloak (e.g. lending-service client.submit).
+                            <p class="text-muted">What holders get in the services, through Keycloak (e.g. lending client.submit).
                                 Missing one? Load the permissions from Keycloak first.</p>
                             <field name="permission_ids" options="{'no_create': True}">
                                 <list><field name="client_id"/><field name="name"/><field name="description"/></list>

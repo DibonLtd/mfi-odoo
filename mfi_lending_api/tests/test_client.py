@@ -262,7 +262,7 @@ class TestLendingConfig(LendingCase):
         data = post.call_args.kwargs["data"]
         self.assertEqual(data["grant_type"], "urn:ietf:params:oauth:grant-type:token-exchange")
         self.assertEqual(data["subject_token"], "person-token")
-        self.assertEqual(data["audience"], "lending-service")
+        self.assertEqual(data["audience"], "lending")  # the default (D-029)
         self.assertEqual(post.call_count, 1)
 
     def test_test_connection_button(self):

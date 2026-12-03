@@ -26,7 +26,7 @@ Each layer of access is defined once (DECISIONS D-027):
 
 | Layer | Example | Defined in | Screen in Odoo |
 |---|---|---|---|
-| **Permission:** one action in one service | `lending-service` `client.submit` | The service's code (lending's `Permission` enum) | **Keycloak permissions** (read-only) |
+| **Permission:** one action in one service | `lending` `client.submit` | The service's code (lending's `Permission` enum) | **Keycloak permissions** (read-only) |
 | **Access role:** a job's bundle | `credit-officer` | **Odoo** | **Access roles** |
 | **Holder:** who has the role | Jane is a credit officer | **Odoo** | The user's **Access roles** tab, or the role's **Held by** tab |
 
@@ -34,7 +34,7 @@ Keycloak carries the result. Each access role becomes a realm role with the same
 
 **Setting up, once:**
 
-1. **Settings → Users:** tick **Give Keycloak roles from access roles**. **Services with permissions** lists the Keycloak clients whose client roles are permissions. The default is `lending-service`.
+1. **Settings → Users:** tick **Give Keycloak roles from access roles**. **Services with permissions** lists the Keycloak clients whose client roles are permissions, for example `lending` (DECISIONS D-029). It has no default.
 2. **Settings → Users & Companies → Keycloak permissions:** click **Load permissions from Keycloak**. Load again whenever a service adds a permission. A permission a service drops is marked "No longer in Keycloak" and leaves its roles at the next publish. Nothing is ever deleted here.
 3. **Settings → Users & Companies → Access roles → New**, one per role in the position-to-roles table (HB-10):
    - **Access role:** the name people see, e.g. *Credit officer*.

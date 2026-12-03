@@ -7,7 +7,7 @@ finance, auditor... Each one says, in one place:
 - the **Odoo groups** it gives. The role has an Odoo group of its own that implies
   them, so holding the role gives the groups and losing it takes them away, by
   Odoo's own group mechanism;
-- the **service permissions** it gives (keycloak.role: e.g. lending-service
+- the **service permissions** it gives (keycloak.role: e.g. lending
   client.submit). Odoo publishes the role to Keycloak as a **realm role** with that
   key, a composite of those permissions. A token then carries the role's key in
   ``realm_access.roles`` (read by the approval engine) and the permissions in
@@ -54,12 +54,12 @@ class KeycloakAccessRole(models.Model):
     permission_ids = fields.Many2many(
         "keycloak.role", "keycloak_access_role_permission_rel", "access_role_id", "permission_id",
         "Service permissions", domain=[("missing", "=", False)],
-        help="What the role gives in the services (e.g. lending-service client.submit). Load them from "
+        help="What the role gives in the services (e.g. lending client.submit). Load them from "
              "Keycloak first: Keycloak permissions.")
     permission_keys = fields.Char(
         "Permissions to include once loaded",
         help="For roles shipped as data: service:permission pairs separated by spaces "
-             "(lending-service:client.read). Included the first time they are loaded from Keycloak, then "
+             "(lending:client.read). Included the first time they are loaded from Keycloak, then "
              "cleared; from then on the Service permissions tab is the role's only list.")
     user_ids = fields.Many2many(related="group_id.user_ids", readonly=False, string="Held by",
                                 domain=[("share", "=", False)])

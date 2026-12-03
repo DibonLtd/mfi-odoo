@@ -1,7 +1,7 @@
 """Keycloak permissions: the client roles each service defines (D-027, layer 1).
 
 A service's code owns its permissions: the lending service's ``Permission`` enum
-names the ``lending-service`` client roles (client.read, client.create...), and
+names the ``lending`` client roles (client.read, client.create...), and
 those roles are created in Keycloak with the service. Odoo only reads them, so an
 access role can include them. Nothing here creates, renames or deletes a
 permission.
@@ -19,7 +19,7 @@ class KeycloakRole(models.Model):
     _order = "client_id, name"
 
     client_id = fields.Char("Service", required=True, readonly=True,
-                            help="The Keycloak client (service) that defines the permission, e.g. lending-service.")
+                            help="The Keycloak client (service) that defines the permission, e.g. lending.")
     name = fields.Char("Permission", required=True, readonly=True)
     description = fields.Char(readonly=True)
     keycloak_id = fields.Char(readonly=True, required=True)
@@ -54,7 +54,7 @@ class KeycloakRole(models.Model):
         params = self.env["ir.config_parameter"].sudo()
         clients = [c.strip() for c in (params.get_str(PREFIX + "role_clients") or "").split(",") if c.strip()]
         if not clients:
-            raise UserError(self.env._("List the services (Keycloak clients) in Settings first, e.g. lending-service."))
+            raise UserError(self.env._("List the services (Keycloak clients) in Settings first, e.g. lending."))
         seen = self.browse()
         try:
             for client in clients:

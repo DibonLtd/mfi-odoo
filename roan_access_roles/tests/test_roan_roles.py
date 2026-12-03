@@ -13,7 +13,7 @@ class TestRoanRoles(TransactionCase):
         self.assertEqual(len(roles), 8)
         officer = roles.filtered(lambda r: r.key == "loan-officer")
         self.assertIn(self.env.ref("mfi_loan.group_mfi_loan_officer"), officer.implied_group_ids)
-        self.assertIn("lending-service:client.submit", officer.permission_keys)
+        self.assertIn("lending:client.submit", officer.permission_keys)
         self.assertFalse(roles.filtered(lambda r: r.key == "super-admin").permission_keys)
 
     def test_never_held_together_and_approver(self):
@@ -29,7 +29,7 @@ class TestRoanRoles(TransactionCase):
         Perm = self.env["keycloak.role"]
         for i, name in enumerate(["client.read", "client.create", "client.update", "client.phone",
                                   "client.documents", "client.submit"]):
-            Perm.create({"client_id": "lending-service", "name": name, "keycloak_id": f"id-{i}"})
+            Perm.create({"client_id": "lending", "name": name, "keycloak_id": f"id-{i}"})
         officer = self.env.ref("roan_access_roles.role_loan_officer")
         officer._attach_permission_keys()
         self.assertEqual(len(officer.permission_ids), 6)

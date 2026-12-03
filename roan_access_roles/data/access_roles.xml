@@ -8,7 +8,7 @@
         <field name="sequence">10</field>
         <field name="description">Onboards clients, drafts and submits applications, house visits, follow-ups. Approves nothing.</field>
         <field name="implied_group_ids" eval="[(4, ref('mfi_loan.group_mfi_loan_officer'))]"/>
-        <field name="permission_keys">lending-service:client.read lending-service:client.create lending-service:client.update lending-service:client.phone lending-service:client.documents lending-service:client.submit</field>
+        <field name="permission_keys">lending:client.read lending:client.create lending:client.update lending:client.phone lending:client.documents lending:client.submit</field>
     </record>
     <record id="role_credit_manager" model="keycloak.access.role">
         <field name="name">Credit Manager</field>
@@ -16,7 +16,7 @@
         <field name="sequence">20</field>
         <field name="description">Approves a loan's first stage; may originate. Never approves an application it originated, or two stages of one.</field>
         <field name="implied_group_ids" eval="[(4, ref('mfi_loan.group_mfi_credit_manager'))]"/>
-        <field name="permission_keys">lending-service:client.read lending-service:client.create lending-service:client.update lending-service:client.phone lending-service:client.documents lending-service:client.submit</field>
+        <field name="permission_keys">lending:client.read lending:client.create lending:client.update lending:client.phone lending:client.documents lending:client.submit</field>
     </record>
     <record id="role_head_office" model="keycloak.access.role">
         <field name="name">Head Office</field>
@@ -24,7 +24,7 @@
         <field name="sequence">30</field>
         <field name="description">Approves the second stage. Never releases the payout of a loan it approved.</field>
         <field name="implied_group_ids" eval="[(4, ref('mfi_loan.group_mfi_head_office'))]"/>
-        <field name="permission_keys">lending-service:client.read</field>
+        <field name="permission_keys">lending:client.read</field>
     </record>
     <record id="role_ceo" model="keycloak.access.role">
         <field name="name">Chief Executive Officer</field>
@@ -32,7 +32,7 @@
         <field name="sequence">40</field>
         <field name="description">Approves the third stage; overrides flags; write-offs and reversals as requests a second person decides; approves access changes. Never acts alone on money.</field>
         <field name="implied_group_ids" eval="[(4, ref('mfi_loan.group_mfi_ceo'))]"/>
-        <field name="permission_keys">lending-service:client.read</field>
+        <field name="permission_keys">lending:client.read</field>
     </record>
     <record id="role_finance_cashier" model="keycloak.access.role">
         <field name="name">Finance / Cashier</field>
@@ -40,7 +40,7 @@
         <field name="sequence">50</field>
         <field name="description">Prepares payouts; matches unidentified payments to the rail's record; the morning sign-off. Never releases a payout it prepared.</field>
         <field name="implied_group_ids" eval="[(4, ref('mfi_loan.group_mfi_finance'))]"/>
-        <field name="permission_keys">lending-service:client.read</field>
+        <field name="permission_keys">lending:client.read</field>
     </record>
     <record id="role_collections_officer" model="keycloak.access.role">
         <field name="name">Collections Officer</field>
@@ -48,7 +48,7 @@
         <field name="sequence">60</field>
         <field name="description">Works the collection ladder: calls, visits, promises to pay. Never records repayments.</field>
         <field name="implied_group_ids" eval="[(4, ref('mfi_loan.group_mfi_collections'))]"/>
-        <field name="permission_keys">lending-service:client.read</field>
+        <field name="permission_keys">lending:client.read</field>
     </record>
     <record id="role_auditor" model="keycloak.access.role">
         <field name="name">Auditor</field>
@@ -56,7 +56,7 @@
         <field name="sequence">70</field>
         <field name="description">Reads everything, the audit log included. Changes nothing.</field>
         <field name="implied_group_ids" eval="[(4, ref('mfi_loan.group_mfi_auditor'))]"/>
-        <field name="permission_keys">lending-service:client.read</field>
+        <field name="permission_keys">lending:client.read</field>
     </record>
     <record id="role_super_admin" model="keycloak.access.role">
         <field name="name">Super Admin</field>

@@ -198,7 +198,7 @@ class KeycloakAdmin:
     # ------------------------------------------------------------------
 
     def client_uuid(self, client_id):
-        """Keycloak's internal id of the client with this clientId (e.g. lending-service)."""
+        """Keycloak's internal id of the client with this clientId (e.g. lending)."""
         cache = self.__dict__.setdefault("_client_uuids", {})
         if client_id not in cache:
             found = self._call("GET", "/clients?clientId", "/clients",

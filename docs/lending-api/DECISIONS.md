@@ -40,6 +40,7 @@ old one *Superseded by D-xxx*.
 | D-020 | One posting function per event, so a sync from the lending service reuses it | Accepted |
 | D-021 | OCA `auth_oidc` 19.0 ported to Odoo 20 and kept in this repository; tokens in the session only | Accepted, until OCA 20.0 |
 | D-027 | One source for each layer of access: services own permissions, Odoo owns roles and who holds them, Keycloak carries them | Proposed, architect to confirm (lending plan question 19); granting refined by D-028 |
+| D-029 | The lending service's Keycloak client is `lending`, no longer `lending-service` | Accepted on Odoo's side; Keycloak and the lending service to switch with it |
 | D-028 | Roan Capital's eight roles loaded as access roles; every role change approved by a second person in Odoo until the approval engine exists | Accepted, temporary (until the approval engine) |
 
 ---
@@ -576,4 +577,34 @@ Refines D-027's first two consequences. Nothing else in D-027 changes.
 - **When the approval engine exists,** `action_submit` files an `access.role.change` there instead, and the engine's approval calls `_apply`. The requests, their effective dates and the guard stay. The engine's nightly comparison then has an approval behind every mapping Odoo made.
 - **Changes to the role definitions** (a role's groups or permissions, HB-12) are not yet requests. They are logged in Odoo, and only Settings administrators can make them. The approval engine's rule 11 covers them later.
 - **With three or four staff,** one person holds several roles (§7, FS-982). The conflicts above still apply. The approval engine's own rule against deciding one's own request is the one this follows now.
+
+## D-029 · The lending service's Keycloak client is `lending`, no longer `lending-service`
+
+**Decision.** Odoo addresses the lending service's tokens to the Keycloak client **`lending`**. The person's lending permissions are that client's roles (`resource_access.lending.roles`).
+
+- `mfi_lending_api`: the **Audience** setting defaults to `lending`.
+- `roan_access_roles`: Roan Capital's roles include `lending:client.read` and the rest.
+- Access roles (D-027) take their permissions from the service named in **Services with permissions**, now `lending`.
+
+**Why.** The client is being renamed in Keycloak (2026-12-03).
+
+**The switch has to happen in all three places together:**
+
+| Where | Today | Change to | If it is out of step |
+|---|---|---|---|
+| Keycloak (`staff` realm) | client `lending-service` with the seven `client.*` roles; the audience mapper `lending-service-audience` on `odoo` | a client `lending` with the same seven roles; an Audience mapper for `lending` on `odoo`; token exchange to `lending` allowed | Keycloak refuses Odoo's token exchange |
+| Lending service | `spring.security.oauth2.resourceserver.jwt.audiences=lending-service`; `ActorArgumentResolver.CLIENT_ID = "lending-service"` | both `lending`; the contract's and stub's wording follows | **401** on every call (wrong audience), or **403** on every call (permissions read from the old client) |
+| Odoo | Settings → Kapu lending → **Audience**: `lending-service` (saved on staging) | `lending`. A new database gets it by default | as above |
+
+**Order:**
+1. Create `lending` in Keycloak beside `lending-service`.
+2. Switch the lending service.
+3. Change **Audience** in Odoo at the same moment, and in **Services with permissions** (Settings → Users), then **Load permissions from Keycloak** and **Publish all to Keycloak**.
+4. Remove `lending-service` once nothing calls it.
+
+**Consequences.**
+
+- Saved settings are **not** changed by the upgrade. A database keeps the audience it has until an administrator changes it. That is how step 3 lines up with step 2.
+- Access roles already published with `lending-service` permissions keep them until the permissions are loaded from the new client and the roles re-published. Roan Capital's data module ships with `lending:` keys.
+- Lending's own documentation (`docs/keycloak-client-roles.md`) and the contract name `lending-service` throughout. They change with the service, for the lending team.
 

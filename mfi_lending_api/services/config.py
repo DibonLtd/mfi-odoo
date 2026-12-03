@@ -17,6 +17,9 @@ AUTH_MODES = [
 ]
 DEFAULT_CONNECT_TIMEOUT = 5
 DEFAULT_READ_TIMEOUT = 15
+# The lending service's Keycloak client: the token's audience and where its permissions are
+# (D-029; it was lending-service). Settings can name another, e.g. during the switch.
+DEFAULT_AUDIENCE = "lending"
 
 
 def secret(name):
@@ -50,7 +53,7 @@ class LendingConfig:
             auth_mode=params.get_str(PREFIX + "auth_mode") or "static",
             token_url=params.get_str(PREFIX + "token_url"),
             client_id=params.get_str(PREFIX + "client_id"),
-            audience=params.get_str(PREFIX + "audience") or "lending-service",
+            audience=params.get_str(PREFIX + "audience") or DEFAULT_AUDIENCE,
             connect_timeout=params.get_int(PREFIX + "connect_timeout") or DEFAULT_CONNECT_TIMEOUT,
             read_timeout=params.get_int(PREFIX + "read_timeout") or DEFAULT_READ_TIMEOUT,
             stub_example=params.get_str(PREFIX + "stub_example"),

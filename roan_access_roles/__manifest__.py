@@ -1,6 +1,6 @@
 {
     "name": "Roan Capital: access roles",
-    "version": "20.0.1.0.0",
+    "version": "20.0.1.2.0",
     "summary": "Roan Capital's eight roles as access roles: Odoo groups, lending permissions, conflicts, approver",
     "description": """
 Client data for Roan Capital only; the modules it uses are generic. Roan Capital's role list (finance-main customers/roan-capital.md §7, open answer 7,
