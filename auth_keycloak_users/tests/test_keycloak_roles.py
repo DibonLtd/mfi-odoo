@@ -121,7 +121,7 @@ class TestAccessRoles(TestKeycloakUsers):
             "lending-service: client.create", "lending-service: client.read",
             "lending-service: client.reveal", "lending-service: client.submit"])
         self.keycloak.client_roles[LENDING_UUID].pop()  # the service drops client.reveal
-        Perm.action_load_from_keycloak()
+        Perm.search([]).action_load_from_keycloak()  # as the header button calls it, on the list's records
         self.assertTrue(self.perm("client.reveal").missing)
         self.assertEqual(len(Perm.search([])), 4)  # nothing deleted
 
@@ -222,6 +222,7 @@ class TestAccessRoles(TestKeycloakUsers):
         user.access_role_ids = role
         self.keycloak.composites["credit-officer"].clear()  # changed by hand in Keycloak
         self.keycloak.mappings[user.oauth_uid].clear()
-        self.env["keycloak.access.role"].action_publish_all()
+        # As the list's header button calls it: with the list's records as an argument-less call on them.
+        self.env["keycloak.access.role"].search([]).action_publish_all()
         self.assertEqual(self.bundled("credit-officer"), {"client.read", "client.create", "client.submit"})
         self.assertEqual(self.realm_roles_of(user), {"credit-officer"})

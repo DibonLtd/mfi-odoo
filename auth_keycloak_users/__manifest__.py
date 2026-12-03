@@ -1,6 +1,6 @@
 {
     "name": "Keycloak users from Odoo",
-    "version": "20.0.2.2.1",
+    "version": "20.0.2.2.2",
     "summary": "Staff users and access roles defined in Odoo, carried to Keycloak; Keycloak-only sign-in",
     "description": """
 Odoo is the one place staff access is set up (DECISIONS D-027):

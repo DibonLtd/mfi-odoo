@@ -46,10 +46,11 @@ class KeycloakRole(models.Model):
         except KeycloakError as error:
             raise UserError(str(error)) from None
 
-    @api.model
     def action_load_from_keycloak(self):
         """Read the permissions of the services listed in Settings. New ones are added,
         descriptions updated, and ones a service dropped marked; nothing is deleted."""
+        # A list header button: called on the list's records (possibly none), not on the model.
+        self = self.browse()
         admin = self._admin()
         params = self.env["ir.config_parameter"].sudo()
         clients = [c.strip() for c in (params.get_str(PREFIX + "role_clients") or "").split(",") if c.strip()]

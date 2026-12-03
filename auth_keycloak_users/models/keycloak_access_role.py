@@ -197,10 +197,11 @@ class KeycloakAccessRole(models.Model):
         return {"type": "ir.actions.client", "tag": "display_notification",
                 "params": {"type": "success", "message": self.env._("Published to Keycloak.")}}
 
-    @api.model
     def action_publish_all(self):
         """Publish every role and bring every linked user in line: after first setting up,
         or to repair anything changed by hand in Keycloak."""
+        # A list header button: called on the list's records (possibly none), not on the model.
+        self = self.browse()
         roles = self.with_context(active_test=False).search([])
         roles.action_publish()
         users = self.env["res.users"].sudo().search([("oauth_uid", "!=", False), ("share", "=", False)])
