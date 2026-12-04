@@ -18,12 +18,19 @@
                         groups="mfi_loan.group_mfi_admin,mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_credit_manager,mfi_loan.group_mfi_loan_officer"/>
             </xpath>
             <button name="action_schedule_meeting" position="after">
-                <button name="action_mfi_open_client" type="object" class="oe_stat_button" icon="badge"
-                        invisible="not mfi_is_client" string="Client" groups="mfi_loan.group_mfi_user"/>
                 <button name="action_mfi_view_loans" type="object" class="oe_stat_button" icon="payments"
-                        invisible="not mfi_is_client and not mfi_loan_count" groups="mfi_loan.group_mfi_user">
+                        invisible="type == 'lead' or not id" groups="mfi_loan.group_mfi_user">
                     <field name="mfi_loan_count" widget="statinfo" string="Applications"/>
                 </button>
+                <button name="action_mfi_open_onboarding" type="object" class="oe_stat_button" icon="badge"
+                        invisible="type == 'lead' or not id" groups="mfi_loan.group_mfi_user">
+                    <div class="o_field_widget o_stat_info">
+                        <span class="o_stat_text">Onboarding</span>
+                        <span class="o_stat_value"><field name="mfi_onboarding_status" readonly="1"/></span>
+                    </div>
+                </button>
+                <button name="action_mfi_open_contact" type="object" class="oe_stat_button" icon="person"
+                        invisible="not partner_id" string="Contact" groups="mfi_loan.group_mfi_user"/>
             </button>
             <xpath expr="//field[@name='tag_ids']" position="after">
                 <field name="mfi_lead_ref" invisible="not id or type == 'lead'"/>

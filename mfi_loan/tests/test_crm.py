@@ -115,6 +115,25 @@ class TestCrmOnboarding(MfiCase):
         self.assertEqual(self.lead.with_user(self.officer).action_mfi_view_loans()["domain"],
                          [("lead_id", "=", self.lead.id)])
 
+    def test_smart_buttons_follow_onboarding(self):
+        lead = self.lead.with_user(self.officer)
+        self.assertEqual(lead.mfi_onboarding_status, "Not started")
+        self.assertEqual(lead.mfi_loan_count, 0)
+        with self.assertRaisesRegex(UserError, "Qualified"):
+            lead.action_mfi_open_onboarding()  # not started: it is Onboard client
+        contact = self.env["res.partner"].create({"name": "Baraka (contact)"})
+        other = self.env["crm.lead"].create({"name": "Another enquiry", "type": "opportunity",
+                                             "partner_id": contact.id})
+        self.assertEqual(other.with_user(self.officer).action_mfi_open_contact()["res_id"], contact.id)
+        self.lead.stage_id = self.qualified
+        client = self._onboard()
+        self.assertEqual(lead.mfi_onboarding_status, "Started in Odoo")
+        self.assertEqual(lead.action_mfi_open_onboarding()["res_id"], client.id)  # its steps, on the client
+        self.assertEqual(lead.action_mfi_open_contact()["views"][0][1], "form")  # the client form
+        client.sudo().with_context(mfi_lending_sync=True).mfi_lending_client_id = "0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11"
+        self.assertEqual(lead.mfi_onboarding_status, "In lending service")
+        self.assertEqual(lead.action_mfi_open_onboarding()["tag"], "mfi_loan.lending_onboarding")
+
     def test_a_returning_client_is_not_onboarded_twice(self):
         self.lead.write({"stage_id": self.qualified.id, "phone": "+254 712 345 678"})  # self.client's phone
         action = self.lead.with_user(self.officer).action_mfi_onboard()

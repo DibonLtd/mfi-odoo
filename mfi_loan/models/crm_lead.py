@@ -41,6 +41,7 @@ class CrmLead(models.Model):
     mfi_is_client = fields.Boolean("Onboarded", compute="_compute_mfi_is_client")
     mfi_loan_ids = fields.One2many("mfi.loan", "lead_id", "Loan applications")
     mfi_loan_count = fields.Integer(compute="_compute_mfi_loan_count")
+    mfi_onboarding_status = fields.Char("Onboarding", compute="_compute_mfi_onboarding_status")
 
     def _compute_mfi_lead_ref(self):
         for lead in self:
@@ -50,6 +51,19 @@ class CrmLead(models.Model):
     def _compute_mfi_is_client(self):
         for lead in self:
             lead.mfi_is_client = lead.partner_id.sudo().is_mfi_client
+
+    @api.depends("partner_id.is_mfi_client", "partner_id.mfi_lending_client_id")
+    def _compute_mfi_onboarding_status(self):
+        """Where the contact is in onboarding, from Odoo's own record (the lending service's
+        state is read live on its screen, never stored here: D-007)."""
+        for lead in self:
+            client = lead.partner_id.sudo()
+            if not client.is_mfi_client:
+                lead.mfi_onboarding_status = self.env._("Not started")
+            elif client.mfi_lending_client_id:
+                lead.mfi_onboarding_status = self.env._("In lending service")
+            else:
+                lead.mfi_onboarding_status = self.env._("Started in Odoo")
 
     @api.depends("mfi_loan_ids")
     def _compute_mfi_loan_count(self):
@@ -125,6 +139,25 @@ class CrmLead(models.Model):
     def action_mfi_open_client(self):
         self.ensure_one()
         return self._mfi_client_form(res_id=self.partner_id.id)
+
+    def action_mfi_open_contact(self):
+        """The contact's details: the client form once onboarded, the plain contact before."""
+        self.ensure_one()
+        if self.mfi_is_client:
+            return self.action_mfi_open_client()
+        return {"type": "ir.actions.act_window", "res_model": "res.partner", "view_mode": "form",
+                "res_id": self.partner_id.id, "name": self.partner_id.display_name}
+
+    def action_mfi_open_onboarding(self):
+        """Where onboarding stands: start it, continue its steps in Odoo, or the lending
+        service's onboarding screen once the client is there."""
+        self.ensure_one()
+        if not self.mfi_is_client:
+            return self.action_mfi_onboard()
+        client = self.partner_id
+        if client.sudo().mfi_lending_client_id:
+            return client.action_mfi_lending_open()
+        return self.action_mfi_open_client()
 
     def action_mfi_new_loan(self):
         self.ensure_one()
