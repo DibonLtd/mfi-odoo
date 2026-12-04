@@ -42,6 +42,7 @@ class MfiApplyInvite(models.TransientModel):
                 "email_from": email or False,
                 "expected_revenue": self.amount,
                 "user_id": self.env.uid,  # the sender: the opportunity is theirs
+                "mfi_lead_generator_id": self.env.uid,  # and the lead counts for them (performance)
                 "source_id": self.env.ref("mfi_loan.utm_source_application_link").id,
             })
         return lead._mfi_apply_send(self.channel)

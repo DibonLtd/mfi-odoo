@@ -21,6 +21,7 @@ from odoo import api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
 from . import rules
+from .crm_lead_pipeline import REVIEW_SUMMARY
 
 LINK_DAYS = 7
 CHANNELS = [("email", "Email"), ("sms", "SMS"), ("whatsapp", "WhatsApp")]
@@ -191,6 +192,10 @@ class CrmLead(models.Model):
         self.sudo().write(data)
         self.sudo().message_post(body=self.env._(
             "%s filled in the application form. Check it on the Application tab, then onboard.", name))
-        if self.user_id:
-            self.sudo().activity_schedule("mail.mail_activity_data_todo", user_id=self.user_id.id,
-                                          summary=self.env._("Review the customer's application"))
+        reviewer = self.user_id or self.mfi_lead_generator_id
+        if reviewer:
+            # Marked done automatically on onboarding (crm_lead_pipeline): the chatter shows the action done.
+            self.sudo().activity_schedule("mail.mail_activity_data_todo", user_id=reviewer.id,
+                                          summary=REVIEW_SUMMARY,
+                                          note=self.env._("Check the Application tab against the original ID "
+                                                          "with the customer, then Onboard client."))

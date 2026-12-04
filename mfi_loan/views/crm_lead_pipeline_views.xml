@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Lead source and lead generator on every opportunity, the application status, the
+         review list, and the lead generators' report: Odoo's own CRM views, extended
+         (models/crm_lead_pipeline.py). -->
+
+    <record id="crm_lead_view_form_mfi_pipeline" model="ir.ui.view">
+        <field name="name">crm.lead.form.mfi.pipeline</field>
+        <field name="model">crm.lead</field>
+        <field name="inherit_id" ref="crm.crm_lead_view_form"/>
+        <field name="arch" type="xml">
+            <field name="user_id" position="after">
+                <field name="mfi_lead_generator_id" widget="many2one_avatar_user" domain="[('share', '=', False)]"
+                       groups="mfi_loan.group_mfi_user"/>
+                <field name="source_id" string="Lead source" options="{'no_create': True}" groups="mfi_loan.group_mfi_user"/>
+            </field>
+            <xpath expr="//page[@name='mfi_application']/div[1]" position="before">
+                <div class="d-flex align-items-center gap-2 mb-2">
+                    <span class="text-muted">Application status:</span>
+                    <field name="mfi_application_state" widget="badge" readonly="1"
+                           decoration-info="mfi_application_state == 'link_sent'"
+                           decoration-warning="mfi_application_state == 'to_review'"
+                           decoration-success="mfi_application_state == 'onboarded'"/>
+                    <span class="text-muted ms-3" invisible="not mfi_onboarded_at">
+                        Onboarded on <field name="mfi_onboarded_at" class="d-inline" readonly="1"/>
+                    </span>
+                    <span class="text-danger ms-3" invisible="not mfi_link_expired">The application link has expired: send a new one.</span>
+                </div>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="crm_case_tree_view_oppor_mfi" model="ir.ui.view">
+        <field name="name">crm.lead.list.opportunity.mfi</field>
+        <field name="model">crm.lead</field>
+        <field name="inherit_id" ref="crm.crm_case_tree_view_oppor"/>
+        <field name="arch" type="xml">
+            <field name="user_id" position="after">
+                <field name="mfi_lead_generator_id" optional="show" widget="many2one_avatar_user"/>
+                <field name="source_id" string="Lead source" optional="show"/>
+                <field name="mfi_application_state" optional="show" widget="badge"
+                       decoration-info="mfi_application_state == 'link_sent'"
+                       decoration-warning="mfi_application_state == 'to_review'"
+                       decoration-success="mfi_application_state == 'onboarded'"/>
+                <field name="mfi_apply_done_at" optional="hide"/>
+                <field name="mfi_onboarded_at" optional="hide"/>
+                <field name="mfi_hours_lead_to_client" optional="hide"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="view_crm_case_opportunities_filter_mfi" model="ir.ui.view">
+        <field name="name">crm.lead.search.opportunity.mfi</field>
+        <field name="model">crm.lead</field>
+        <field name="inherit_id" ref="crm.view_crm_case_opportunities_filter"/>
+        <field name="arch" type="xml">
+            <filter name="salesperson" position="before">
+                <filter string="Lead generator" name="lead_generator" context="{'group_by': 'mfi_lead_generator_id'}"/>
+                <filter string="Lead source" name="lead_source" context="{'group_by': 'source_id'}"/>
+                <filter string="Application status" name="application_state" context="{'group_by': 'mfi_application_state'}"/>
+            </filter>
+            <xpath expr="//search" position="inside">
+                <field name="mfi_lead_generator_id"/>
+                <separator/>
+                <filter string="To review and onboard" name="mfi_to_review"
+                        domain="[('mfi_application_state', '=', 'to_review'), ('type', '=', 'opportunity')]"/>
+                <filter string="Link sent, not filled in" name="mfi_link_sent" domain="[('mfi_application_state', '=', 'link_sent')]"/>
+                <filter string="Link expired" name="mfi_link_expired" domain="[('mfi_link_expired', '=', True)]"/>
+                <filter string="Onboarded" name="mfi_onboarded" domain="[('mfi_application_state', '=', 'onboarded')]"/>
+                <separator/>
+                <filter string="I brought" name="mfi_my_leads" domain="[('mfi_lead_generator_id', '=', uid)]"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- CRM > Sales > Applications to review: filled in (by the customer or staff), not yet onboarded -->
+    <record id="action_mfi_applications_to_review" model="ir.actions.act_window">
+        <field name="name">Applications to review</field>
+        <field name="res_model">crm.lead</field>
+        <field name="view_mode">list,kanban,form,activity</field>
+        <field name="domain">[('type', '=', 'opportunity')]</field>
+        <field name="context">{'search_default_mfi_to_review': 1, 'default_type': 'opportunity'}</field>
+        <field name="search_view_id" ref="crm.view_crm_case_opportunities_filter"/>
+        <field name="view_ids" eval="[(5, 0, 0), (0, 0, {'view_mode': 'list', 'view_id': ref('crm.crm_case_tree_view_oppor')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Nothing waiting to be onboarded</p>
+            <p>An opportunity appears here once its basic details are in (names, ID number, date of birth),
+               filled in by the customer through an application link or by staff, until the client is onboarded.</p>
+        </field>
+    </record>
+    <menuitem id="menu_mfi_applications_to_review" name="Applications to review" parent="crm.crm_menu_sales"
+              action="action_mfi_applications_to_review" sequence="4" groups="mfi_loan.group_mfi_user"/>
+
+    <!-- CRM > Reporting > Lead generators: each person's leads, clients and turnaround -->
+    <record id="crm_lead_view_pivot_mfi_generators" model="ir.ui.view">
+        <field name="name">crm.lead.pivot.mfi.generators</field>
+        <field name="model">crm.lead</field>
+        <field name="arch" type="xml">
+            <pivot string="Lead generators" sample="1">
+                <field name="mfi_lead_generator_id" type="row"/>
+                <field name="mfi_application_state" type="col"/>
+                <field name="mfi_onboarded_count" type="measure"/>
+                <field name="mfi_hours_to_fill" type="measure"/>
+                <field name="mfi_hours_to_onboard" type="measure"/>
+                <field name="mfi_hours_lead_to_client" type="measure"/>
+                <field name="expected_revenue" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="crm_lead_view_graph_mfi_generators" model="ir.ui.view">
+        <field name="name">crm.lead.graph.mfi.generators</field>
+        <field name="model">crm.lead</field>
+        <field name="arch" type="xml">
+            <graph string="Lead generators" type="bar" stacked="True" sample="1">
+                <field name="mfi_lead_generator_id"/>
+                <field name="mfi_application_state"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="action_mfi_lead_generators" model="ir.actions.act_window">
+        <field name="name">Lead generators</field>
+        <field name="res_model">crm.lead</field>
+        <field name="view_mode">pivot,graph,list</field>
+        <field name="domain">[('type', '=', 'opportunity')]</field>
+        <field name="context">{'search_default_lead_generator': 1, 'active_test': False}</field>
+        <field name="search_view_id" ref="crm.view_crm_case_opportunities_filter"/>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'pivot', 'view_id': ref('crm_lead_view_pivot_mfi_generators')}),
+            (0, 0, {'view_mode': 'graph', 'view_id': ref('crm_lead_view_graph_mfi_generators')}),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('crm.crm_case_tree_view_oppor')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No opportunities yet</p>
+            <p>Each lead generator's opportunities by application status, the clients they brought, and the
+               turnaround: hours to fill in, to onboard, and lead to client (averages). Filter by period with the
+               Created on filter; switch to the graph to compare people.</p>
+        </field>
+    </record>
+    <menuitem id="menu_mfi_lead_generators" name="Lead generators" parent="crm.crm_menu_report"
+              action="action_mfi_lead_generators" sequence="5" groups="mfi_loan.group_mfi_user"/>
+</odoo>

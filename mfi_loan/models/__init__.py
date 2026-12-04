@@ -7,6 +7,7 @@ from . import res_partner
 from . import res_partner_lending
 from . import crm_lead
 from . import crm_lead_apply
+from . import crm_lead_pipeline
 from . import account
 from . import mfi_loan
 from . import mfi_collection
