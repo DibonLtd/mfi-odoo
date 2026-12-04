@@ -12,7 +12,7 @@ from odoo.http import request
 from ..models.crm_lead_apply import ID_TYPES, check_application
 
 # The form's sections: (title, [(field, label, required, input type, width, placeholder, autocomplete)]).
-# mfi_id_type (a select) and the consent (a checkbox) are written out in the template.
+# "select" is the ID type (id_types); the consent checkbox is written out in the template.
 SECTIONS = [
     ("You", [
         ("mfi_first_name", "First name", True, "text", "col-md-4", "", "given-name"),
