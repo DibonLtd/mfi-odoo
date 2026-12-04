@@ -1,14 +1,25 @@
 openapi: 3.1.0
 info:
   title: Kapu lending staff API
-  version: 1.0.0-draft.7
-  summary: The calls the Odoo staff workspace makes to Kapu lending. Slice 1, individual onboarding.
+  version: 1.0.0-draft.9
+  summary: The calls the Odoo staff workspace makes to Kapu lending. Onboarding, products and loan applications.
   description: |
-    Draft for review (staff-api-plan.md, slice 1; conventions in docs/tasks/step-2-conventions.md).
-    Made-up people only in every example.
+    Draft for review (staff-api-plan.md; conventions in docs/tasks/step-2-conventions.md). Slice 1,
+    onboarding, is built. **Draft 9 (4 Dec) adds products and loan applications**
+    (docs/tasks/step-6-applications-and-products.md): contract only, not built yet; the stub answers them.
+    Made-up people only in every example. Product figures follow Roan Capital's Biashara as answered so
+    far, illustrative where it has not answered.
+
+    **Money** is `{ "amount": "10000.00", "currency": "KES" }`: a decimal string with two places, never
+    a float. **Rates** always name their period (`{ "percent": "0.9", "per": "DAY" }`).
+
+    **Approvals** (product versions, applications) are the approval engine's: lending opens the request
+    and answers 202; staff decide in the engine (My tasks calls the engine directly, with a token for its
+    audience); the outcome shows on the next read here.
 
     **Who calls.** Staff sign in to Odoo. For each call Odoo exchanges the person's token at Keycloak
-    for one addressed to `lending-service`, still naming the person (access-keycloak §7). Only
+    for one addressed to `lending` (lending's Keycloak client, as infra created it; draft 8 of 3 Dec,
+    was `lending-service`), still naming the person (access-keycloak §7). Only
     `staff`-realm tokens with that audience are accepted; anything else gets 401. An exchanged token
     never counts as step-up.
 
@@ -16,7 +27,8 @@ info:
     approval engine with 202. Odoo never sets a state. Each read lists the commands this person may
     take now in `actions`; show only those.
 
-    **Idempotency-Key.** Every POST carries one. Choose one key (a UUID) per action the person means to
+    **Idempotency-Key.** Every POST that changes something carries one; the calculations (`/v1/quotes`,
+    a version's `validate` and `preview`) change nothing and take none. Choose one key (a UUID) per action the person means to
     take, and send the same key, unchanged, every time you retry that action. A retry then returns the
     first answer and never acts twice. A new key means a new action. The same key with a different body
     is refused (422 `idempotency_key_reused`).
@@ -59,6 +71,11 @@ tags:
   - name: Phone verification
   - name: Documents
   - name: Verifications
+  - name: Products
+  - name: Applications
+  - name: Guarantors
+  - name: Collateral
+  - name: Offer
 
 paths:
   /v1/clients:
@@ -574,6 +591,1184 @@ paths:
               examples:
                 not_implemented: { $ref: '#/components/examples/NotImplemented' }
 
+  /v1/products:
+    get:
+      tags: [Products]
+      operationId: listProducts
+      summary: The institution's products, each with its current version's headline terms
+      description: |
+        Permission `product.read`. A product with no active version yet (its first version still being
+        drafted or approved) shows `currentVersion: null` and its version in progress.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of products
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductPage' }
+              examples:
+                page: { $ref: '#/components/examples/ProductPage' }
+        '400': { $ref: '#/components/responses/BadCursor' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /v1/products/{productId}:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+    get:
+      tags: [Products]
+      operationId: getProduct
+      summary: One product and all its versions
+      description: Permission `product.read`. Older active versions stay for the loans made under them (product-versions rule 7).
+      responses:
+        '200':
+          description: The product
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+              examples:
+                product: { $ref: '#/components/examples/Product' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /v1/product-versions:
+    post:
+      tags: [Products]
+      operationId: createProductVersion
+      summary: Start a draft version
+      description: |
+        Permission `product.draft`. Either a new product (`productName`, no `productId`) or the next
+        version of one (`productId`), usually copied from its current version (`copyOf`) and then edited.
+        Products are the institution's own: only its people draft, submit and approve them. The terms
+        need not be complete or valid while drafting; `validate` says what is missing.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateProductVersion' }
+            examples:
+              nextVersion: { $ref: '#/components/examples/CreateProductVersion' }
+      responses:
+        '201':
+          description: The draft version
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductVersion' }
+              examples:
+                draft: { $ref: '#/components/examples/ProductVersionDraft' }
+        '400': { $ref: '#/components/responses/BadInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /v1/product-versions/{versionId}:
+    parameters:
+      - $ref: '#/components/parameters/VersionId'
+    get:
+      tags: [Products]
+      operationId: getProductVersion
+      summary: One version, its terms, state and approvals
+      description: Permission `product.read`.
+      responses:
+        '200':
+          description: The version, with the commands this person may take now
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductVersion' }
+              examples:
+                draft: { $ref: '#/components/examples/ProductVersionDraft' }
+                approved: { $ref: '#/components/examples/ProductVersionApproved' }
+                active: { $ref: '#/components/examples/ProductVersionActive' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    patch:
+      tags: [Products]
+      operationId: updateProductVersion
+      summary: Edit a draft's terms
+      description: |
+        Permission `product.draft`. Only while `DRAFT`. JSON merge patch (RFC 7396) on `terms`: send only
+        what changes; a list (`fees`, `bands`) is replaced whole. A preview made before the change no
+        longer counts.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema: { $ref: '#/components/schemas/UpdateProductVersion' }
+            examples:
+              rate: { $ref: '#/components/examples/UpdateProductVersion' }
+      responses:
+        '200':
+          description: The updated draft
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductVersion' }
+              examples:
+                draft: { $ref: '#/components/examples/ProductVersionDraft' }
+        '400': { $ref: '#/components/responses/BadInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WrongState' }
+        '412': { $ref: '#/components/responses/StaleVersion' }
+        '428': { $ref: '#/components/responses/IfMatchRequired' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    delete:
+      tags: [Products]
+      operationId: discardProductVersion
+      summary: Discard a draft
+      description: Permission `product.draft`. Only while `DRAFT`; a submitted version is kept for ever (rule 6).
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Discarded
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WrongState' }
+        '412': { $ref: '#/components/responses/StaleVersion' }
+        '428': { $ref: '#/components/responses/IfMatchRequired' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /v1/product-versions/{versionId}/validate:
+    parameters:
+      - $ref: '#/components/parameters/VersionId'
+    post:
+      tags: [Products]
+      operationId: validateProductVersion
+      summary: Check every term at once
+      description: |
+        Permission `product.draft`. Changes nothing, so it takes no `Idempotency-Key`. Every finding at
+        once, each naming its term (`field`, a path into `terms`) and its `code`: errors stop `submit`,
+        warnings don't. Also says whether this version will need CBK's letter before it can be active,
+        and which terms make it so: a price or credit term changed from the version CBK last approved
+        (reg 55; lender-rules §2.4). That is read from the two versions, never chosen.
+      responses:
+        '200':
+          description: The findings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Validation' }
+              examples:
+                findings: { $ref: '#/components/examples/ValidationFindings' }
+                clean: { $ref: '#/components/examples/ValidationClean' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /v1/product-versions/{versionId}/preview:
+    parameters:
+      - $ref: '#/components/parameters/VersionId'
+    post:
+      tags: [Products]
+      operationId: previewProductVersion
+      summary: The loan calculator on this version's terms
+      description: |
+        Permission `product.draft`. Changes nothing, so it takes no `Idempotency-Key`; it records that a
+        preview was made, which `submit` needs. For each sample loan (those sent, or the version's own
+        when none): the schedule, interest, every fee with its excise, the net payout, the APR and the
+        total cost of credit; and the draft KID. Computed by lending from the version, since a draft is
+        not in Fineract; at activation lending checks Fineract's schedule against its own for the same
+        samples and refuses activation on any difference. Refused with 409 `version_has_errors` while
+        `validate` finds an error, naming them in `findings`.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PreviewRequest' }
+            examples:
+              samples: { $ref: '#/components/examples/PreviewRequest' }
+      responses:
+        '200':
+          description: The sample loans and the draft KID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Preview' }
+              examples:
+                preview: { $ref: '#/components/examples/Preview' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: The version has errors to fix first
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                version_has_errors: { $ref: '#/components/examples/VersionHasErrors' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /v1/product-versions/{versionId}/submit:
+    parameters:
+      - $ref: '#/components/parameters/VersionId'
+    post:
+      tags: [Products]
+      operationId: submitProductVersion
+      summary: Send the version for approval
+      description: |
+        Permission `product.submit`. `DRAFT` to `SUBMITTED`; the terms are frozen and hashed. An approval
+        engine request (`product.version`): two approvals, never the drafter's, decided in the engine
+        (My tasks calls the engine, not lending). Refused while `validate` finds an error (409
+        `version_has_errors`) or no preview was made of the terms as they stand (409 `preview_required`).
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '202':
+          description: Sent for approval
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductVersion' }
+              examples:
+                submitted: { $ref: '#/components/examples/ProductVersionSubmitted' }
+        '400': { $ref: '#/components/responses/IdempotencyKeyRequired' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Errors to fix, no preview of these terms, or not a draft
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                version_has_errors: { $ref: '#/components/examples/VersionHasErrors' }
+                preview_required: { $ref: '#/components/examples/PreviewRequired' }
+                wrong_state: { $ref: '#/components/examples/ProductWrongState' }
+        '412': { $ref: '#/components/responses/StaleVersion' }
+        '428': { $ref: '#/components/responses/IfMatchRequired' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+
+  /v1/product-versions/{versionId}/documents:
+    parameters:
+      - $ref: '#/components/parameters/VersionId'
+    post:
+      tags: [Products]
+      operationId: requestProductDocumentUpload
+      summary: Get an upload address for CBK's letter
+      description: |
+        Permission `product.cbk`. `documentType` is `CBK_APPROVAL_LETTER`. Send the file to `uploadUrl`
+        with a PUT, then call `.../complete`, as a client's documents are sent. Only once `APPROVED` and
+        when the version needs CBK's letter (409 `wrong_state` otherwise).
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RequestDocumentUpload' }
+            examples:
+              letter: { $ref: '#/components/examples/RequestCbkLetterUpload' }
+      responses:
+        '201':
+          description: Where to send the file
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DocumentUpload' }
+              examples:
+                upload: { $ref: '#/components/examples/CbkLetterUpload' }
+        '400': { $ref: '#/components/responses/BadInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WrongState' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+
+  /v1/product-versions/{versionId}/documents/{documentId}/complete:
+    parameters:
+      - $ref: '#/components/parameters/VersionId'
+      - $ref: '#/components/parameters/DocumentId'
+    post:
+      tags: [Products]
+      operationId: completeProductDocumentUpload
+      summary: Say the letter has been sent
+      description: Permission `product.cbk`. As a client's document (vault §4).
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: The document, now received
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Document' }
+              examples:
+                received: { $ref: '#/components/examples/CbkLetterReceived' }
+        '400': { $ref: '#/components/responses/IdempotencyKeyRequired' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WrongState' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+
+  /v1/product-versions/{versionId}/cbk-approval:
+    parameters:
+      - $ref: '#/components/parameters/VersionId'
+    post:
+      tags: [Products]
+      operationId: recordCbkApproval
+      summary: Record CBK's letter and the effective date
+      description: |
+        Permission `product.cbk`. Only for an `APPROVED` version that needs CBK's letter (409
+        `wrong_state` otherwise). The letter must be `STORED` first. `APPROVED` to `SCHEDULED`; on the
+        effective date lending applies the version to Fineract through core and it becomes `ACTIVE`. On
+        staging the letter is a made-up document, but it is still recorded: no control is skipped.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RecordCbkApproval' }
+            examples:
+              letter: { $ref: '#/components/examples/RecordCbkApproval' }
+      responses:
+        '200':
+          description: Scheduled
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductVersion' }
+              examples:
+                scheduled: { $ref: '#/components/examples/ProductVersionScheduled' }
+        '400': { $ref: '#/components/responses/BadInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WrongState' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /v1/product-versions/{versionId}/schedule:
+    parameters:
+      - $ref: '#/components/parameters/VersionId'
+    post:
+      tags: [Products]
+      operationId: scheduleProductVersion
+      summary: Set the effective date of a version that needs no CBK letter
+      description: |
+        Permission `product.submit`. For an `APPROVED` version that changes no price or credit term CBK
+        approved (group B or C terms only). One that needs the letter is refused with 409
+        `cbk_letter_required`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScheduleVersion' }
+            examples:
+              date: { $ref: '#/components/examples/ScheduleVersion' }
+      responses:
+        '200':
+          description: Scheduled
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductVersion' }
+              examples:
+                scheduled: { $ref: '#/components/examples/ProductVersionScheduled' }
+        '400': { $ref: '#/components/responses/BadInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: The version needs CBK's letter, or is not approved
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                cbk_letter_required: { $ref: '#/components/examples/CbkLetterRequired' }
+                wrong_state: { $ref: '#/components/examples/ProductWrongState' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /v1/product-versions/{versionId}/kid:
+    parameters:
+      - $ref: '#/components/parameters/VersionId'
+    get:
+      tags: [Products]
+      operationId: getProductKid
+      summary: The key information document of an approved or active version
+      description: |
+        Permission `product.read`. Regs 48 and 59; lender-rules 2.3. Odoo shows or prints it from these
+        fields; the same document the borrower is given before the agreement.
+      responses:
+        '200':
+          description: The KID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Kid' }
+              examples:
+                kid: { $ref: '#/components/examples/Kid' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WrongState' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /v1/quotes:
+    post:
+      tags: [Applications]
+      operationId: quote
+      summary: The cost of a loan as the officer types it
+      description: |
+        Permission `application.read`. Changes nothing, so it takes no `Idempotency-Key`. For an active
+        product: the schedule from Fineract (through core), and lending's APR, total cost of credit, each
+        fee with its excise, third-party costs apart and the net payout (MF-01, FS-812). With `clientId`,
+        first-loan fees and the client's own limit apply. Refused as `POST /v1/applications` refuses
+        the same terms (`amount_out_of_range`, `term_not_allowed`, `product_not_active`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuoteRequest' }
+            examples:
+              thirtyDays: { $ref: '#/components/examples/QuoteRequest' }
+      responses:
+        '200':
+          description: The quote
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quote' }
+              examples:
+                quote: { $ref: '#/components/examples/Quote' }
+        '400': { $ref: '#/components/responses/BadInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '409':
+          description: The product has no active version
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                product_not_active: { $ref: '#/components/examples/ProductNotActive' }
+        '422': { $ref: '#/components/responses/LoanTermsRefused' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+
+  /v1/applications:
+    get:
+      tags: [Applications]
+      operationId: listApplications
+      summary: Applications, newest first, personal data masked
+      description: Permission `application.read`.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: state
+          in: query
+          schema: { $ref: '#/components/schemas/ApplicationState' }
+        - name: clientId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: createdBy
+          in: query
+          description: '`me` for the applications this person opened'
+          schema: { type: string, enum: [me] }
+      responses:
+        '200':
+          description: One page of applications
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApplicationPage' }
+              examples:
+                page: { $ref: '#/components/examples/ApplicationPage' }
+        '400': { $ref: '#/components/responses/BadCursor' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    post:
+      tags: [Applications]
+      operationId: createApplication
+      summary: Open a draft application for an active client
+      description: |
+        Permission `application.create`. Recorded against the officer, who can never decide it. Refused:
+        the client is not `ACTIVE` (409 `client_not_active`); an application or loan is already open and
+        the product allows one at a time (409 `application_already_open`, naming it); the product has no
+        active version (409 `product_not_active`); the amount is outside the product's limits, the limit
+        for the client's tier or the client's own limit (422 `amount_out_of_range`, `limit` says which);
+        a term or repayment frequency the product doesn't allow (422 `term_not_allowed`).
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateApplication' }
+            examples:
+              biashara: { $ref: '#/components/examples/CreateApplication' }
+      responses:
+        '201':
+          description: The draft application
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+            Location: { $ref: '#/components/headers/ApplicationLocation' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Application' }
+              examples:
+                draft: { $ref: '#/components/examples/ApplicationDraft' }
+        '400': { $ref: '#/components/responses/BadInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '409':
+          description: The client isn't active, an application is already open, or the product isn't active
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                client_not_active: { $ref: '#/components/examples/ClientNotActive' }
+                application_already_open: { $ref: '#/components/examples/ApplicationAlreadyOpen' }
+                product_not_active: { $ref: '#/components/examples/ProductNotActive' }
+        '422': { $ref: '#/components/responses/LoanTermsRefused' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+
+  /v1/applications/{applicationId}:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    get:
+      tags: [Applications]
+      operationId: getApplication
+      summary: One application, its sections and what each still needs
+      description: Permission `application.read`.
+      responses:
+        '200':
+          description: The application, with the commands this person may take now
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Application' }
+              examples:
+                draft: { $ref: '#/components/examples/ApplicationDraft' }
+                inApproval: { $ref: '#/components/examples/ApplicationInApproval' }
+                approved: { $ref: '#/components/examples/ApplicationApproved' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    patch:
+      tags: [Applications]
+      operationId: updateApplication
+      summary: Change a draft's loan terms
+      description: |
+        Permission `application.update`. Only while `DRAFT` (including after a return). JSON merge patch;
+        the quote is recomputed and checked as at creation (422 `amount_out_of_range`, `term_not_allowed`).
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema: { $ref: '#/components/schemas/UpdateApplication' }
+            examples:
+              amount: { $ref: '#/components/examples/UpdateApplication' }
+      responses:
+        '200':
+          description: The updated draft
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Application' }
+              examples:
+                draft: { $ref: '#/components/examples/ApplicationDraft' }
+        '400': { $ref: '#/components/responses/BadInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WrongState' }
+        '412': { $ref: '#/components/responses/StaleVersion' }
+        '422': { $ref: '#/components/responses/LoanTermsRefused' }
+        '428': { $ref: '#/components/responses/IfMatchRequired' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+
+  /v1/applications/{applicationId}/quote:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    get:
+      tags: [Applications]
+      operationId: getApplicationQuote
+      summary: The application's quote now
+      description: Permission `application.read`. As `POST /v1/quotes`, for this application's terms and client.
+      responses:
+        '200':
+          description: The quote
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quote' }
+              examples:
+                quote: { $ref: '#/components/examples/Quote' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+
+  /v1/applications/{applicationId}/guarantors:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    post:
+      tags: [Guarantors]
+      operationId: addGuarantor
+      summary: Name a guarantor
+      description: |
+        Permission `application.update`. Only while `DRAFT`. A guarantor need not be a client: anyone able
+        to guarantee the borrower. Their identity is checked against the national register through
+        identity as soon as they are added (JN-05 step 1); follow it in `verification`. Their ID number is
+        never stored in clear (SE-27) and is masked in every read.
+
+        Refused: the person is an active borrower or already guarantees as many loans as the product
+        allows (409 `guarantor_not_eligible`, `reason` says which); the phone is the borrower's (422
+        `phone_bound_to_borrower`, JN-05 3d); no consent to the checks (422 `consent_required`).
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateGuarantor' }
+            examples:
+              guarantor: { $ref: '#/components/examples/CreateGuarantor' }
+      responses:
+        '201':
+          description: The guarantor, their check started
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Guarantor' }
+              examples:
+                checking: { $ref: '#/components/examples/GuarantorChecking' }
+        '400': { $ref: '#/components/responses/BadInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Not eligible to guarantee, or the application is not a draft
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                guarantor_not_eligible: { $ref: '#/components/examples/GuarantorNotEligible' }
+                wrong_state: { $ref: '#/components/examples/ApplicationWrongState' }
+        '422':
+          description: The borrower's phone, or no consent to the checks
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                phone_bound_to_borrower: { $ref: '#/components/examples/PhoneBoundToBorrower' }
+                consent_required: { $ref: '#/components/examples/GuarantorConsentRequired' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+
+  /v1/applications/{applicationId}/guarantors/{guarantorId}:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+      - $ref: '#/components/parameters/GuarantorId'
+    get:
+      tags: [Guarantors]
+      operationId: getGuarantor
+      summary: One guarantor, masked
+      description: |
+        Permission `application.read`. A guarantor whose check failed in a way that isn't a typing mistake
+        shows only `HELD`: no reason (JN-05 3b, no tipping off); the application needs another guarantor.
+      responses:
+        '200':
+          description: The guarantor
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Guarantor' }
+              examples:
+                consented: { $ref: '#/components/examples/GuarantorConsented' }
+                correction: { $ref: '#/components/examples/GuarantorCorrection' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    patch:
+      tags: [Guarantors]
+      operationId: updateGuarantor
+      summary: Correct a guarantor's details
+      description: |
+        Permission `application.update`. While the application is `DRAFT`. JSON merge patch. A change to
+        names, ID or date of birth runs the check again; a changed phone needs consent again.
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema: { $ref: '#/components/schemas/UpdateGuarantor' }
+            examples:
+              correction: { $ref: '#/components/examples/UpdateGuarantor' }
+      responses:
+        '200':
+          description: The guarantor, checked again
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Guarantor' }
+              examples:
+                checking: { $ref: '#/components/examples/GuarantorChecking' }
+        '400': { $ref: '#/components/responses/BadInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WrongState' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+    delete:
+      tags: [Guarantors]
+      operationId: removeGuarantor
+      summary: Remove a guarantor
+      description: Permission `application.update`. While the application is `DRAFT`. Items they pledged go with them.
+      responses:
+        '204':
+          description: Removed
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WrongState' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /v1/applications/{applicationId}/guarantors/{guarantorId}/consent-code:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+      - $ref: '#/components/parameters/GuarantorId'
+    post:
+      tags: [Guarantors]
+      operationId: sendGuarantorConsentCode
+      summary: Ask the guarantor for consent, with a code to their own phone
+      description: |
+        Permission `application.update`. Reg 42; JN-05 step 2, until customer pages exist (decided 4 Dec).
+        The SMS carries what they are agreeing to (whose loan, how much, their exposure and their rights)
+        and a one-time code. Read back by the guarantor, the code proves the phone is theirs (ID-11) and
+        records their consent in one step; never through the borrower. Codes are limited as a client's
+        are (429 `code_too_soon`, `too_many_codes`; 409 `outside_working_hours`). Only once the guarantor's
+        check has `PASSED` (409 `wrong_state`). No body.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: The code is on its way
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PhoneCodeSent' }
+              examples:
+                sent: { $ref: '#/components/examples/GuarantorCodeSent' }
+        '400': { $ref: '#/components/responses/IdempotencyKeyRequired' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WrongStateOrOutsideWorkingHours' }
+        '429':
+          description: No code now; try again at `retryAt`
+          headers:
+            Retry-After: { $ref: '#/components/headers/RetryAfter' }
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                code_too_soon: { $ref: '#/components/examples/CodeTooSoon' }
+                too_many_codes: { $ref: '#/components/examples/TooManyCodes' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+
+  /v1/applications/{applicationId}/guarantors/{guarantorId}/consent-code/confirm:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+      - $ref: '#/components/parameters/GuarantorId'
+    post:
+      tags: [Guarantors]
+      operationId: confirmGuarantorConsent
+      summary: Check the code the guarantor read out, recording their consent
+      description: |
+        Permission `application.update`. As a client's phone code: a new `Idempotency-Key` for each
+        attempt; 422 `code_incorrect` with `attemptsLeft`, 422 `code_expired`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfirmPhoneCode' }
+            examples:
+              code: { $ref: '#/components/examples/ConfirmPhoneCode' }
+      responses:
+        '200':
+          description: Consent recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Guarantor' }
+              examples:
+                consented: { $ref: '#/components/examples/GuarantorConsented' }
+        '400': { $ref: '#/components/responses/BadInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WrongStateOrOutsideWorkingHours' }
+        '422':
+          description: The code is wrong or has expired
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                code_incorrect: { $ref: '#/components/examples/CodeIncorrect' }
+                code_expired: { $ref: '#/components/examples/CodeExpired' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+
+  /v1/applications/{applicationId}/collateral:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    post:
+      tags: [Collateral]
+      operationId: addCollateralItem
+      summary: Add a pledged item
+      description: |
+        Permission `application.update`. Only while `DRAFT`. `type` is one the product accepts (400
+        `invalid_field` otherwise); `owner` is the borrower or one of the application's guarantors. The
+        counted value follows the product (Roan Capital: half the desktop valuation). Evidence (photos,
+        a logbook, a valuation) is uploaded through the application's documents with this item's id.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCollateralItem' }
+            examples:
+              fridge: { $ref: '#/components/examples/CreateCollateralItem' }
+      responses:
+        '201':
+          description: The item
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CollateralItem' }
+              examples:
+                item: { $ref: '#/components/examples/CollateralItem' }
+        '400': { $ref: '#/components/responses/BadInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WrongState' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /v1/applications/{applicationId}/collateral/{itemId}:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+      - $ref: '#/components/parameters/ItemId'
+    patch:
+      tags: [Collateral]
+      operationId: updateCollateralItem
+      summary: Change a pledged item
+      description: Permission `application.update`. While `DRAFT`. JSON merge patch.
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema: { $ref: '#/components/schemas/UpdateCollateralItem' }
+            examples:
+              value: { $ref: '#/components/examples/UpdateCollateralItem' }
+      responses:
+        '200':
+          description: The item
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CollateralItem' }
+              examples:
+                item: { $ref: '#/components/examples/CollateralItem' }
+        '400': { $ref: '#/components/responses/BadInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WrongState' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    delete:
+      tags: [Collateral]
+      operationId: removeCollateralItem
+      summary: Remove a pledged item
+      description: Permission `application.update`. While `DRAFT`.
+      responses:
+        '204':
+          description: Removed
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WrongState' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /v1/applications/{applicationId}/documents:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    get:
+      tags: [Applications]
+      operationId: listApplicationDocuments
+      summary: The application's documents and their state
+      description: |
+        Permission `application.read`. The product's checklist documents, each collateral item's
+        evidence, and the signed copies, live from the vault.
+      responses:
+        '200':
+          description: The documents
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DocumentList' }
+              examples:
+                documents: { $ref: '#/components/examples/ApplicationDocumentList' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+    post:
+      tags: [Applications]
+      operationId: requestApplicationDocumentUpload
+      summary: Get an upload address for one document
+      description: |
+        Permission `application.update`. Only while `DRAFT`. A type the product's checklist names, or
+        collateral evidence with `collateralItemId`; then PUT the file and call `.../complete`, as a
+        client's documents. Signed copies come through `POST .../offer/signed-documents` instead.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RequestApplicationDocumentUpload' }
+            examples:
+              statement: { $ref: '#/components/examples/RequestApplicationDocumentUpload' }
+      responses:
+        '201':
+          description: Where to send the file
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DocumentUpload' }
+              examples:
+                upload: { $ref: '#/components/examples/ApplicationDocumentUpload' }
+        '400': { $ref: '#/components/responses/BadInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WrongState' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+
+  /v1/applications/{applicationId}/documents/{documentId}/complete:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+      - $ref: '#/components/parameters/DocumentId'
+    post:
+      tags: [Applications]
+      operationId: completeApplicationDocumentUpload
+      summary: Say the file has been sent
+      description: Permission `application.update`. As a client's document (vault §4), signed copies included.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: The document, now received
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Document' }
+              examples:
+                received: { $ref: '#/components/examples/ApplicationDocumentReceived' }
+        '400': { $ref: '#/components/responses/IdempotencyKeyRequired' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WrongState' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+
+  /v1/applications/{applicationId}/submit:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    post:
+      tags: [Applications]
+      operationId: submitApplication
+      summary: Send the application for approval
+      description: |
+        Permission `application.submit`. `DRAFT` to `IN_APPROVAL`. The completeness gate, never
+        overridden: every section the product asks for done, every required document stored, each
+        guarantor `PASSED` and consenting (409 `application_incomplete`, listing `missingItems`); the
+        security's counted value enough (Roan Capital: half the chattels' value covers principal and
+        interest; 409 `security_insufficient`). Then the terms and the product version are frozen (the
+        loan keeps them, JN-04 3h) and an approval engine request (`loan.application`) is opened: the
+        institution's chain (Roan Capital: the credit committee, two approvals), never the officer who
+        brought it. Approvers decide in the engine; the outcome shows here as `APPROVED`, `DECLINED` or
+        `RETURNED` (back to `DRAFT`).
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '202':
+          description: Sent for approval
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Application' }
+              examples:
+                inApproval: { $ref: '#/components/examples/ApplicationInApproval' }
+        '400': { $ref: '#/components/responses/IdempotencyKeyRequired' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Not complete, not enough security, or not a draft
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                application_incomplete: { $ref: '#/components/examples/ApplicationIncomplete' }
+                security_insufficient: { $ref: '#/components/examples/SecurityInsufficient' }
+                wrong_state: { $ref: '#/components/examples/ApplicationWrongState' }
+        '412': { $ref: '#/components/responses/StaleVersion' }
+        '428': { $ref: '#/components/responses/IfMatchRequired' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+
+  /v1/applications/{applicationId}/withdraw:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    post:
+      tags: [Applications]
+      operationId: withdrawApplication
+      summary: Withdraw the application before a decision
+      description: |
+        Permission `application.update`. From `DRAFT` or `IN_APPROVAL` (the engine's request is withdrawn
+        too) to `WITHDRAWN`, with a reason. Not after `APPROVED`: an approved offer lapses if not signed.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WithdrawApplication' }
+            examples:
+              reason: { $ref: '#/components/examples/WithdrawApplication' }
+      responses:
+        '200':
+          description: Withdrawn
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Application' }
+              examples:
+                withdrawn: { $ref: '#/components/examples/ApplicationWithdrawn' }
+        '400': { $ref: '#/components/responses/BadInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WrongState' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+
+  /v1/applications/{applicationId}/offer:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    get:
+      tags: [Offer]
+      operationId: getOffer
+      summary: The documents to generate and sign, from the approved terms
+      description: |
+        Permission `application.read`. Once `APPROVED` (409 `wrong_state` before). For each document (the
+        loan agreement, the KID acknowledgement, the chattels mortgage, a guarantee per guarantor): its
+        terms, who must sign it, and `termsCode`, a short code of the approved terms' hash that Odoo prints
+        on every page with the application's reference. Odoo generates the documents, which are signed on
+        paper outside the platform (decided 4 Dec, LQ-67) and uploaded through
+        `POST .../offer/signed-documents`. The offer lapses at `expiresAt` if not every copy is in.
+      responses:
+        '200':
+          description: The offer
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Offer' }
+              examples:
+                offer: { $ref: '#/components/examples/Offer' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WrongState' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /v1/applications/{applicationId}/offer/signed-documents:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    post:
+      tags: [Offer]
+      operationId: recordSignedDocument
+      summary: Record one signed copy and get its upload address
+      description: |
+        Permission `application.update`. The officer records who signed (name and capacity, as written on
+        the copy), the date signed and the code printed on it, and attests the signatures are there;
+        then PUTs the scan to `uploadUrl` and calls `.../documents/{documentId}/complete`. Refused: the
+        code is not the approved terms' (422 `terms_code_mismatch`); a signer the document needs is
+        missing (422 `signer_missing`); the offer has lapsed (409 `offer_lapsed`). `SIGNED` once every
+        document is stored. Lending can't check signatures on a scan: the person who approves the payout
+        sees the signed copies before releasing it (MF-11).
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RecordSignedDocument' }
+            examples:
+              agreement: { $ref: '#/components/examples/RecordSignedDocument' }
+      responses:
+        '201':
+          description: Where to send the scan
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DocumentUpload' }
+              examples:
+                upload: { $ref: '#/components/examples/SignedDocumentUpload' }
+        '400': { $ref: '#/components/responses/BadInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: The offer has lapsed, or the application is not approved
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                offer_lapsed: { $ref: '#/components/examples/OfferLapsed' }
+                wrong_state: { $ref: '#/components/examples/ApplicationWrongState' }
+        '422':
+          description: Not made from the approved terms, or a signer is missing
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                terms_code_mismatch: { $ref: '#/components/examples/TermsCodeMismatch' }
+                signer_missing: { $ref: '#/components/examples/SignerMissing' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+
 components:
   securitySchemes:
     staffToken:
@@ -581,7 +1776,7 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: |
-        A `staff`-realm access token with audience `lending-service`, obtained by token exchange
+        A `staff`-realm access token with audience `lending`, obtained by token exchange
         from the person's Odoo session. Tokens from any other realm (including `ops`) get 401.
 
   parameters:
@@ -608,7 +1803,7 @@ components:
       name: If-Match
       in: header
       required: true
-      description: The `ETag` from the last read of this client.
+      description: The `ETag` from the last read of this client, version or application.
       schema: { type: string }
       example: '"3"'
     Limit:
@@ -620,16 +1815,45 @@ components:
       in: query
       description: The `nextCursor` from the previous page, unchanged.
       schema: { type: string }
+    ProductId:
+      name: productId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    VersionId:
+      name: versionId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ApplicationId:
+      name: applicationId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    GuarantorId:
+      name: guarantorId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ItemId:
+      name: itemId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
 
   headers:
     ETag:
-      description: The client's version; send it back in `If-Match`.
+      description: The record's version; send it back in `If-Match`.
       schema: { type: string }
       example: '"1"'
     Location:
       description: The new client's address.
       schema: { type: string }
       example: /v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11
+    ApplicationLocation:
+      description: The new application's address.
+      schema: { type: string }
+      example: /v1/applications/2e4f6a8b-0c1d-4e2f-9a3b-4c5d6e7f8a90
     RetryAfter:
       description: Seconds to wait before trying again.
       schema: { type: integer }
@@ -637,7 +1861,7 @@ components:
 
   responses:
     Unauthenticated:
-      description: No token, or not a staff-realm token for `lending-service`
+      description: No token, or not a staff-realm token for `lending`
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -685,7 +1909,7 @@ components:
             wrong_state: { $ref: '#/components/examples/WrongState' }
             outside_working_hours: { $ref: '#/components/examples/OutsideWorkingHours' }
     NotFound:
-      description: No such client or document
+      description: No such record
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -715,19 +1939,27 @@ components:
           examples:
             invalid_cursor: { $ref: '#/components/examples/InvalidCursor' }
     WrongState:
-      description: The client's state doesn't allow this command now
+      description: The record's state doesn't allow this command now
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
           examples:
             wrong_state: { $ref: '#/components/examples/WrongState' }
     StaleVersion:
-      description: The client changed since your last read
+      description: The record changed since your last read
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
           examples:
             stale_version: { $ref: '#/components/examples/StaleVersion' }
+    LoanTermsRefused:
+      description: The amount is outside a limit (`limit` says which), or the term or frequency isn't one the product allows
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            amount_out_of_range: { $ref: '#/components/examples/AmountOutOfRange' }
+            term_not_allowed: { $ref: '#/components/examples/TermNotAllowed' }
     IfMatchRequired:
       description: The If-Match header is missing
       content:
@@ -780,6 +2012,21 @@ components:
         - request_not_supported
         - internal_error
         - dependency_unavailable
+        - client_not_active
+        - application_already_open
+        - amount_out_of_range
+        - term_not_allowed
+        - product_not_active
+        - guarantor_not_eligible
+        - phone_bound_to_borrower
+        - application_incomplete
+        - security_insufficient
+        - version_has_errors
+        - preview_required
+        - cbk_letter_required
+        - terms_code_mismatch
+        - signer_missing
+        - offer_lapsed
     Problem:
       type: object
       description: RFC 9457 problem details. Branch on `code`.
@@ -811,6 +2058,25 @@ components:
         attemptsLeft:
           type: integer
           description: With `code_incorrect`, how many more tries the code takes; 0 means it is now void
+        existingApplicationId:
+          type: string
+          format: uuid
+          description: With `application_already_open`, the open application
+        limit:
+          $ref: '#/components/schemas/LimitHit'
+          description: With `amount_out_of_range` and `security_insufficient`, the limit hit
+        missingItems:
+          type: array
+          items: { type: string }
+          description: With `application_incomplete`, the checklist items still to do
+        findings:
+          type: array
+          items: { $ref: '#/components/schemas/Finding' }
+          description: With `version_has_errors`, the errors
+        reason:
+          type: string
+          enum: [ACTIVE_BORROWER, GUARANTEES_AT_LIMIT]
+          description: With `guarantor_not_eligible`, why
     Address:
       type: object
       properties:
@@ -1050,6 +2316,658 @@ components:
       type: object
       additionalProperties: { type: string }
 
+    Money:
+      type: object
+      description: An amount and its currency. The amount is a decimal string with two places, never a float.
+      required: [amount, currency]
+      properties:
+        amount: { type: string, pattern: '^-?[0-9]+\.[0-9]{2}$', example: '10000.00' }
+        currency: { type: string, enum: [KES] }
+    Rate:
+      type: object
+      description: A rate always names its period (FS-1233); a number without one is refused.
+      required: [percent, per]
+      properties:
+        percent: { type: string, pattern: '^[0-9]+(\.[0-9]+)?$', example: '0.9' }
+        per: { type: string, enum: [DAY, WEEK, MONTH, YEAR, TERM] }
+    Band:
+      type: object
+      description: One band of a term that varies by loan amount. A term's bands cover its whole range, with no gap and no overlap.
+      required: [from, to]
+      properties:
+        from: { $ref: '#/components/schemas/Money' }
+        to: { $ref: '#/components/schemas/Money' }
+        amount: { $ref: '#/components/schemas/Money' }
+        percent: { type: string, description: A share of principal, instead of an amount }
+    Term:
+      type: object
+      required: [length, unit]
+      properties:
+        length: { type: integer, minimum: 1 }
+        unit: { type: string, enum: [DAY, WEEK, MONTH] }
+    RepaymentFrequency:
+      type: string
+      enum: [DAILY, WEEKLY, MONTHLY, AT_MATURITY]
+    Party:
+      type: string
+      enum: [BORROWER, INSTITUTION, THIRD_PARTY, TAX_AUTHORITY, PARTNER]
+    FeeTerm:
+      type: object
+      description: |
+        A charge of the product (product-versions §4 A, Fees; FS-1233): what it is, when it applies, how
+        much (an amount, a share, or bands), when it is taken, who pays and who receives it, and whether
+        excise duty applies on top.
+      required: [name, appliesTo, taken, payer, receiver]
+      properties:
+        name: { type: string, example: application }
+        label: { type: string, example: Application fee }
+        appliesTo: { type: string, enum: [EVERY_LOAN, FIRST_LOAN, REPEAT_LOAN, ONCE_PER_CLIENT] }
+        amount: { $ref: '#/components/schemas/Money' }
+        percentOfPrincipal: { type: [string, 'null'] }
+        bands: { type: array, items: { $ref: '#/components/schemas/Band' } }
+        taken: { type: string, enum: [UPFRONT, DEDUCTED_AT_DISBURSEMENT, IN_SCHEDULE] }
+        refundable: { type: boolean }
+        payer: { $ref: '#/components/schemas/Party' }
+        receiver: { $ref: '#/components/schemas/Party' }
+        receiverName: { type: [string, 'null'], description: 'For a third party: the registry, the insurer' }
+        exciseDuty: { type: boolean, description: Excise duty at the law's rate added on top }
+        atCost:
+          type: boolean
+          description: A third party's cost passed on at cost, shown apart from the APR (reg 59(2)(f)); false means a fee inside the APR
+    CollateralTerms:
+      type: object
+      properties:
+        required: { type: boolean }
+        types: { type: array, items: { type: string, enum: [CHATTELS, VEHICLE, LAND, DEPOSITS, GOODS_FINANCED, RECEIVABLES, SALARY] } }
+        countedShare: { type: string, description: 'The share of the valuation counted, for example 0.5' }
+        mustCover: { type: string, enum: [PRINCIPAL, PRINCIPAL_AND_INTEREST] }
+        loanToValuePercent: { type: [string, 'null'] }
+        neverTaken: { type: array, items: { type: string }, description: Items that may never be charged or taken (reg 30(1)(k)) }
+        registrationBelowIsADecision:
+          oneOf: [ { $ref: '#/components/schemas/Money' }, { type: 'null' } ]
+          description: Below this loan amount, whether to register the item is an approval decision
+        revalued: { type: string, enum: [EACH_REPEAT_LOAN, YEARLY, NEVER] }
+    GuarantorTerms:
+      type: object
+      properties:
+        minimum: { type: integer }
+        severalAllowed: { type: boolean }
+        guaranteesAtOnce: { type: integer, description: How many loans one person may guarantee at once }
+        mayBeBorrower: { type: boolean }
+        limit: { type: string, enum: [PRINCIPAL, PRINCIPAL_AND_INTEREST] }
+    ProductTerms:
+      type: object
+      description: |
+        Every term of the product, in the vocabulary of product-versions §4 (groups A, B and C). The shape
+        follows Biashara's typed draft; it is typed in full once the vocabulary's schema is agreed. While
+        drafting any term may be missing; `validate` lists what is.
+      properties:
+        amountLimits:
+          type: object
+          properties:
+            min: { $ref: '#/components/schemas/Money' }
+            max: { $ref: '#/components/schemas/Money' }
+        term:
+          type: object
+          properties:
+            allowed: { type: array, items: { $ref: '#/components/schemas/Term' } }
+        repaymentFrequency:
+          type: object
+          properties:
+            allowed: { type: array, items: { $ref: '#/components/schemas/RepaymentFrequency' }, description: 'More than one: chosen for each loan' }
+            firstDue: { type: string, enum: [DAY_AFTER_DISBURSEMENT, ONE_PERIOD_AFTER_DISBURSEMENT] }
+        interestMethod: { type: string, enum: [FLAT, REDUCING_EQUAL_INSTALMENTS, REDUCING_EQUAL_PRINCIPAL] }
+        interestRate: { $ref: '#/components/schemas/Rate' }
+        rateType: { type: string, enum: [FIXED, VARIABLE] }
+        rateByRiskClass: { type: boolean }
+        interestBasis: { type: string, enum: [ACTUAL_365, THIRTY_360] }
+        fees: { type: array, items: { $ref: '#/components/schemas/FeeTerm' } }
+        exciseDutyPercent: { type: string, example: '20' }
+        railChargesPaidBy: { $ref: '#/components/schemas/Party' }
+        grace: { type: object, properties: { days: { type: integer } } }
+        default:
+          type: object
+          description: When a loan is in default, starting the collection ladder and the guarantor's notice (lender-rules 2.12)
+          properties:
+            rule: { type: string, enum: [EACH_MISSED_INSTALMENT, DAYS_AFTER_LAST_DUE_DATE, DAY_FROM_DISBURSEMENT] }
+            days: { type: integer }
+        defaultInterest:
+          type: object
+          properties:
+            rate: { $ref: '#/components/schemas/Rate' }
+            base: { type: string, enum: [OVERDUE_INSTALMENTS, PRINCIPAL_OUTSTANDING] }
+            fromDayPastDue: { type: integer }
+        defaultPeriod: { type: object, properties: { daysPastDue: { type: integer } }, description: 'Non-performing after this many days past due, counted from the oldest unpaid due date (reg 57)' }
+        collateral: { $ref: '#/components/schemas/CollateralTerms' }
+        guarantors: { $ref: '#/components/schemas/GuarantorTerms' }
+        restructuringAllowed: { type: boolean }
+        holidayRule: { type: string, enum: [NEXT_WORKING_DAY, PREVIOUS_WORKING_DAY, NONE] }
+        roundingDecimals: { type: integer }
+        languages: { type: array, items: { type: string, enum: [en, sw] } }
+        whoMayBorrow: { type: array, items: { type: string, enum: [INDIVIDUALS, BUSINESSES] } }
+        affordability: { type: [string, 'null'], description: The rule from the credit policy (reg 25(2)(s)) }
+        coolingOff: { type: object, properties: { days: { type: integer }, onWithdrawal: { type: string } } }
+        limitsByTier:
+          type: array
+          items: { type: object, properties: { tier: { type: integer }, max: { $ref: '#/components/schemas/Money' } } }
+        limitGrowth:
+          type: object
+          properties:
+            percent: { type: string }
+            afterLoansRepaidInARow: { type: integer }
+            afterMonths: { type: integer }
+        loansAtOnce: { type: integer }
+        topUps: { type: boolean }
+        bureauLookup: { type: string, enum: [EVERY_APPLICATION, FIRST_LOAN, NONE] }
+        approval: { type: object, properties: { approvals: { type: integer }, by: { type: string } }, description: 'Group C. The chain itself is the approval engine''s mandates' }
+        documents: { type: array, items: { type: string }, description: The checklist, document catalogue types }
+        steps: { type: array, items: { type: string }, description: 'Checklist steps, for example HOUSE_VISIT' }
+        disbursement: { type: array, items: { type: string, enum: [BANK, MPESA] } }
+        cutOff: { type: object, properties: { noPayoutFrom: { type: string }, to: { type: string } } }
+        purposes: { type: object, properties: { list: { type: array, items: { type: string } }, rule: { type: [string, 'null'] } } }
+    ProductVersionState:
+      type: string
+      enum: [DRAFT, SUBMITTED, APPROVED, DECLINED, SCHEDULED, ACTIVE, SUPERSEDED]
+      description: |
+        DRAFT being written; SUBMITTED with the approval engine; APPROVED by two people, waiting for CBK's
+        letter or an effective date; DECLINED by an approver; SCHEDULED to take effect; ACTIVE for new
+        loans; SUPERSEDED by a newer active version, kept for the loans made under it.
+    ProductVersionAction:
+      type: string
+      enum: [update, validate, preview, submit, discard, record_cbk_approval, schedule]
+    PersonRef:
+      type: object
+      properties:
+        subject: { type: string, description: The person's staff-realm subject }
+        name: { type: string }
+    Approval:
+      type: object
+      properties:
+        by: { $ref: '#/components/schemas/PersonRef' }
+        at: { type: string, format: date-time }
+    ProductVersion:
+      type: object
+      required: [id, productId, productName, version, state, terms, actions, fetchedAt]
+      properties:
+        id: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        version: { type: integer }
+        state: { $ref: '#/components/schemas/ProductVersionState' }
+        terms: { $ref: '#/components/schemas/ProductTerms' }
+        draftedBy: { $ref: '#/components/schemas/PersonRef' }
+        previewedAt: { type: [string, 'null'], format: date-time, description: When the terms as they stand were last previewed }
+        hash: { type: [string, 'null'], description: 'The terms'' SHA-256, once submitted' }
+        approvalRequestId: { type: [string, 'null'], format: uuid }
+        approvals: { type: array, items: { $ref: '#/components/schemas/Approval' } }
+        cbkApprovalNeeded: { type: [boolean, 'null'], description: Known once validated; read from the terms changed since the version CBK last approved }
+        cbkLetter:
+          oneOf:
+            - type: object
+              properties:
+                reference: { type: string }
+                dated: { type: string, format: date }
+                documentId: { type: string, format: uuid }
+            - type: 'null'
+        effectiveFrom: { type: [string, 'null'], format: date }
+        activatedAt: { type: [string, 'null'], format: date-time }
+        actions: { type: array, items: { $ref: '#/components/schemas/ProductVersionAction' } }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        fetchedAt: { type: string, format: date-time }
+    VersionSummary:
+      type: object
+      required: [id, version, state]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: integer }
+        state: { $ref: '#/components/schemas/ProductVersionState' }
+        effectiveFrom: { type: [string, 'null'], format: date }
+        amountLimits: { type: object, properties: { min: { $ref: '#/components/schemas/Money' }, max: { $ref: '#/components/schemas/Money' } } }
+        terms: { type: array, items: { $ref: '#/components/schemas/Term' } }
+        interestRate: { $ref: '#/components/schemas/Rate' }
+    Product:
+      type: object
+      required: [id, name, versions, fetchedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        currentVersion: { oneOf: [ { $ref: '#/components/schemas/VersionSummary' }, { type: 'null' } ] }
+        versions: { type: array, items: { $ref: '#/components/schemas/VersionSummary' } }
+        fetchedAt: { type: string, format: date-time }
+    ProductSummary:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        currentVersion: { oneOf: [ { $ref: '#/components/schemas/VersionSummary' }, { type: 'null' } ] }
+        versionInProgress: { oneOf: [ { $ref: '#/components/schemas/VersionSummary' }, { type: 'null' } ] }
+    ProductPage:
+      type: object
+      required: [items, fetchedAt]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ProductSummary' } }
+        nextCursor: { type: [string, 'null'] }
+        fetchedAt: { type: string, format: date-time }
+    CreateProductVersion:
+      type: object
+      properties:
+        productId: { type: [string, 'null'], format: uuid, description: For the next version of a product }
+        productName: { type: [string, 'null'], maxLength: 100, description: For a new product }
+        copyOf: { type: [string, 'null'], format: uuid, description: A version whose terms to start from }
+        terms: { $ref: '#/components/schemas/ProductTerms' }
+    UpdateProductVersion:
+      type: object
+      properties:
+        terms: { $ref: '#/components/schemas/ProductTerms' }
+    Finding:
+      type: object
+      required: [severity, field, code]
+      properties:
+        severity: { type: string, enum: [ERROR, WARNING] }
+        field: { type: string, description: 'A path into terms, for example fees[1].bands' }
+        code:
+          type: string
+          enum: [term_missing, value_refused, rate_without_period, bands_gap, bands_overlap, never_term, default_period_beyond_regulation, default_after_non_performing]
+          description: |
+            never_term: a term no institution may set (a minimum interest period or any charge on early
+            repayment, reg 56(3), (4); default interest beyond the cap, reg 29). default_after_non_performing
+            is a warning: classification may come before collection (lender-rules 2.12)
+        message: { type: string, description: In English, for the form; translate by `code` }
+    Validation:
+      type: object
+      required: [valid, findings, cbkApprovalNeeded]
+      properties:
+        valid: { type: boolean, description: No errors; warnings allowed }
+        findings: { type: array, items: { $ref: '#/components/schemas/Finding' } }
+        cbkApprovalNeeded: { type: boolean }
+        cbkTermsChanged: { type: array, items: { type: string }, description: The price or credit terms changed from the version CBK last approved }
+    LoanTerms:
+      type: object
+      required: [amount, term, repaymentFrequency]
+      properties:
+        amount: { $ref: '#/components/schemas/Money' }
+        term: { $ref: '#/components/schemas/Term' }
+        repaymentFrequency: { $ref: '#/components/schemas/RepaymentFrequency' }
+    PreviewRequest:
+      type: object
+      properties:
+        samples: { type: array, maxItems: 10, items: { $ref: '#/components/schemas/LoanTerms' } }
+    Instalment:
+      type: object
+      properties:
+        number: { type: integer }
+        dueDate: { type: string, format: date }
+        principal: { $ref: '#/components/schemas/Money' }
+        interest: { $ref: '#/components/schemas/Money' }
+        fees: { $ref: '#/components/schemas/Money' }
+        total: { $ref: '#/components/schemas/Money' }
+    Charge:
+      type: object
+      properties:
+        name: { type: string }
+        label: { type: string }
+        amount: { $ref: '#/components/schemas/Money' }
+        exciseDuty: { $ref: '#/components/schemas/Money' }
+        taken: { type: string, enum: [UPFRONT, DEDUCTED_AT_DISBURSEMENT, IN_SCHEDULE] }
+        receiver: { $ref: '#/components/schemas/Party' }
+        insideApr: { type: boolean }
+    Quote:
+      type: object
+      required: [loan, instalments, totals, apr, fetchedAt]
+      properties:
+        productId: { type: string, format: uuid }
+        versionId: { type: string, format: uuid }
+        loan: { $ref: '#/components/schemas/LoanTerms' }
+        instalmentCount: { type: integer }
+        instalments: { type: array, items: { $ref: '#/components/schemas/Instalment' } }
+        charges: { type: array, items: { $ref: '#/components/schemas/Charge' } }
+        thirdPartyCosts: { type: array, items: { $ref: '#/components/schemas/Charge' }, description: At cost, outside the APR }
+        totals:
+          type: object
+          properties:
+            interest: { $ref: '#/components/schemas/Money' }
+            charges: { $ref: '#/components/schemas/Money' }
+            exciseDuty: { $ref: '#/components/schemas/Money' }
+            thirdPartyCosts: { $ref: '#/components/schemas/Money' }
+            totalRepayable: { $ref: '#/components/schemas/Money' }
+            totalCostOfCredit: { $ref: '#/components/schemas/Money' }
+            netPayout: { $ref: '#/components/schemas/Money' }
+        apr: { type: string, description: 'Percent a year, lender-rules 2.3''s method, one decimal' }
+        scheduleFrom: { type: string, enum: [FINERACT, LENDING], description: 'FINERACT for an active product; LENDING for a draft preview' }
+        fetchedAt: { type: string, format: date-time }
+    Kid:
+      type: object
+      description: 'The key information document''s content (lender-rules 2.3; regs 48, 52(3), 59)'
+      properties:
+        versionId: { type: string, format: uuid }
+        institution: { type: string }
+        productName: { type: string }
+        amountLimits: { type: object, properties: { min: { $ref: '#/components/schemas/Money' }, max: { $ref: '#/components/schemas/Money' } } }
+        terms: { type: array, items: { $ref: '#/components/schemas/Term' } }
+        interestRate: { $ref: '#/components/schemas/Rate' }
+        interestMethod: { type: string }
+        rateType: { type: string }
+        example: { $ref: '#/components/schemas/Quote' }
+        charges: { type: array, items: { $ref: '#/components/schemas/FeeTerm' } }
+        defaultInterest: { type: string }
+        cap: { type: string }
+        repaymentOrder: { type: string }
+        earlyRepayment: { type: string }
+        nonPerforming: { type: string }
+        bureau: { type: string }
+        collectionConduct: { type: string }
+        complaints: { type: string }
+        language: { type: string }
+    Preview:
+      type: object
+      required: [samples, kid, previewedAt]
+      properties:
+        samples: { type: array, items: { $ref: '#/components/schemas/Quote' } }
+        kid: { $ref: '#/components/schemas/Kid' }
+        previewedAt: { type: string, format: date-time }
+    RecordCbkApproval:
+      type: object
+      required: [reference, dated, documentId, effectiveFrom]
+      properties:
+        reference: { type: string, maxLength: 100 }
+        dated: { type: string, format: date }
+        documentId: { type: string, format: uuid, description: The letter, uploaded and STORED }
+        effectiveFrom: { type: string, format: date, description: Today or later }
+    ScheduleVersion:
+      type: object
+      required: [effectiveFrom]
+      properties:
+        effectiveFrom: { type: string, format: date }
+    QuoteRequest:
+      allOf:
+        - $ref: '#/components/schemas/LoanTerms'
+        - type: object
+          required: [productId]
+          properties:
+            productId: { type: string, format: uuid }
+            clientId: { type: [string, 'null'], format: uuid }
+    ApplicationState:
+      type: string
+      enum: [DRAFT, IN_APPROVAL, APPROVED, DECLINED, SIGNED, DISBURSED, WITHDRAWN, LAPSED]
+      description: |
+        DRAFT being captured (and after a return); IN_APPROVAL with the approval engine; APPROVED, the
+        documents to generate and sign; DECLINED; SIGNED, every signed copy stored; DISBURSED (later);
+        WITHDRAWN by the officer before a decision; LAPSED, a draft untouched 30 days or an offer not
+        signed in time.
+    ApplicationAction:
+      type: string
+      enum: [update, add_guarantor, add_collateral, request_document_upload, submit, withdraw, record_signed_document]
+    LimitHit:
+      type: object
+      properties:
+        kind: { type: string, enum: [PRODUCT_MIN, PRODUCT_MAX, TIER, CLIENT, SECURITY] }
+        amount: { $ref: '#/components/schemas/Money' }
+    CreateApplication:
+      allOf:
+        - $ref: '#/components/schemas/LoanTerms'
+        - type: object
+          required: [clientId, productId, purpose]
+          properties:
+            clientId: { type: string, format: uuid }
+            productId: { type: string, format: uuid, description: Its active version applies; fixed at submit }
+            purpose: { type: string, maxLength: 200, description: 'From the product''s list, or within its rule' }
+    UpdateApplication:
+      type: object
+      additionalProperties: false
+      properties:
+        amount: { $ref: '#/components/schemas/Money' }
+        term: { $ref: '#/components/schemas/Term' }
+        repaymentFrequency: { $ref: '#/components/schemas/RepaymentFrequency' }
+        purpose: { type: string, maxLength: 200 }
+    QuoteSummary:
+      type: object
+      properties:
+        instalment: { $ref: '#/components/schemas/Money' }
+        instalmentCount: { type: integer }
+        totalRepayable: { $ref: '#/components/schemas/Money' }
+        netPayout: { $ref: '#/components/schemas/Money' }
+        apr: { type: string }
+    VerificationOutcome:
+      type: string
+      enum: [RUNNING, REGISTER_UNAVAILABLE, CORRECTION_NEEDED, PASSED, HELD]
+      description: HELD shows nothing more (no tipping off); the application needs another guarantor
+    Guarantor:
+      type: object
+      required: [id, verification, consent]
+      properties:
+        id: { type: string, format: uuid }
+        firstName: { type: string }
+        middleName: { type: [string, 'null'] }
+        lastName: { type: string }
+        idType: { $ref: '#/components/schemas/IdType' }
+        idNumber: { type: string, description: Masked }
+        dateOfBirth: { type: string, description: Masked }
+        phone: { type: string, description: Masked }
+        relationship: { type: string }
+        verification:
+          type: object
+          properties:
+            outcome: { $ref: '#/components/schemas/VerificationOutcome' }
+            field: { type: [string, 'null'], description: 'With CORRECTION_NEEDED: names, idNumber or dateOfBirth' }
+        consent:
+          type: object
+          properties:
+            state: { type: string, enum: [NOT_ASKED, CODE_SENT, GIVEN] }
+            givenAt: { type: [string, 'null'], format: date-time }
+        guaranteeLimit: { $ref: '#/components/schemas/Money' }
+        actions:
+          type: array
+          items: { type: string, enum: [update, remove, send_consent_code, confirm_consent] }
+    CreateGuarantor:
+      type: object
+      additionalProperties: false
+      required: [firstName, lastName, idType, idNumber, dateOfBirth, phone, relationship, consentToChecks]
+      properties:
+        firstName: { type: string, maxLength: 100 }
+        middleName: { type: [string, 'null'], maxLength: 100 }
+        lastName: { type: string, maxLength: 100 }
+        idType: { $ref: '#/components/schemas/IdType' }
+        idNumber: { type: string, maxLength: 20 }
+        dateOfBirth: { type: string, format: date }
+        phone: { type: string, description: 'E.164; their own, never the borrower''s' }
+        relationship: { type: string, maxLength: 50, description: To the borrower }
+        consentToChecks: { type: boolean, description: The guarantor agreed to the identity checks. Must be true }
+    UpdateGuarantor:
+      type: object
+      additionalProperties: false
+      properties:
+        firstName: { type: string, maxLength: 100 }
+        middleName: { type: [string, 'null'], maxLength: 100 }
+        lastName: { type: string, maxLength: 100 }
+        idType: { $ref: '#/components/schemas/IdType' }
+        idNumber: { type: string, maxLength: 20 }
+        dateOfBirth: { type: string, format: date }
+        phone: { type: string }
+        relationship: { type: string, maxLength: 50 }
+    CollateralOwner:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [BORROWER, GUARANTOR] }
+        guarantorId: { type: [string, 'null'], format: uuid }
+    CollateralItem:
+      type: object
+      required: [id, type, description, estimatedValue, countedValue, owner]
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, enum: [CHATTELS, VEHICLE, LAND, DEPOSITS, GOODS_FINANCED, RECEIVABLES, SALARY] }
+        description: { type: string }
+        quantity: { type: integer }
+        estimatedValue: { $ref: '#/components/schemas/Money' }
+        countedValue: { $ref: '#/components/schemas/Money' }
+        keptAt: { type: string }
+        owner: { $ref: '#/components/schemas/CollateralOwner' }
+        evidence:
+          type: array
+          items: { type: object, properties: { documentId: { type: string, format: uuid }, documentType: { type: string }, state: { $ref: '#/components/schemas/DocumentState' } } }
+    CreateCollateralItem:
+      type: object
+      additionalProperties: false
+      required: [type, description, estimatedValue, owner]
+      properties:
+        type: { type: string, enum: [CHATTELS, VEHICLE, LAND, DEPOSITS, GOODS_FINANCED, RECEIVABLES, SALARY] }
+        description: { type: string, maxLength: 200 }
+        quantity: { type: integer, minimum: 1 }
+        estimatedValue: { $ref: '#/components/schemas/Money' }
+        keptAt: { type: string, maxLength: 200 }
+        owner: { $ref: '#/components/schemas/CollateralOwner' }
+    UpdateCollateralItem:
+      type: object
+      additionalProperties: false
+      properties:
+        description: { type: string, maxLength: 200 }
+        quantity: { type: integer, minimum: 1 }
+        estimatedValue: { $ref: '#/components/schemas/Money' }
+        keptAt: { type: string, maxLength: 200 }
+    Application:
+      type: object
+      required: [id, state, clientId, productId, loan, actions, checklist, createdAt, fetchedAt]
+      properties:
+        id: { type: string, format: uuid, description: Our application id; Fineract's loan external id later }
+        state: { $ref: '#/components/schemas/ApplicationState' }
+        clientId: { type: string, format: uuid }
+        client:
+          type: object
+          properties:
+            firstName: { type: string }
+            lastName: { type: string }
+            idNumber: { type: string, description: Masked }
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        versionId: { type: [string, 'null'], format: uuid, description: The version in force now; fixed at submit }
+        loan: { $ref: '#/components/schemas/LoanTerms' }
+        purpose: { type: string }
+        quote: { $ref: '#/components/schemas/QuoteSummary' }
+        guarantors: { type: array, items: { $ref: '#/components/schemas/Guarantor' } }
+        collateral: { type: array, items: { $ref: '#/components/schemas/CollateralItem' } }
+        security:
+          type: object
+          description: The pledged items' counted value against what the product says it must cover
+          properties:
+            counted: { $ref: '#/components/schemas/Money' }
+            needed: { $ref: '#/components/schemas/Money' }
+        checklist: { type: array, items: { $ref: '#/components/schemas/ChecklistItem' } }
+        approvalRequestId: { type: [string, 'null'], format: uuid }
+        decision:
+          oneOf:
+            - type: object
+              properties:
+                outcome: { type: string, enum: [APPROVED, DECLINED, RETURNED] }
+                at: { type: string, format: date-time }
+                comment: { type: [string, 'null'] }
+            - type: 'null'
+        offerExpiresAt: { type: [string, 'null'], format: date-time }
+        withdrawnReason: { type: [string, 'null'] }
+        createdBy: { $ref: '#/components/schemas/PersonRef' }
+        actions: { type: array, items: { $ref: '#/components/schemas/ApplicationAction' } }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        fetchedAt: { type: string, format: date-time }
+    ApplicationSummary:
+      type: object
+      required: [id, state]
+      properties:
+        id: { type: string, format: uuid }
+        state: { $ref: '#/components/schemas/ApplicationState' }
+        clientId: { type: string, format: uuid }
+        clientName: { type: string }
+        productName: { type: string }
+        amount: { $ref: '#/components/schemas/Money' }
+        createdBy: { $ref: '#/components/schemas/PersonRef' }
+        createdAt: { type: string, format: date-time }
+    ApplicationPage:
+      type: object
+      required: [items, fetchedAt]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ApplicationSummary' } }
+        nextCursor: { type: [string, 'null'] }
+        fetchedAt: { type: string, format: date-time }
+    RequestApplicationDocumentUpload:
+      type: object
+      required: [documentType, contentType]
+      properties:
+        documentType: { type: string, description: 'A checklist type, or collateral evidence (COLLATERAL_PHOTO, LOGBOOK, VALUATION_REPORT)' }
+        collateralItemId: { type: [string, 'null'], format: uuid }
+        contentType: { type: string, enum: [image/jpeg, image/png, application/pdf] }
+        sizeBytes: { type: integer }
+    WithdrawApplication:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, maxLength: 200 }
+    SignerRole:
+      type: string
+      enum: [BORROWER, GUARANTOR, LOAN_OFFICER, LEGAL_REPRESENTATIVE]
+    SignedDocumentKind:
+      type: string
+      enum: [LOAN_AGREEMENT, KID_ACKNOWLEDGEMENT, CHATTELS_MORTGAGE, GUARANTEE]
+    OfferDocument:
+      type: object
+      required: [kind, signers, terms]
+      properties:
+        kind: { $ref: '#/components/schemas/SignedDocumentKind' }
+        guarantorId: { type: [string, 'null'], format: uuid, description: For a GUARANTEE }
+        signers:
+          type: array
+          items:
+            type: object
+            properties:
+              role: { $ref: '#/components/schemas/SignerRole' }
+              name: { type: [string, 'null'], description: 'Known for the borrower, guarantors and the officer; the legal representative''s as written on the copy' }
+              guarantorId: { type: [string, 'null'], format: uuid }
+        terms:
+          type: object
+          description: What the document states, from the approved application
+          additionalProperties: true
+        signedCopy:
+          oneOf:
+            - type: object
+              properties:
+                documentId: { type: string, format: uuid }
+                state: { $ref: '#/components/schemas/DocumentState' }
+                signedOn: { type: string, format: date }
+            - type: 'null'
+    Offer:
+      type: object
+      required: [applicationId, termsCode, expiresAt, documents, fetchedAt]
+      properties:
+        applicationId: { type: string, format: uuid }
+        reference: { type: string, description: Printed on every page }
+        termsHash: { type: string, description: 'SHA-256 of the approved terms' }
+        termsCode: { type: string, description: 'Printed on every page; keyed back when the signed copy is recorded' }
+        expiresAt: { type: string, format: date-time }
+        documents: { type: array, items: { $ref: '#/components/schemas/OfferDocument' } }
+        fetchedAt: { type: string, format: date-time }
+    RecordSignedDocument:
+      type: object
+      additionalProperties: false
+      required: [kind, termsCode, signedOn, signers, officerAttests, contentType]
+      properties:
+        kind: { $ref: '#/components/schemas/SignedDocumentKind' }
+        guarantorId: { type: [string, 'null'], format: uuid, description: For a GUARANTEE }
+        termsCode: { type: string, description: As printed on the copy }
+        signedOn: { type: string, format: date }
+        signers:
+          type: array
+          items:
+            type: object
+            required: [role, name]
+            properties:
+              role: { $ref: '#/components/schemas/SignerRole' }
+              name: { type: string, maxLength: 200 }
+              capacity: { type: [string, 'null'], maxLength: 100, description: 'For the legal representative: their firm or title' }
+              guarantorId: { type: [string, 'null'], format: uuid }
+        officerAttests: { type: boolean, description: The officer has seen every required signature on the copy. Must be true }
+        contentType: { type: string, enum: [image/jpeg, image/png, application/pdf] }
+        sizeBytes: { type: integer }
+
   examples:
     CreateClient:
       value:
@@ -1270,7 +3188,7 @@ components:
       value: { idNumber: '12345670' }
 
     Unauthenticated:
-      value: { type: 'urn:kapu:problem:unauthenticated', title: Not signed in, status: 401, detail: "The token is missing, expired, or not a staff-realm token for lending-service.", instance: /v1/clients, code: unauthenticated, field: null, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+      value: { type: 'urn:kapu:problem:unauthenticated', title: Not signed in, status: 401, detail: "The token is missing, expired, or not a staff-realm token for lending.", instance: /v1/clients, code: unauthenticated, field: null, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
     NotPermitted:
       value: { type: 'urn:kapu:problem:not_permitted', title: Not permitted, status: 403, detail: "This person's roles do not include the permission client.create.", instance: /v1/clients, code: not_permitted, field: null, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
     NotFound:
@@ -1326,3 +3244,918 @@ components:
       value: { type: 'urn:kapu:problem:dependency_unavailable', title: A service lending needs is unavailable, status: 503, detail: "The identity service could not be reached or could not send the code. Retry shortly with the same Idempotency-Key.", instance: /v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification, code: dependency_unavailable, field: null, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
     InternalError:
       value: { type: 'urn:kapu:problem:internal_error', title: Something went wrong, status: 500, detail: "The service failed. Retry later; quote the traceId if it persists.", instance: /v1/clients, code: internal_error, field: null, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+
+    BiasharaTerms:
+      summary: Biashara as Roan Capital answered v0.9, illustrative where it has not answered
+      value:
+        amountLimits: { min: { amount: '3000.00', currency: KES }, max: { amount: '100000.00', currency: KES } }
+        term: { allowed: [ { length: 14, unit: DAY }, { length: 30, unit: DAY } ] }
+        repaymentFrequency: { allowed: [DAILY, WEEKLY], firstDue: DAY_AFTER_DISBURSEMENT }
+        interestMethod: FLAT
+        interestRate: { percent: '0.9', per: DAY }
+        rateType: FIXED
+        rateByRiskClass: false
+        interestBasis: ACTUAL_365
+        fees:
+          - { name: client_registration, label: Client registration, appliesTo: ONCE_PER_CLIENT, amount: { amount: '100.00', currency: KES }, taken: UPFRONT, refundable: false, payer: BORROWER, receiver: INSTITUTION, exciseDuty: false, atCost: false }
+          - name: application
+            label: Application fee
+            appliesTo: EVERY_LOAN
+            bands:
+              - { from: { amount: '3000.00', currency: KES }, to: { amount: '19999.99', currency: KES }, amount: { amount: '500.00', currency: KES } }
+              - { from: { amount: '20000.00', currency: KES }, to: { amount: '100000.00', currency: KES }, amount: { amount: '1000.00', currency: KES } }
+            taken: DEDUCTED_AT_DISBURSEMENT
+            refundable: false
+            payer: BORROWER
+            receiver: INSTITUTION
+            exciseDuty: true
+            atCost: false
+          - { name: remittance, label: Remittance, appliesTo: EVERY_LOAN, amount: { amount: '120.00', currency: KES }, taken: DEDUCTED_AT_DISBURSEMENT, refundable: false, payer: BORROWER, receiver: INSTITUTION, exciseDuty: false, atCost: false }
+          - name: chattels_mortgage
+            label: Chattels mortgage registration
+            appliesTo: EVERY_LOAN
+            bands:
+              - { from: { amount: '3000.00', currency: KES }, to: { amount: '5000.00', currency: KES }, amount: { amount: '0.00', currency: KES } }
+              - { from: { amount: '5000.01', currency: KES }, to: { amount: '9999.99', currency: KES }, amount: { amount: '500.00', currency: KES } }
+              - { from: { amount: '10000.00', currency: KES }, to: { amount: '100000.00', currency: KES }, amount: { amount: '1000.00', currency: KES } }
+            taken: DEDUCTED_AT_DISBURSEMENT
+            refundable: false
+            payer: BORROWER
+            receiver: THIRD_PARTY
+            receiverName: The collateral registry
+            exciseDuty: false
+            atCost: true
+        exciseDutyPercent: '20'
+        railChargesPaidBy: BORROWER
+        grace: { days: 0 }
+        default: { rule: DAY_FROM_DISBURSEMENT, days: 31 }
+        defaultInterest: { rate: { percent: '0.9', per: DAY }, base: OVERDUE_INSTALMENTS, fromDayPastDue: 1 }
+        defaultPeriod: { daysPastDue: 30 }
+        collateral:
+          required: true
+          types: [CHATTELS, VEHICLE]
+          countedShare: '0.5'
+          mustCover: PRINCIPAL_AND_INTEREST
+          loanToValuePercent: null
+          neverTaken: [Cooking items, Cutlery, Beds, Clothing, Fast-moving consumer stock]
+          registrationBelowIsADecision: { amount: '5000.00', currency: KES }
+          revalued: EACH_REPEAT_LOAN
+        guarantors: { minimum: 1, severalAllowed: true, guaranteesAtOnce: 1, mayBeBorrower: false, limit: PRINCIPAL_AND_INTEREST }
+        restructuringAllowed: true
+        holidayRule: NEXT_WORKING_DAY
+        roundingDecimals: 2
+        languages: [en]
+        whoMayBorrow: [INDIVIDUALS, BUSINESSES]
+        affordability: null
+        coolingOff: { days: 3, onWithdrawal: The money as received is returned; nothing is kept }
+        limitsByTier: [ { tier: 1, max: { amount: '100000.00', currency: KES } } ]
+        limitGrowth: { percent: '25', afterLoansRepaidInARow: 3, afterMonths: 3 }
+        loansAtOnce: 1
+        topUps: false
+        bureauLookup: NONE
+        approval: { approvals: 2, by: The credit committee }
+        documents: [ID_DOCUMENT, CLIENT_PHOTO, KRA_PIN_CERTIFICATE, MPESA_STATEMENT, BANK_STATEMENT]
+        steps: [HOUSE_VISIT]
+        disbursement: [BANK]
+        cutOff: { noPayoutFrom: '20:00', to: '08:00' }
+        purposes: { list: [], rule: Working capital only; never construction or expansion }
+    ProductPage:
+      value:
+        items:
+          - id: 7d2f1c3a-1b2c-4d5e-8f9a-0b1c2d3e4f50
+            name: Biashara
+            currentVersion: { id: 9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c41, version: 1, state: ACTIVE, effectiveFrom: '2026-12-07', amountLimits: { min: { amount: '3000.00', currency: KES }, max: { amount: '100000.00', currency: KES } }, terms: [ { length: 14, unit: DAY }, { length: 30, unit: DAY } ], interestRate: { percent: '0.9', per: DAY } }
+            versionInProgress: { id: 9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c42, version: 2, state: DRAFT, effectiveFrom: null, amountLimits: { min: { amount: '3000.00', currency: KES }, max: { amount: '100000.00', currency: KES } }, terms: [ { length: 14, unit: DAY }, { length: 30, unit: DAY } ], interestRate: { percent: '0.8', per: DAY } }
+        nextCursor: null
+        fetchedAt: '2026-12-08T08:00:00Z'
+    Product:
+      value:
+        id: 7d2f1c3a-1b2c-4d5e-8f9a-0b1c2d3e4f50
+        name: Biashara
+        currentVersion: { id: 9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c41, version: 1, state: ACTIVE, effectiveFrom: '2026-12-07', amountLimits: { min: { amount: '3000.00', currency: KES }, max: { amount: '100000.00', currency: KES } }, terms: [ { length: 14, unit: DAY }, { length: 30, unit: DAY } ], interestRate: { percent: '0.9', per: DAY } }
+        versions:
+          - { id: 9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c42, version: 2, state: DRAFT, effectiveFrom: null, amountLimits: { min: { amount: '3000.00', currency: KES }, max: { amount: '100000.00', currency: KES } }, terms: [ { length: 14, unit: DAY }, { length: 30, unit: DAY } ], interestRate: { percent: '0.8', per: DAY } }
+          - { id: 9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c41, version: 1, state: ACTIVE, effectiveFrom: '2026-12-07', amountLimits: { min: { amount: '3000.00', currency: KES }, max: { amount: '100000.00', currency: KES } }, terms: [ { length: 14, unit: DAY }, { length: 30, unit: DAY } ], interestRate: { percent: '0.9', per: DAY } }
+        fetchedAt: '2026-12-08T08:00:00Z'
+    CreateProductVersion:
+      value:
+        productId: 7d2f1c3a-1b2c-4d5e-8f9a-0b1c2d3e4f50
+        productName: null
+        copyOf: 9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c41
+    UpdateProductVersion:
+      summary: A lower rate, which needs CBK's letter
+      value:
+        terms: { interestRate: { percent: '0.8', per: DAY } }
+    ProductVersionDraft:
+      value:
+        id: 9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c42
+        productId: 7d2f1c3a-1b2c-4d5e-8f9a-0b1c2d3e4f50
+        productName: Biashara
+        version: 2
+        state: DRAFT
+        terms: { amountLimits: { min: { amount: '3000.00', currency: KES }, max: { amount: '100000.00', currency: KES } }, term: { allowed: [ { length: 14, unit: DAY }, { length: 30, unit: DAY } ] }, repaymentFrequency: { allowed: [DAILY, WEEKLY], firstDue: DAY_AFTER_DISBURSEMENT }, interestMethod: FLAT, interestRate: { percent: '0.8', per: DAY }, rateType: FIXED }
+        draftedBy: { subject: 2b1f0c9e-7a6d-4c5b-9e8f-1a2b3c4d5e60, name: Peter Kariuki }
+        previewedAt: null
+        hash: null
+        approvalRequestId: null
+        approvals: []
+        cbkApprovalNeeded: true
+        cbkLetter: null
+        effectiveFrom: null
+        activatedAt: null
+        actions: [update, validate, preview, discard]
+        createdAt: '2026-12-08T07:40:00Z'
+        updatedAt: '2026-12-08T07:52:10Z'
+        fetchedAt: '2026-12-08T07:52:10Z'
+    ProductVersionSubmitted:
+      value:
+        id: 9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c42
+        productId: 7d2f1c3a-1b2c-4d5e-8f9a-0b1c2d3e4f50
+        productName: Biashara
+        version: 2
+        state: SUBMITTED
+        terms: { interestRate: { percent: '0.8', per: DAY } }
+        draftedBy: { subject: 2b1f0c9e-7a6d-4c5b-9e8f-1a2b3c4d5e60, name: Peter Kariuki }
+        previewedAt: '2026-12-08T08:01:00Z'
+        hash: 3f1d9b0c6e2a7d48b5c1e9f0a2b4c6d8e0f1a3b5c7d9e1f3a5b7c9d1e3f5a7b9
+        approvalRequestId: 5d6e7f80-9a1b-4c2d-8e3f-4a5b6c7d8e9f
+        approvals: []
+        cbkApprovalNeeded: true
+        cbkLetter: null
+        effectiveFrom: null
+        activatedAt: null
+        actions: []
+        createdAt: '2026-12-08T07:40:00Z'
+        updatedAt: '2026-12-08T08:02:30Z'
+        fetchedAt: '2026-12-08T08:02:30Z'
+    ProductVersionApproved:
+      summary: Approved by two people; waiting for CBK's letter, since the rate changed
+      value:
+        id: 9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c42
+        productId: 7d2f1c3a-1b2c-4d5e-8f9a-0b1c2d3e4f50
+        productName: Biashara
+        version: 2
+        state: APPROVED
+        terms: { interestRate: { percent: '0.8', per: DAY } }
+        draftedBy: { subject: 2b1f0c9e-7a6d-4c5b-9e8f-1a2b3c4d5e60, name: Peter Kariuki }
+        previewedAt: '2026-12-08T08:01:00Z'
+        hash: 3f1d9b0c6e2a7d48b5c1e9f0a2b4c6d8e0f1a3b5c7d9e1f3a5b7c9d1e3f5a7b9
+        approvalRequestId: 5d6e7f80-9a1b-4c2d-8e3f-4a5b6c7d8e9f
+        approvals:
+          - { by: { subject: 4d3c2b1a-0f9e-4d8c-b7a6-5f4e3d2c1b0a, name: Grace Achieng }, at: '2026-12-08T10:15:00Z' }
+          - { by: { subject: 6f5e4d3c-2b1a-4f0e-9d8c-7b6a5f4e3d2c, name: Daniel Mutua }, at: '2026-12-08T11:40:00Z' }
+        cbkApprovalNeeded: true
+        cbkLetter: null
+        effectiveFrom: null
+        activatedAt: null
+        actions: [record_cbk_approval]
+        createdAt: '2026-12-08T07:40:00Z'
+        updatedAt: '2026-12-08T11:40:00Z'
+        fetchedAt: '2026-12-08T11:45:00Z'
+    ProductVersionScheduled:
+      value:
+        id: 9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c42
+        productId: 7d2f1c3a-1b2c-4d5e-8f9a-0b1c2d3e4f50
+        productName: Biashara
+        version: 2
+        state: SCHEDULED
+        terms: { interestRate: { percent: '0.8', per: DAY } }
+        draftedBy: { subject: 2b1f0c9e-7a6d-4c5b-9e8f-1a2b3c4d5e60, name: Peter Kariuki }
+        previewedAt: '2026-12-08T08:01:00Z'
+        hash: 3f1d9b0c6e2a7d48b5c1e9f0a2b4c6d8e0f1a3b5c7d9e1f3a5b7c9d1e3f5a7b9
+        approvalRequestId: 5d6e7f80-9a1b-4c2d-8e3f-4a5b6c7d8e9f
+        approvals:
+          - { by: { subject: 4d3c2b1a-0f9e-4d8c-b7a6-5f4e3d2c1b0a, name: Grace Achieng }, at: '2026-12-08T10:15:00Z' }
+          - { by: { subject: 6f5e4d3c-2b1a-4f0e-9d8c-7b6a5f4e3d2c, name: Daniel Mutua }, at: '2026-12-08T11:40:00Z' }
+        cbkApprovalNeeded: true
+        cbkLetter: { reference: CBK/NDTCP/2027/0142, dated: '2027-01-08', documentId: 7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d }
+        effectiveFrom: '2027-02-10'
+        activatedAt: null
+        actions: []
+        createdAt: '2026-12-08T07:40:00Z'
+        updatedAt: '2027-01-09T09:00:00Z'
+        fetchedAt: '2027-01-09T09:00:00Z'
+    ProductVersionActive:
+      value:
+        id: 9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c41
+        productId: 7d2f1c3a-1b2c-4d5e-8f9a-0b1c2d3e4f50
+        productName: Biashara
+        version: 1
+        state: ACTIVE
+        terms:
+          amountLimits: { min: { amount: '3000.00', currency: KES }, max: { amount: '100000.00', currency: KES } }
+          term: { allowed: [ { length: 14, unit: DAY }, { length: 30, unit: DAY } ] }
+          repaymentFrequency: { allowed: [DAILY, WEEKLY], firstDue: DAY_AFTER_DISBURSEMENT }
+          interestMethod: FLAT
+          interestRate: { percent: '0.9', per: DAY }
+          rateType: FIXED
+          rateByRiskClass: false
+          interestBasis: ACTUAL_365
+          fees:
+            - { name: client_registration, label: Client registration, appliesTo: ONCE_PER_CLIENT, amount: { amount: '100.00', currency: KES }, taken: UPFRONT, refundable: false, payer: BORROWER, receiver: INSTITUTION, exciseDuty: false, atCost: false }
+            - name: application
+              label: Application fee
+              appliesTo: EVERY_LOAN
+              bands:
+                - { from: { amount: '3000.00', currency: KES }, to: { amount: '19999.99', currency: KES }, amount: { amount: '500.00', currency: KES } }
+                - { from: { amount: '20000.00', currency: KES }, to: { amount: '100000.00', currency: KES }, amount: { amount: '1000.00', currency: KES } }
+              taken: DEDUCTED_AT_DISBURSEMENT
+              refundable: false
+              payer: BORROWER
+              receiver: INSTITUTION
+              exciseDuty: true
+              atCost: false
+            - { name: remittance, label: Remittance, appliesTo: EVERY_LOAN, amount: { amount: '120.00', currency: KES }, taken: DEDUCTED_AT_DISBURSEMENT, refundable: false, payer: BORROWER, receiver: INSTITUTION, exciseDuty: false, atCost: false }
+            - name: chattels_mortgage
+              label: Chattels mortgage registration
+              appliesTo: EVERY_LOAN
+              bands:
+                - { from: { amount: '3000.00', currency: KES }, to: { amount: '5000.00', currency: KES }, amount: { amount: '0.00', currency: KES } }
+                - { from: { amount: '5000.01', currency: KES }, to: { amount: '9999.99', currency: KES }, amount: { amount: '500.00', currency: KES } }
+                - { from: { amount: '10000.00', currency: KES }, to: { amount: '100000.00', currency: KES }, amount: { amount: '1000.00', currency: KES } }
+              taken: DEDUCTED_AT_DISBURSEMENT
+              refundable: false
+              payer: BORROWER
+              receiver: THIRD_PARTY
+              receiverName: The collateral registry
+              exciseDuty: false
+              atCost: true
+          exciseDutyPercent: '20'
+          railChargesPaidBy: BORROWER
+          grace: { days: 0 }
+          default: { rule: DAY_FROM_DISBURSEMENT, days: 31 }
+          defaultInterest: { rate: { percent: '0.9', per: DAY }, base: OVERDUE_INSTALMENTS, fromDayPastDue: 1 }
+          defaultPeriod: { daysPastDue: 30 }
+          collateral:
+            required: true
+            types: [CHATTELS, VEHICLE]
+            countedShare: '0.5'
+            mustCover: PRINCIPAL_AND_INTEREST
+            loanToValuePercent: null
+            neverTaken: [Cooking items, Cutlery, Beds, Clothing, Fast-moving consumer stock]
+            registrationBelowIsADecision: { amount: '5000.00', currency: KES }
+            revalued: EACH_REPEAT_LOAN
+          guarantors: { minimum: 1, severalAllowed: true, guaranteesAtOnce: 1, mayBeBorrower: false, limit: PRINCIPAL_AND_INTEREST }
+          restructuringAllowed: true
+          holidayRule: NEXT_WORKING_DAY
+          roundingDecimals: 2
+          languages: [en]
+          whoMayBorrow: [INDIVIDUALS, BUSINESSES]
+          affordability: null
+          coolingOff: { days: 3, onWithdrawal: The money as received is returned; nothing is kept }
+          limitsByTier: [ { tier: 1, max: { amount: '100000.00', currency: KES } } ]
+          limitGrowth: { percent: '25', afterLoansRepaidInARow: 3, afterMonths: 3 }
+          loansAtOnce: 1
+          topUps: false
+          bureauLookup: NONE
+          approval: { approvals: 2, by: The credit committee }
+          documents: [ID_DOCUMENT, CLIENT_PHOTO, KRA_PIN_CERTIFICATE, MPESA_STATEMENT, BANK_STATEMENT]
+          steps: [HOUSE_VISIT]
+          disbursement: [BANK]
+          cutOff: { noPayoutFrom: '20:00', to: '08:00' }
+          purposes: { list: [], rule: Working capital only; never construction or expansion }
+        draftedBy: { subject: 2b1f0c9e-7a6d-4c5b-9e8f-1a2b3c4d5e60, name: Peter Kariuki }
+        previewedAt: '2026-12-02T09:00:00Z'
+        hash: 8e2c4a6b0d1f3e5a7c9b1d3f5e7a9c1b3d5f7e9a1c3b5d7f9e1a3c5b7d9f1e3a
+        approvalRequestId: 1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d
+        approvals:
+          - { by: { subject: 4d3c2b1a-0f9e-4d8c-b7a6-5f4e3d2c1b0a, name: Grace Achieng }, at: '2026-12-03T10:00:00Z' }
+          - { by: { subject: 6f5e4d3c-2b1a-4f0e-9d8c-7b6a5f4e3d2c, name: Daniel Mutua }, at: '2026-12-03T12:00:00Z' }
+        cbkApprovalNeeded: true
+        cbkLetter: { reference: CBK/NDTCP/2026/0981, dated: '2026-12-04', documentId: 6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d }
+        effectiveFrom: '2026-12-07'
+        activatedAt: '2026-12-07T00:05:12Z'
+        actions: []
+        createdAt: '2026-12-02T08:00:00Z'
+        updatedAt: '2026-12-07T00:05:12Z'
+        fetchedAt: '2026-12-08T08:00:00Z'
+    ValidationFindings:
+      value:
+        valid: false
+        findings:
+          - { severity: ERROR, field: earlyRepayment.minimumInterestDays, code: never_term, message: 'A minimum interest period on early repayment is not allowed (reg 56(3), (4)).' }
+          - { severity: ERROR, field: 'fees[3].bands', code: bands_gap, message: 'The bands leave 5,000.00 to 5,000.01 uncovered.' }
+          - { severity: WARNING, field: default, code: default_after_non_performing, message: 'A loan can be non-performing before it is in default; classification may come before collection.' }
+        cbkApprovalNeeded: true
+        cbkTermsChanged: [interestRate]
+    ValidationClean:
+      value:
+        valid: true
+        findings: []
+        cbkApprovalNeeded: true
+        cbkTermsChanged: [interestRate]
+    PreviewRequest:
+      value:
+        samples:
+          - { amount: { amount: '10000.00', currency: KES }, term: { length: 30, unit: DAY }, repaymentFrequency: DAILY }
+    Quote:
+      summary: 'KES 10,000 over 30 days, daily: the schedule shortened here to its first two and last instalments'
+      value:
+        productId: 7d2f1c3a-1b2c-4d5e-8f9a-0b1c2d3e4f50
+        versionId: 9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c41
+        loan: { amount: { amount: '10000.00', currency: KES }, term: { length: 30, unit: DAY }, repaymentFrequency: DAILY }
+        instalmentCount: 30
+        instalments:
+          - { number: 1, dueDate: '2026-12-08', principal: { amount: '333.33', currency: KES }, interest: { amount: '90.00', currency: KES }, fees: { amount: '0.00', currency: KES }, total: { amount: '423.33', currency: KES } }
+          - { number: 2, dueDate: '2026-12-09', principal: { amount: '333.33', currency: KES }, interest: { amount: '90.00', currency: KES }, fees: { amount: '0.00', currency: KES }, total: { amount: '423.33', currency: KES } }
+          - { number: 30, dueDate: '2027-01-06', principal: { amount: '333.43', currency: KES }, interest: { amount: '90.00', currency: KES }, fees: { amount: '0.00', currency: KES }, total: { amount: '423.43', currency: KES } }
+        charges:
+          - { name: application, label: Application fee, amount: { amount: '500.00', currency: KES }, exciseDuty: { amount: '100.00', currency: KES }, taken: DEDUCTED_AT_DISBURSEMENT, receiver: INSTITUTION, insideApr: true }
+          - { name: remittance, label: Remittance, amount: { amount: '120.00', currency: KES }, exciseDuty: { amount: '0.00', currency: KES }, taken: DEDUCTED_AT_DISBURSEMENT, receiver: INSTITUTION, insideApr: true }
+        thirdPartyCosts:
+          - { name: chattels_mortgage, label: Chattels mortgage registration, amount: { amount: '1000.00', currency: KES }, exciseDuty: { amount: '0.00', currency: KES }, taken: DEDUCTED_AT_DISBURSEMENT, receiver: THIRD_PARTY, insideApr: false }
+        totals:
+          interest: { amount: '2700.00', currency: KES }
+          charges: { amount: '620.00', currency: KES }
+          exciseDuty: { amount: '100.00', currency: KES }
+          thirdPartyCosts: { amount: '1000.00', currency: KES }
+          totalRepayable: { amount: '12700.00', currency: KES }
+          totalCostOfCredit: { amount: '3420.00', currency: KES }
+          netPayout: { amount: '8280.00', currency: KES }
+        apr: '241116.0'
+        scheduleFrom: FINERACT
+        fetchedAt: '2026-12-08T08:10:00Z'
+    Kid:
+      value:
+        versionId: 9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c41
+        institution: Roan Capital (illustrative)
+        productName: Biashara
+        amountLimits: { min: { amount: '3000.00', currency: KES }, max: { amount: '100000.00', currency: KES } }
+        terms: [ { length: 14, unit: DAY }, { length: 30, unit: DAY } ]
+        interestRate: { percent: '0.9', per: DAY }
+        interestMethod: Flat, on the amount borrowed
+        rateType: Fixed for the life of the loan
+        example:
+          productId: 7d2f1c3a-1b2c-4d5e-8f9a-0b1c2d3e4f50
+          versionId: 9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c41
+          loan: { amount: { amount: '10000.00', currency: KES }, term: { length: 30, unit: DAY }, repaymentFrequency: DAILY }
+          instalmentCount: 30
+          instalments:
+            - { number: 1, dueDate: '2026-12-08', principal: { amount: '333.33', currency: KES }, interest: { amount: '90.00', currency: KES }, fees: { amount: '0.00', currency: KES }, total: { amount: '423.33', currency: KES } }
+            - { number: 2, dueDate: '2026-12-09', principal: { amount: '333.33', currency: KES }, interest: { amount: '90.00', currency: KES }, fees: { amount: '0.00', currency: KES }, total: { amount: '423.33', currency: KES } }
+            - { number: 30, dueDate: '2027-01-06', principal: { amount: '333.43', currency: KES }, interest: { amount: '90.00', currency: KES }, fees: { amount: '0.00', currency: KES }, total: { amount: '423.43', currency: KES } }
+          charges:
+            - { name: application, label: Application fee, amount: { amount: '500.00', currency: KES }, exciseDuty: { amount: '100.00', currency: KES }, taken: DEDUCTED_AT_DISBURSEMENT, receiver: INSTITUTION, insideApr: true }
+            - { name: remittance, label: Remittance, amount: { amount: '120.00', currency: KES }, exciseDuty: { amount: '0.00', currency: KES }, taken: DEDUCTED_AT_DISBURSEMENT, receiver: INSTITUTION, insideApr: true }
+          thirdPartyCosts:
+            - { name: chattels_mortgage, label: Chattels mortgage registration, amount: { amount: '1000.00', currency: KES }, exciseDuty: { amount: '0.00', currency: KES }, taken: DEDUCTED_AT_DISBURSEMENT, receiver: THIRD_PARTY, insideApr: false }
+          totals:
+            interest: { amount: '2700.00', currency: KES }
+            charges: { amount: '620.00', currency: KES }
+            exciseDuty: { amount: '100.00', currency: KES }
+            thirdPartyCosts: { amount: '1000.00', currency: KES }
+            totalRepayable: { amount: '12700.00', currency: KES }
+            totalCostOfCredit: { amount: '3420.00', currency: KES }
+            netPayout: { amount: '8280.00', currency: KES }
+          apr: '241116.0'
+          scheduleFrom: FINERACT
+          fetchedAt: '2026-12-08T08:10:00Z'
+        charges:
+          - { name: client_registration, label: Client registration, appliesTo: ONCE_PER_CLIENT, amount: { amount: '100.00', currency: KES }, taken: UPFRONT, refundable: false, payer: BORROWER, receiver: INSTITUTION, exciseDuty: false, atCost: false }
+          - name: application
+            label: Application fee
+            appliesTo: EVERY_LOAN
+            bands:
+              - { from: { amount: '3000.00', currency: KES }, to: { amount: '19999.99', currency: KES }, amount: { amount: '500.00', currency: KES } }
+              - { from: { amount: '20000.00', currency: KES }, to: { amount: '100000.00', currency: KES }, amount: { amount: '1000.00', currency: KES } }
+            taken: DEDUCTED_AT_DISBURSEMENT
+            refundable: false
+            payer: BORROWER
+            receiver: INSTITUTION
+            exciseDuty: true
+            atCost: false
+          - { name: remittance, label: Remittance, appliesTo: EVERY_LOAN, amount: { amount: '120.00', currency: KES }, taken: DEDUCTED_AT_DISBURSEMENT, refundable: false, payer: BORROWER, receiver: INSTITUTION, exciseDuty: false, atCost: false }
+          - name: chattels_mortgage
+            label: Chattels mortgage registration
+            appliesTo: EVERY_LOAN
+            bands:
+              - { from: { amount: '3000.00', currency: KES }, to: { amount: '5000.00', currency: KES }, amount: { amount: '0.00', currency: KES } }
+              - { from: { amount: '5000.01', currency: KES }, to: { amount: '9999.99', currency: KES }, amount: { amount: '500.00', currency: KES } }
+              - { from: { amount: '10000.00', currency: KES }, to: { amount: '100000.00', currency: KES }, amount: { amount: '1000.00', currency: KES } }
+            taken: DEDUCTED_AT_DISBURSEMENT
+            refundable: false
+            payer: BORROWER
+            receiver: THIRD_PARTY
+            receiverName: The collateral registry
+            exciseDuty: false
+            atCost: true
+        defaultInterest: 0.9% a day on each instalment in arrears, from the day after it was missed
+        cap: Once a loan is non-performing, what can be recovered is capped at the principal then owing, interest up to that principal, and reasonable recovery costs (reg 29)
+        repaymentOrder: Each payment goes to principal due, then fees and charges, then interest (reg 56)
+        earlyRepayment: Repay early at any time, in whole or part, without any charge; interest only to the day you repay
+        nonPerforming: More than 30 days past the oldest unpaid due date
+        bureau: Not reported to a credit bureau yet; you will be told before any listing
+        collectionConduct: Only you and your guarantor are contacted, 08:00 to 18:00, Monday to Saturday, never on public holidays
+        complaints: At any branch, by phone or email; you may also complain to the Central Bank of Kenya
+        language: en
+    Preview:
+      value:
+        samples:
+          -
+            productId: 7d2f1c3a-1b2c-4d5e-8f9a-0b1c2d3e4f50
+            versionId: 9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c41
+            loan: { amount: { amount: '10000.00', currency: KES }, term: { length: 30, unit: DAY }, repaymentFrequency: DAILY }
+            instalmentCount: 30
+            instalments:
+              - { number: 1, dueDate: '2026-12-08', principal: { amount: '333.33', currency: KES }, interest: { amount: '90.00', currency: KES }, fees: { amount: '0.00', currency: KES }, total: { amount: '423.33', currency: KES } }
+              - { number: 2, dueDate: '2026-12-09', principal: { amount: '333.33', currency: KES }, interest: { amount: '90.00', currency: KES }, fees: { amount: '0.00', currency: KES }, total: { amount: '423.33', currency: KES } }
+              - { number: 30, dueDate: '2027-01-06', principal: { amount: '333.43', currency: KES }, interest: { amount: '90.00', currency: KES }, fees: { amount: '0.00', currency: KES }, total: { amount: '423.43', currency: KES } }
+            charges:
+              - { name: application, label: Application fee, amount: { amount: '500.00', currency: KES }, exciseDuty: { amount: '100.00', currency: KES }, taken: DEDUCTED_AT_DISBURSEMENT, receiver: INSTITUTION, insideApr: true }
+              - { name: remittance, label: Remittance, amount: { amount: '120.00', currency: KES }, exciseDuty: { amount: '0.00', currency: KES }, taken: DEDUCTED_AT_DISBURSEMENT, receiver: INSTITUTION, insideApr: true }
+            thirdPartyCosts:
+              - { name: chattels_mortgage, label: Chattels mortgage registration, amount: { amount: '1000.00', currency: KES }, exciseDuty: { amount: '0.00', currency: KES }, taken: DEDUCTED_AT_DISBURSEMENT, receiver: THIRD_PARTY, insideApr: false }
+            totals:
+              interest: { amount: '2700.00', currency: KES }
+              charges: { amount: '620.00', currency: KES }
+              exciseDuty: { amount: '100.00', currency: KES }
+              thirdPartyCosts: { amount: '1000.00', currency: KES }
+              totalRepayable: { amount: '12700.00', currency: KES }
+              totalCostOfCredit: { amount: '3420.00', currency: KES }
+              netPayout: { amount: '8280.00', currency: KES }
+            apr: '241116.0'
+            scheduleFrom: FINERACT
+            fetchedAt: '2026-12-08T08:10:00Z'
+        kid:
+          versionId: 9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c41
+          institution: Roan Capital (illustrative)
+          productName: Biashara
+          amountLimits: { min: { amount: '3000.00', currency: KES }, max: { amount: '100000.00', currency: KES } }
+          terms: [ { length: 14, unit: DAY }, { length: 30, unit: DAY } ]
+          interestRate: { percent: '0.9', per: DAY }
+          interestMethod: Flat, on the amount borrowed
+          rateType: Fixed for the life of the loan
+          example:
+            productId: 7d2f1c3a-1b2c-4d5e-8f9a-0b1c2d3e4f50
+            versionId: 9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c41
+            loan: { amount: { amount: '10000.00', currency: KES }, term: { length: 30, unit: DAY }, repaymentFrequency: DAILY }
+            instalmentCount: 30
+            instalments:
+              - { number: 1, dueDate: '2026-12-08', principal: { amount: '333.33', currency: KES }, interest: { amount: '90.00', currency: KES }, fees: { amount: '0.00', currency: KES }, total: { amount: '423.33', currency: KES } }
+              - { number: 2, dueDate: '2026-12-09', principal: { amount: '333.33', currency: KES }, interest: { amount: '90.00', currency: KES }, fees: { amount: '0.00', currency: KES }, total: { amount: '423.33', currency: KES } }
+              - { number: 30, dueDate: '2027-01-06', principal: { amount: '333.43', currency: KES }, interest: { amount: '90.00', currency: KES }, fees: { amount: '0.00', currency: KES }, total: { amount: '423.43', currency: KES } }
+            charges:
+              - { name: application, label: Application fee, amount: { amount: '500.00', currency: KES }, exciseDuty: { amount: '100.00', currency: KES }, taken: DEDUCTED_AT_DISBURSEMENT, receiver: INSTITUTION, insideApr: true }
+              - { name: remittance, label: Remittance, amount: { amount: '120.00', currency: KES }, exciseDuty: { amount: '0.00', currency: KES }, taken: DEDUCTED_AT_DISBURSEMENT, receiver: INSTITUTION, insideApr: true }
+            thirdPartyCosts:
+              - { name: chattels_mortgage, label: Chattels mortgage registration, amount: { amount: '1000.00', currency: KES }, exciseDuty: { amount: '0.00', currency: KES }, taken: DEDUCTED_AT_DISBURSEMENT, receiver: THIRD_PARTY, insideApr: false }
+            totals:
+              interest: { amount: '2700.00', currency: KES }
+              charges: { amount: '620.00', currency: KES }
+              exciseDuty: { amount: '100.00', currency: KES }
+              thirdPartyCosts: { amount: '1000.00', currency: KES }
+              totalRepayable: { amount: '12700.00', currency: KES }
+              totalCostOfCredit: { amount: '3420.00', currency: KES }
+              netPayout: { amount: '8280.00', currency: KES }
+            apr: '241116.0'
+            scheduleFrom: FINERACT
+            fetchedAt: '2026-12-08T08:10:00Z'
+          charges:
+            - { name: client_registration, label: Client registration, appliesTo: ONCE_PER_CLIENT, amount: { amount: '100.00', currency: KES }, taken: UPFRONT, refundable: false, payer: BORROWER, receiver: INSTITUTION, exciseDuty: false, atCost: false }
+            - name: application
+              label: Application fee
+              appliesTo: EVERY_LOAN
+              bands:
+                - { from: { amount: '3000.00', currency: KES }, to: { amount: '19999.99', currency: KES }, amount: { amount: '500.00', currency: KES } }
+                - { from: { amount: '20000.00', currency: KES }, to: { amount: '100000.00', currency: KES }, amount: { amount: '1000.00', currency: KES } }
+              taken: DEDUCTED_AT_DISBURSEMENT
+              refundable: false
+              payer: BORROWER
+              receiver: INSTITUTION
+              exciseDuty: true
+              atCost: false
+            - { name: remittance, label: Remittance, appliesTo: EVERY_LOAN, amount: { amount: '120.00', currency: KES }, taken: DEDUCTED_AT_DISBURSEMENT, refundable: false, payer: BORROWER, receiver: INSTITUTION, exciseDuty: false, atCost: false }
+            - name: chattels_mortgage
+              label: Chattels mortgage registration
+              appliesTo: EVERY_LOAN
+              bands:
+                - { from: { amount: '3000.00', currency: KES }, to: { amount: '5000.00', currency: KES }, amount: { amount: '0.00', currency: KES } }
+                - { from: { amount: '5000.01', currency: KES }, to: { amount: '9999.99', currency: KES }, amount: { amount: '500.00', currency: KES } }
+                - { from: { amount: '10000.00', currency: KES }, to: { amount: '100000.00', currency: KES }, amount: { amount: '1000.00', currency: KES } }
+              taken: DEDUCTED_AT_DISBURSEMENT
+              refundable: false
+              payer: BORROWER
+              receiver: THIRD_PARTY
+              receiverName: The collateral registry
+              exciseDuty: false
+              atCost: true
+          defaultInterest: 0.9% a day on each instalment in arrears, from the day after it was missed
+          cap: Once a loan is non-performing, what can be recovered is capped at the principal then owing, interest up to that principal, and reasonable recovery costs (reg 29)
+          repaymentOrder: Each payment goes to principal due, then fees and charges, then interest (reg 56)
+          earlyRepayment: Repay early at any time, in whole or part, without any charge; interest only to the day you repay
+          nonPerforming: More than 30 days past the oldest unpaid due date
+          bureau: Not reported to a credit bureau yet; you will be told before any listing
+          collectionConduct: Only you and your guarantor are contacted, 08:00 to 18:00, Monday to Saturday, never on public holidays
+          complaints: At any branch, by phone or email; you may also complain to the Central Bank of Kenya
+          language: en
+        previewedAt: '2026-12-08T08:01:00Z'
+    RequestCbkLetterUpload:
+      value: { documentType: CBK_APPROVAL_LETTER, contentType: application/pdf, sizeBytes: 210344 }
+    CbkLetterUpload:
+      value:
+        documentId: 7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d
+        uploadUrl: https://vault.example.invalid/uploads/7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d?token=example
+        uploadExpiresAt: '2027-01-09T08:45:00Z'
+    CbkLetterReceived:
+      value: { id: 7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d, documentType: CBK_APPROVAL_LETTER, state: RECEIVED, rejectedReason: null, countsTowardsChecklist: false, updatedAt: '2027-01-09T08:41:00Z' }
+    RecordCbkApproval:
+      value: { reference: CBK/NDTCP/2027/0142, dated: '2027-01-08', documentId: 7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d, effectiveFrom: '2027-02-10' }
+    ScheduleVersion:
+      value: { effectiveFrom: '2027-01-15' }
+    QuoteRequest:
+      value:
+        productId: 7d2f1c3a-1b2c-4d5e-8f9a-0b1c2d3e4f50
+        clientId: 0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11
+        amount: { amount: '10000.00', currency: KES }
+        term: { length: 30, unit: DAY }
+        repaymentFrequency: DAILY
+    CreateApplication:
+      value:
+        clientId: 0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11
+        productId: 7d2f1c3a-1b2c-4d5e-8f9a-0b1c2d3e4f50
+        amount: { amount: '10000.00', currency: KES }
+        term: { length: 30, unit: DAY }
+        repaymentFrequency: DAILY
+        purpose: Stock for the grocery
+    UpdateApplication:
+      value:
+        amount: { amount: '8000.00', currency: KES }
+    ApplicationDraft:
+      value:
+        id: 2e4f6a8b-0c1d-4e2f-9a3b-4c5d6e7f8a90
+        state: DRAFT
+        clientId: 0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11
+        client: { firstName: Amani, lastName: Otieno, idNumber: •••••670 }
+        productId: 7d2f1c3a-1b2c-4d5e-8f9a-0b1c2d3e4f50
+        productName: Biashara
+        versionId: 9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c41
+        loan: { amount: { amount: '10000.00', currency: KES }, term: { length: 30, unit: DAY }, repaymentFrequency: DAILY }
+        purpose: Stock for the grocery
+        quote: { instalment: { amount: '423.33', currency: KES }, instalmentCount: 30, totalRepayable: { amount: '12700.00', currency: KES }, netPayout: { amount: '8280.00', currency: KES }, apr: '241116.0' }
+        guarantors: []
+        collateral: []
+        security: { counted: { amount: '0.00', currency: KES }, needed: { amount: '12700.00', currency: KES } }
+        checklist:
+          - { item: guarantors, required: true, done: false }
+          - { item: collateral, required: true, done: false }
+          - { item: 'document:MPESA_STATEMENT', required: true, done: false }
+          - { item: 'document:BANK_STATEMENT', required: true, done: false }
+          - { item: 'step:HOUSE_VISIT', required: true, done: false }
+        approvalRequestId: null
+        decision: null
+        offerExpiresAt: null
+        withdrawnReason: null
+        createdBy: { subject: 9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b, name: Faith Njeri }
+        actions: [update, add_guarantor, add_collateral, request_document_upload, withdraw]
+        createdAt: '2026-12-08T08:12:00Z'
+        updatedAt: '2026-12-08T08:12:00Z'
+        fetchedAt: '2026-12-08T08:12:00Z'
+    ApplicationInApproval:
+      value:
+        id: 2e4f6a8b-0c1d-4e2f-9a3b-4c5d6e7f8a90
+        state: IN_APPROVAL
+        clientId: 0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11
+        client: { firstName: Amani, lastName: Otieno, idNumber: •••••670 }
+        productId: 7d2f1c3a-1b2c-4d5e-8f9a-0b1c2d3e4f50
+        productName: Biashara
+        versionId: 9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c41
+        loan: { amount: { amount: '10000.00', currency: KES }, term: { length: 30, unit: DAY }, repaymentFrequency: DAILY }
+        purpose: Stock for the grocery
+        quote: { instalment: { amount: '423.33', currency: KES }, instalmentCount: 30, totalRepayable: { amount: '12700.00', currency: KES }, netPayout: { amount: '8280.00', currency: KES }, apr: '241116.0' }
+        guarantors:
+          -
+            id: 8c9d0e1f-2a3b-4c4d-9e5f-6a7b8c9d0e12
+            firstName: Zawadi
+            middleName: null
+            lastName: Kamau
+            idType: NATIONAL_ID
+            idNumber: •••••781
+            dateOfBirth: ••••-••-••
+            phone: •••••222
+            relationship: Business neighbour
+            verification: { outcome: PASSED, field: null }
+            consent: { state: GIVEN, givenAt: '2026-12-08T08:55:00Z' }
+            guaranteeLimit: { amount: '12700.00', currency: KES }
+            actions: [remove]
+        collateral:
+          -
+            id: 1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b
+            type: CHATTELS
+            description: Double-door display fridge
+            quantity: 1
+            estimatedValue: { amount: '28000.00', currency: KES }
+            countedValue: { amount: '14000.00', currency: KES }
+            keptAt: The grocery, Mwiki Road
+            owner: { kind: BORROWER, guarantorId: null }
+            evidence:
+              - { documentId: 0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d, documentType: COLLATERAL_PHOTO, state: STORED }
+        security: { counted: { amount: '14000.00', currency: KES }, needed: { amount: '12700.00', currency: KES } }
+        checklist:
+          - { item: guarantors, required: true, done: true }
+          - { item: collateral, required: true, done: true }
+          - { item: 'document:MPESA_STATEMENT', required: true, done: true }
+          - { item: 'document:BANK_STATEMENT', required: true, done: true }
+          - { item: 'step:HOUSE_VISIT', required: true, done: true }
+        approvalRequestId: 3b4c5d6e-7f80-4a1b-9c2d-3e4f5a6b7c8d
+        decision: null
+        offerExpiresAt: null
+        withdrawnReason: null
+        createdBy: { subject: 9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b, name: Faith Njeri }
+        actions: [withdraw]
+        createdAt: '2026-12-08T08:12:00Z'
+        updatedAt: '2026-12-08T09:30:00Z'
+        fetchedAt: '2026-12-08T09:30:00Z'
+    ApplicationApproved:
+      value:
+        id: 2e4f6a8b-0c1d-4e2f-9a3b-4c5d6e7f8a90
+        state: APPROVED
+        clientId: 0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11
+        client: { firstName: Amani, lastName: Otieno, idNumber: •••••670 }
+        productId: 7d2f1c3a-1b2c-4d5e-8f9a-0b1c2d3e4f50
+        productName: Biashara
+        versionId: 9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c41
+        loan: { amount: { amount: '10000.00', currency: KES }, term: { length: 30, unit: DAY }, repaymentFrequency: DAILY }
+        purpose: Stock for the grocery
+        quote: { instalment: { amount: '423.33', currency: KES }, instalmentCount: 30, totalRepayable: { amount: '12700.00', currency: KES }, netPayout: { amount: '8280.00', currency: KES }, apr: '241116.0' }
+        guarantors:
+          -
+            id: 8c9d0e1f-2a3b-4c4d-9e5f-6a7b8c9d0e12
+            firstName: Zawadi
+            middleName: null
+            lastName: Kamau
+            idType: NATIONAL_ID
+            idNumber: •••••781
+            dateOfBirth: ••••-••-••
+            phone: •••••222
+            relationship: Business neighbour
+            verification: { outcome: PASSED, field: null }
+            consent: { state: GIVEN, givenAt: '2026-12-08T08:55:00Z' }
+            guaranteeLimit: { amount: '12700.00', currency: KES }
+            actions: [remove]
+        collateral:
+          -
+            id: 1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b
+            type: CHATTELS
+            description: Double-door display fridge
+            quantity: 1
+            estimatedValue: { amount: '28000.00', currency: KES }
+            countedValue: { amount: '14000.00', currency: KES }
+            keptAt: The grocery, Mwiki Road
+            owner: { kind: BORROWER, guarantorId: null }
+            evidence:
+              - { documentId: 0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d, documentType: COLLATERAL_PHOTO, state: STORED }
+        security: { counted: { amount: '14000.00', currency: KES }, needed: { amount: '12700.00', currency: KES } }
+        checklist:
+          - { item: guarantors, required: true, done: true }
+          - { item: collateral, required: true, done: true }
+          - { item: 'document:MPESA_STATEMENT', required: true, done: true }
+          - { item: 'document:BANK_STATEMENT', required: true, done: true }
+          - { item: 'step:HOUSE_VISIT', required: true, done: true }
+        approvalRequestId: 3b4c5d6e-7f80-4a1b-9c2d-3e4f5a6b7c8d
+        decision: { outcome: APPROVED, at: '2026-12-08T14:05:00Z', comment: null }
+        offerExpiresAt: '2026-12-15T14:05:00Z'
+        withdrawnReason: null
+        createdBy: { subject: 9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b, name: Faith Njeri }
+        actions: [record_signed_document]
+        createdAt: '2026-12-08T08:12:00Z'
+        updatedAt: '2026-12-08T14:05:00Z'
+        fetchedAt: '2026-12-08T14:10:00Z'
+    ApplicationWithdrawn:
+      value:
+        id: 2e4f6a8b-0c1d-4e2f-9a3b-4c5d6e7f8a90
+        state: WITHDRAWN
+        clientId: 0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11
+        client: { firstName: Amani, lastName: Otieno, idNumber: •••••670 }
+        productId: 7d2f1c3a-1b2c-4d5e-8f9a-0b1c2d3e4f50
+        productName: Biashara
+        versionId: 9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c41
+        loan: { amount: { amount: '10000.00', currency: KES }, term: { length: 30, unit: DAY }, repaymentFrequency: DAILY }
+        purpose: Stock for the grocery
+        guarantors: []
+        collateral: []
+        checklist: []
+        approvalRequestId: null
+        decision: null
+        offerExpiresAt: null
+        withdrawnReason: The client no longer needs the loan
+        createdBy: { subject: 9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b, name: Faith Njeri }
+        actions: []
+        createdAt: '2026-12-08T08:12:00Z'
+        updatedAt: '2026-12-08T08:40:00Z'
+        fetchedAt: '2026-12-08T08:40:00Z'
+    ApplicationPage:
+      value:
+        items:
+          - { id: 2e4f6a8b-0c1d-4e2f-9a3b-4c5d6e7f8a90, state: IN_APPROVAL, clientId: 0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11, clientName: Amani Otieno, productName: Biashara, amount: { amount: '10000.00', currency: KES }, createdBy: { subject: 9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b, name: Faith Njeri }, createdAt: '2026-12-08T08:12:00Z' }
+        nextCursor: null
+        fetchedAt: '2026-12-08T09:35:00Z'
+    CreateGuarantor:
+      value:
+        firstName: Zawadi
+        middleName: null
+        lastName: Kamau
+        idType: NATIONAL_ID
+        idNumber: '23456781'
+        dateOfBirth: '1985-09-03'
+        phone: '+254733000222'
+        relationship: Business neighbour
+        consentToChecks: true
+    UpdateGuarantor:
+      value: { dateOfBirth: '1985-09-30' }
+    GuarantorChecking:
+      value:
+        id: 8c9d0e1f-2a3b-4c4d-9e5f-6a7b8c9d0e12
+        firstName: Zawadi
+        middleName: null
+        lastName: Kamau
+        idType: NATIONAL_ID
+        idNumber: •••••781
+        dateOfBirth: ••••-••-••
+        phone: •••••222
+        relationship: Business neighbour
+        verification: { outcome: RUNNING, field: null }
+        consent: { state: NOT_ASKED, givenAt: null }
+        guaranteeLimit: { amount: '12700.00', currency: KES }
+        actions: [update, remove]
+    GuarantorCorrection:
+      summary: The date of birth didn't match; key it in again from the ID
+      value:
+        id: 8c9d0e1f-2a3b-4c4d-9e5f-6a7b8c9d0e12
+        firstName: Zawadi
+        middleName: null
+        lastName: Kamau
+        idType: NATIONAL_ID
+        idNumber: •••••781
+        dateOfBirth: ••••-••-••
+        phone: •••••222
+        relationship: Business neighbour
+        verification: { outcome: CORRECTION_NEEDED, field: dateOfBirth }
+        consent: { state: NOT_ASKED, givenAt: null }
+        guaranteeLimit: { amount: '12700.00', currency: KES }
+        actions: [update, remove]
+    GuarantorConsented:
+      value:
+        id: 8c9d0e1f-2a3b-4c4d-9e5f-6a7b8c9d0e12
+        firstName: Zawadi
+        middleName: null
+        lastName: Kamau
+        idType: NATIONAL_ID
+        idNumber: •••••781
+        dateOfBirth: ••••-••-••
+        phone: •••••222
+        relationship: Business neighbour
+        verification: { outcome: PASSED, field: null }
+        consent: { state: GIVEN, givenAt: '2026-12-08T08:55:00Z' }
+        guaranteeLimit: { amount: '12700.00', currency: KES }
+        actions: [remove]
+    GuarantorCodeSent:
+      value: { sentTo: •••••222, expiresAt: '2026-12-08T08:58:00Z', resendAfter: '2026-12-08T08:54:00Z' }
+    CreateCollateralItem:
+      value:
+        type: CHATTELS
+        description: Double-door display fridge
+        quantity: 1
+        estimatedValue: { amount: '28000.00', currency: KES }
+        keptAt: The grocery, Mwiki Road
+        owner: { kind: BORROWER, guarantorId: null }
+    UpdateCollateralItem:
+      value:
+        estimatedValue: { amount: '26000.00', currency: KES }
+    CollateralItem:
+      value:
+        id: 1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b
+        type: CHATTELS
+        description: Double-door display fridge
+        quantity: 1
+        estimatedValue: { amount: '28000.00', currency: KES }
+        countedValue: { amount: '14000.00', currency: KES }
+        keptAt: The grocery, Mwiki Road
+        owner: { kind: BORROWER, guarantorId: null }
+        evidence:
+          - { documentId: 0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d, documentType: COLLATERAL_PHOTO, state: STORED }
+    ApplicationDocumentList:
+      value:
+        items:
+          - { id: 3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f, documentType: MPESA_STATEMENT, state: STORED, rejectedReason: null, countsTowardsChecklist: true, updatedAt: '2026-12-08T08:30:00Z' }
+          - { id: 0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d, documentType: COLLATERAL_PHOTO, state: STORED, rejectedReason: null, countsTowardsChecklist: true, updatedAt: '2026-12-08T08:33:00Z' }
+        fetchedAt: '2026-12-08T08:35:00Z'
+    RequestApplicationDocumentUpload:
+      value: { documentType: MPESA_STATEMENT, collateralItemId: null, contentType: application/pdf, sizeBytes: 1048576 }
+    ApplicationDocumentUpload:
+      value:
+        documentId: 3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f
+        uploadUrl: https://vault.example.invalid/uploads/3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f?token=example
+        uploadExpiresAt: '2026-12-08T08:45:00Z'
+    ApplicationDocumentReceived:
+      value: { id: 3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f, documentType: MPESA_STATEMENT, state: RECEIVED, rejectedReason: null, countsTowardsChecklist: false, updatedAt: '2026-12-08T08:29:00Z' }
+    WithdrawApplication:
+      value: { reason: The client no longer needs the loan }
+    Offer:
+      value:
+        applicationId: 2e4f6a8b-0c1d-4e2f-9a3b-4c5d6e7f8a90
+        reference: APP-2E4F6A8B
+        termsHash: c7d9e1f3a5b7c9d1e3f5a7b93f1d9b0c6e2a7d48b5c1e9f0a2b4c6d8e0f1a3b5
+        termsCode: C7D9-E1F3
+        expiresAt: '2026-12-15T14:05:00Z'
+        documents:
+          - kind: LOAN_AGREEMENT
+            guarantorId: null
+            signers:
+              - { role: BORROWER, name: Amani Otieno, guarantorId: null }
+              - { role: LOAN_OFFICER, name: Faith Njeri, guarantorId: null }
+              - { role: LEGAL_REPRESENTATIVE, name: null, guarantorId: null }
+            terms:
+              principal: { amount: '10000.00', currency: KES }
+              interest: { amount: '2700.00', currency: KES }
+              term: { length: 30, unit: DAY }
+              repaymentFrequency: DAILY
+              instalment: { amount: '423.33', currency: KES }
+              totalRepayable: { amount: '12700.00', currency: KES }
+              netPayout: { amount: '8280.00', currency: KES }
+              apr: '241116.0'
+              firstDueDate: '2026-12-08'
+            signedCopy: null
+          - kind: KID_ACKNOWLEDGEMENT
+            guarantorId: null
+            signers:
+              - { role: BORROWER, name: Amani Otieno, guarantorId: null }
+            terms: { versionId: 9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c41 }
+            signedCopy: { documentId: 4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a, state: STORED, signedOn: '2026-12-09' }
+          - kind: CHATTELS_MORTGAGE
+            guarantorId: null
+            signers:
+              - { role: BORROWER, name: Amani Otieno, guarantorId: null }
+              - { role: LOAN_OFFICER, name: Faith Njeri, guarantorId: null }
+              - { role: LEGAL_REPRESENTATIVE, name: null, guarantorId: null }
+            terms:
+              items:
+                - { description: Double-door display fridge, quantity: 1, estimatedValue: { amount: '28000.00', currency: KES }, keptAt: 'The grocery, Mwiki Road', owner: BORROWER }
+            signedCopy: null
+          - kind: GUARANTEE
+            guarantorId: 8c9d0e1f-2a3b-4c4d-9e5f-6a7b8c9d0e12
+            signers:
+              - { role: GUARANTOR, name: Zawadi Kamau, guarantorId: 8c9d0e1f-2a3b-4c4d-9e5f-6a7b8c9d0e12 }
+              - { role: LOAN_OFFICER, name: Faith Njeri, guarantorId: null }
+              - { role: LEGAL_REPRESENTATIVE, name: null, guarantorId: null }
+            terms:
+              borrower: Amani Otieno
+              principal: { amount: '10000.00', currency: KES }
+              limit: { amount: '12700.00', currency: KES }
+              rights: Called on only after recovery from the borrower without going to court is exhausted, and after 14 days' notice of the default (reg 42)
+            signedCopy: null
+        fetchedAt: '2026-12-09T09:00:00Z'
+    RecordSignedDocument:
+      value:
+        kind: LOAN_AGREEMENT
+        guarantorId: null
+        termsCode: C7D9-E1F3
+        signedOn: '2026-12-09'
+        signers:
+          - { role: BORROWER, name: Amani Otieno, capacity: null, guarantorId: null }
+          - { role: LOAN_OFFICER, name: Faith Njeri, capacity: null, guarantorId: null }
+          - { role: LEGAL_REPRESENTATIVE, name: Wanjiru Odhiambo, capacity: 'Advocate, Odhiambo and Partners (made up)', guarantorId: null }
+        officerAttests: true
+        contentType: application/pdf
+        sizeBytes: 924311
+    SignedDocumentUpload:
+      value:
+        documentId: 5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b
+        uploadUrl: https://vault.example.invalid/uploads/5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b?token=example
+        uploadExpiresAt: '2026-12-09T09:30:00Z'
+
+    VersionHasErrors:
+      value: { type: 'urn:kapu:problem:version_has_errors', title: Version has errors, status: 409, detail: "Fix the errors validate lists before previewing or submitting.", instance: /v1/product-versions/9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c42/submit, code: version_has_errors, field: null, traceId: 4bf92f3577b34da6a3ce929d0e0e4736, findings: [ { severity: ERROR, field: 'fees[3].bands', code: bands_gap, message: 'The bands leave 5,000.00 to 5,000.01 uncovered.' } ] }
+    PreviewRequired:
+      value: { type: 'urn:kapu:problem:preview_required', title: Preview first, status: 409, detail: "Preview the terms as they stand before submitting.", instance: /v1/product-versions/9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c42/submit, code: preview_required, field: null, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    ProductWrongState:
+      value: { type: 'urn:kapu:problem:wrong_state', title: Not allowed in this state, status: 409, detail: "This command is not allowed while the version is SUBMITTED.", instance: /v1/product-versions/9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c42/submit, code: wrong_state, field: null, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    CbkLetterRequired:
+      value: { type: 'urn:kapu:problem:cbk_letter_required', title: CBK letter required, status: 409, detail: "This version changes the interest rate, which needs CBK's approval: record its letter instead.", instance: /v1/product-versions/9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c42/schedule, code: cbk_letter_required, field: null, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    ProductNotActive:
+      value: { type: 'urn:kapu:problem:product_not_active', title: Product not active, status: 409, detail: "This product has no active version yet.", instance: /v1/applications, code: product_not_active, field: productId, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    ClientNotActive:
+      value: { type: 'urn:kapu:problem:client_not_active', title: Client not active, status: 409, detail: "Only an ACTIVE client can apply for a loan; this client is VERIFYING.", instance: /v1/applications, code: client_not_active, field: clientId, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    ApplicationAlreadyOpen:
+      value: { type: 'urn:kapu:problem:application_already_open', title: Application already open, status: 409, detail: "This product allows one application or loan at a time.", instance: /v1/applications, code: application_already_open, field: clientId, traceId: 4bf92f3577b34da6a3ce929d0e0e4736, existingApplicationId: 2e4f6a8b-0c1d-4e2f-9a3b-4c5d6e7f8a90 }
+    AmountOutOfRange:
+      value: { type: 'urn:kapu:problem:amount_out_of_range', title: Amount outside the limits, status: 422, detail: "The amount is above the product's maximum.", instance: /v1/applications, code: amount_out_of_range, field: amount, traceId: 4bf92f3577b34da6a3ce929d0e0e4736, limit: { kind: PRODUCT_MAX, amount: { amount: '100000.00', currency: KES } } }
+    TermNotAllowed:
+      value: { type: 'urn:kapu:problem:term_not_allowed', title: Term not allowed, status: 422, detail: "This product allows 14 or 30 days.", instance: /v1/applications, code: term_not_allowed, field: term, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    GuarantorNotEligible:
+      value: { type: 'urn:kapu:problem:guarantor_not_eligible', title: Guarantor not eligible, status: 409, detail: "This person already guarantees as many loans as the product allows.", instance: /v1/applications/2e4f6a8b-0c1d-4e2f-9a3b-4c5d6e7f8a90/guarantors, code: guarantor_not_eligible, field: idNumber, traceId: 4bf92f3577b34da6a3ce929d0e0e4736, reason: GUARANTEES_AT_LIMIT }
+    PhoneBoundToBorrower:
+      value: { type: 'urn:kapu:problem:phone_bound_to_borrower', title: Phone belongs to the borrower, status: 422, detail: "A guarantor's code must go to their own phone, not the borrower's.", instance: /v1/applications/2e4f6a8b-0c1d-4e2f-9a3b-4c5d6e7f8a90/guarantors, code: phone_bound_to_borrower, field: phone, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    GuarantorConsentRequired:
+      value: { type: 'urn:kapu:problem:consent_required', title: Consent to the checks required, status: 422, detail: "consentToChecks must be true before a guarantor is checked.", instance: /v1/applications/2e4f6a8b-0c1d-4e2f-9a3b-4c5d6e7f8a90/guarantors, code: consent_required, field: consentToChecks, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    ApplicationWrongState:
+      value: { type: 'urn:kapu:problem:wrong_state', title: Not allowed in this state, status: 409, detail: "This command is not allowed while the application is IN_APPROVAL.", instance: /v1/applications/2e4f6a8b-0c1d-4e2f-9a3b-4c5d6e7f8a90/submit, code: wrong_state, field: null, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    ApplicationIncomplete:
+      value: { type: 'urn:kapu:problem:application_incomplete', title: Application incomplete, status: 409, detail: "Every section, document and guarantor the product asks for must be done before submitting.", instance: /v1/applications/2e4f6a8b-0c1d-4e2f-9a3b-4c5d6e7f8a90/submit, code: application_incomplete, field: null, traceId: 4bf92f3577b34da6a3ce929d0e0e4736, missingItems: ['document:BANK_STATEMENT', 'step:HOUSE_VISIT'] }
+    SecurityInsufficient:
+      value: { type: 'urn:kapu:problem:security_insufficient', title: Security not enough, status: 409, detail: "The pledged items' counted value must cover principal and interest.", instance: /v1/applications/2e4f6a8b-0c1d-4e2f-9a3b-4c5d6e7f8a90/submit, code: security_insufficient, field: collateral, traceId: 4bf92f3577b34da6a3ce929d0e0e4736, limit: { kind: SECURITY, amount: { amount: '12700.00', currency: KES } } }
+    OfferLapsed:
+      value: { type: 'urn:kapu:problem:offer_lapsed', title: Offer lapsed, status: 409, detail: "The offer was not signed in time; a new application is needed.", instance: /v1/applications/2e4f6a8b-0c1d-4e2f-9a3b-4c5d6e7f8a90/offer/signed-documents, code: offer_lapsed, field: null, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    TermsCodeMismatch:
+      value: { type: 'urn:kapu:problem:terms_code_mismatch', title: Not made from the approved terms, status: 422, detail: "The code printed on this copy is not the approved terms' code.", instance: /v1/applications/2e4f6a8b-0c1d-4e2f-9a3b-4c5d6e7f8a90/offer/signed-documents, code: terms_code_mismatch, field: termsCode, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    SignerMissing:
+      value: { type: 'urn:kapu:problem:signer_missing', title: A required signer is missing, status: 422, detail: "The loan agreement needs the legal representative's signature.", instance: /v1/applications/2e4f6a8b-0c1d-4e2f-9a3b-4c5d6e7f8a90/offer/signed-documents, code: signer_missing, field: signers, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
