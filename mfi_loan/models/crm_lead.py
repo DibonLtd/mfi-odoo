@@ -127,13 +127,30 @@ class CrmLead(models.Model):
         self.ensure_one()
         name = self.contact_name or self.partner_id.name or self.partner_name
         first, middle, last = split_name(name)
+        lead = self.sudo()  # what the customer entered on the application link (crm_lead_apply)
         values = {
-            "name": name, "mfi_first_name": first, "mfi_middle_name": middle, "mfi_last_name": last,
+            "name": name,
+            "mfi_first_name": lead.mfi_first_name or first,
+            "mfi_middle_name": lead.mfi_middle_name or (False if lead.mfi_first_name else middle),
+            "mfi_last_name": lead.mfi_last_name or last,
             "phone": self.phone or self.partner_id.phone,
             "email": self.email_from or self.partner_id.email,
             "mfi_town": self.city or self.partner_id.city,
             "mfi_lead_id": self.id,
+            "mfi_id_type": lead.mfi_id_type if lead.mfi_id_number else False,
+            "mfi_id_number": lead.mfi_id_number,
+            "mfi_date_of_birth": lead.mfi_date_of_birth,
+            "mfi_kra_pin": lead.mfi_kra_pin,
+            "mfi_county": lead.mfi_county,
+            "mfi_street": lead.mfi_street,
+            "mfi_landmark": lead.mfi_landmark,
+            "mfi_business_type": lead.mfi_business_type,
+            "mfi_business_location": lead.mfi_business_location,
         }
+        if lead.mfi_kin_name:
+            values["mfi_next_of_kin_ids"] = [(0, 0, {
+                "full_name": lead.mfi_kin_name, "relationship": lead.mfi_kin_relationship,
+                "phone": lead.mfi_kin_phone, "is_primary": True})]
         return {key: value for key, value in values.items() if value}
 
     def action_mfi_open_client(self):

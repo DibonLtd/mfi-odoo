@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="utm_source_application_link" model="utm.source">
+        <field name="name">Application link</field>
+    </record>
+
+    <record id="mfi_apply_invite_view_form" model="ir.ui.view">
+        <field name="name">mfi.apply.invite.form</field>
+        <field name="model">mfi.apply.invite</field>
+        <field name="arch" type="xml">
+            <form string="Send application link">
+                <p class="text-muted">The customer gets a personal link to fill in their own application, valid 7 days and
+                    for one submission. What they enter fills the onboarding form. A new opportunity is created now,
+                    with you as its salesperson.</p>
+                <group>
+                    <field name="lead_id" invisible="not lead_id"/>
+                    <field name="name" placeholder="e.g. Neema Achieng" readonly="lead_id"/>
+                    <field name="channel" widget="radio" options="{'horizontal': true}"/>
+                    <field name="email" required="channel == 'email'"/>
+                    <field name="phone" placeholder="0712 345 678" required="channel in ('sms', 'whatsapp')"/>
+                    <field name="amount" invisible="lead_id"/>
+                </group>
+                <p class="text-muted small" invisible="channel != 'whatsapp'">WhatsApp opens with the message ready:
+                    press send there.</p>
+                <footer>
+                    <button name="action_send" type="object" string="Send link" class="btn-primary"/>
+                    <button special="cancel" string="Cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_mfi_apply_invite" model="ir.actions.act_window">
+        <field name="name">Send application link</field>
+        <field name="res_model">mfi.apply.invite</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <menuitem id="menu_mfi_apply_invite" name="Send application link" parent="crm.crm_menu_sales"
+              action="action_mfi_apply_invite" sequence="3"
+              groups="mfi_loan.group_mfi_admin,mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_credit_manager,mfi_loan.group_mfi_loan_officer"/>
+</odoo>

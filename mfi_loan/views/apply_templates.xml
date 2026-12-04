@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- The customer's application form (controllers/apply.py): a public page, Odoo's frontend layout. -->
+    <template id="apply_layout" name="Loan application page">
+        <t t-call="web.frontend_layout">
+            <t t-set="no_header" t-value="True"/>
+            <t t-set="no_footer" t-value="True"/>
+            <t t-set="title" t-value="'Loan application'"/>
+            <div class="container py-4" style="max-width: 720px;">
+                <h1 class="h3 mb-1">Loan application</h1>
+                <p class="text-muted mb-4" t-out="company.name"/>
+                <t t-out="0"/>
+            </div>
+        </t>
+    </template>
+
+
+    <template id="apply_form" name="Loan application form">
+        <t t-call="mfi_loan.apply_layout">
+            <p>Fill in what you can. Names exactly as on your ID. A loan officer checks everything with you
+                and your original ID before anything is decided.</p>
+            <div t-if="problems" class="alert alert-danger" role="alert">
+                Please correct the fields marked below.
+                <div t-if="problems.get('')" t-out="problems['']"/>
+            </div>
+            <form method="post" t-attf-action="/mfi/apply/{{ token }}" novalidate="novalidate">
+                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+
+                <t t-foreach="sections" t-as="section">
+                    <h2 class="h5 mt-4" t-out="section[0]"/>
+                    <div class="row">
+                        <t t-foreach="section[1]" t-as="f">
+                            <div t-attf-class="mb-3 {{ f[4] }}">
+                                <label t-att-for="f[0]" class="form-label">
+                                    <t t-out="f[1]"/><span t-if="f[2]" class="text-danger"> *</span>
+                                </label>
+                                <select t-if="f[3] == 'select'" t-att-id="f[0]" t-att-name="f[0]"
+                                        t-attf-class="form-select {{ 'is-invalid' if problems.get(f[0]) else '' }}">
+                                    <t t-foreach="id_types" t-as="option">
+                                        <option t-att-value="option[0]" t-att-selected="values.get(f[0]) == option[0] or None"
+                                                t-out="option[1]"/>
+                                    </t>
+                                </select>
+                                <input t-else="" t-att-id="f[0]" t-att-name="f[0]" t-att-type="f[3]"
+                                       t-att-value="values.get(f[0]) or ''" t-att-placeholder="f[5] or None"
+                                       t-att-autocomplete="f[6] or None" t-att-required="f[2] or None"
+                                       t-att-inputmode="'numeric' if f[3] == 'number' else None"
+                                       t-attf-class="form-control {{ 'is-invalid' if problems.get(f[0]) else '' }}"/>
+                                <div t-if="problems.get(f[0])" class="invalid-feedback" t-out="problems[f[0]]"/>
+                            </div>
+                        </t>
+                    </div>
+                </t>
+
+                <div t-attf-class="form-check mt-3 mb-4 {{ 'is-invalid' if problems.get('mfi_applicant_consent') else '' }}">
+                    <input class="form-check-input" type="checkbox" id="mfi_applicant_consent" name="mfi_applicant_consent"
+                           value="1" t-att-checked="values.get('mfi_applicant_consent') or None"/>
+                    <label class="form-check-label" for="mfi_applicant_consent">
+                        I agree that my identity, KRA PIN and details may be checked for this application.<span class="text-danger"> *</span>
+                    </label>
+                    <div t-if="problems.get('mfi_applicant_consent')" class="text-danger small" t-out="problems['mfi_applicant_consent']"/>
+                </div>
+                <button type="submit" class="btn btn-primary btn-lg">Send my application</button>
+                <p class="small text-muted mt-3">Don't upload or send copies of your ID here: your loan officer takes them with you.</p>
+            </form>
+        </t>
+    </template>
+
+    <template id="apply_thanks" name="Loan application sent">
+        <t t-call="mfi_loan.apply_layout">
+            <div class="alert alert-success">
+                <h2 class="h5">Thank you<t t-if="name">, <t t-out="name"/></t>.</h2>
+                <p class="mb-0">Your application has reached your loan officer, who will contact you to go through it
+                    with your original ID.</p>
+            </div>
+        </t>
+    </template>
+
+    <template id="apply_unavailable" name="Loan application link no longer works">
+        <t t-call="mfi_loan.apply_layout">
+            <div class="alert alert-warning mb-0">
+                This link no longer works: it was already used, or it has expired. Ask your loan officer for a new one.
+            </div>
+        </t>
+    </template>
+</odoo>

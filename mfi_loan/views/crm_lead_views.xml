@@ -13,6 +13,9 @@
                 <button name="action_mfi_onboard" type="object" string="Onboard client" class="oe_highlight"
                         invisible="type == 'lead' or not active or mfi_is_client or not mfi_can_onboard"
                         groups="mfi_loan.group_mfi_admin,mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_credit_manager,mfi_loan.group_mfi_loan_officer"/>
+                <button name="action_mfi_send_application_link" type="object" string="Send application link"
+                        invisible="not active or mfi_is_client"
+                        groups="mfi_loan.group_mfi_admin,mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_credit_manager,mfi_loan.group_mfi_loan_officer"/>
                 <button name="action_mfi_new_loan" type="object" string="New loan application" class="oe_highlight"
                         invisible="type == 'lead' or not active or not mfi_is_client"
                         groups="mfi_loan.group_mfi_admin,mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_credit_manager,mfi_loan.group_mfi_loan_officer"/>
@@ -34,6 +37,59 @@
             </button>
             <xpath expr="//field[@name='tag_ids']" position="after">
                 <field name="mfi_lead_ref" invisible="not id or type == 'lead'"/>
+            </xpath>
+            <xpath expr="//notebook" position="inside">
+                <!-- What the customer entered on the application link (or staff); Onboard client starts from it. -->
+                <page name="mfi_application" string="Application" groups="mfi_loan.group_mfi_user">
+                    <div class="alert alert-info" role="status" invisible="not mfi_apply_done_at">
+                        Filled in by the customer on <field name="mfi_apply_done_at" class="d-inline" readonly="1"/>.
+                        Check it against the original ID with the customer when onboarding.
+                    </div>
+                    <div class="alert alert-light" role="status" invisible="mfi_apply_done_at or not mfi_apply_sent_at">
+                        Application link sent on <field name="mfi_apply_sent_at" class="d-inline" readonly="1"/>, valid until
+                        <field name="mfi_apply_expires" class="d-inline" readonly="1"/>. Not filled in yet.
+                    </div>
+                    <group>
+                        <group string="The applicant">
+                            <field name="mfi_first_name"/>
+                            <field name="mfi_middle_name"/>
+                            <field name="mfi_last_name"/>
+                            <field name="mfi_id_type"/>
+                            <field name="mfi_id_number"/>
+                            <field name="mfi_date_of_birth"/>
+                            <field name="mfi_kra_pin"/>
+                            <field name="mfi_applicant_consent_at" invisible="not mfi_applicant_consent_at"/>
+                        </group>
+                        <group string="Address and business">
+                            <field name="mfi_county"/>
+                            <field name="mfi_street"/>
+                            <field name="mfi_landmark"/>
+                            <field name="mfi_business_type"/>
+                            <field name="mfi_business_location"/>
+                            <field name="mfi_loan_purpose"/>
+                        </group>
+                        <group string="Next of kin">
+                            <field name="mfi_kin_name"/>
+                            <field name="mfi_kin_relationship"/>
+                            <field name="mfi_kin_phone"/>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Pipeline: Send application link next to New -->
+    <record id="crm_lead_view_kanban_mfi_apply" model="ir.ui.view">
+        <field name="name">crm.lead.kanban.mfi.apply</field>
+        <field name="model">crm.lead</field>
+        <field name="inherit_id" ref="crm.crm_case_kanban_view_leads"/>
+        <field name="arch" type="xml">
+            <xpath expr="//kanban" position="inside">
+                <header>
+                    <button name="%(mfi_loan.action_mfi_apply_invite)d" type="action" string="Send application link"
+                            class="btn-secondary" display="always"/>
+                </header>
             </xpath>
         </field>
     </record>

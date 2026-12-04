@@ -50,3 +50,4 @@ access_mfi_account_move_line_user,a loan's journal items,account.move.line,mfi_l
 access_mfi_account_payment_user,repayments of clients,account.payment,mfi_loan.group_mfi_user,r,"['|', ('partner_id', '=', False), ('partner_id.is_mfi_client', '=', True)]"
 access_mfi_verified_identity_head_office,mfi.verified.identity head office,mfi.verified.identity,mfi_loan.group_mfi_head_office,crud,
 access_mfi_verified_identity_admin,mfi.verified.identity admin,mfi.verified.identity,mfi_loan.group_mfi_admin,crud,
+access_mfi_apply_invite_staff,mfi.apply.invite staff,mfi.apply.invite,mfi_loan.group_mfi_user,crud,
