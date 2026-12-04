@@ -419,9 +419,9 @@ class TestLendingOnboarding(LendingSetup):
         self.assertEqual(refused["error"]["kind"], "local")
 
     def test_documents_kept_in_odoo_until_the_vault_exists(self):
-        """Demo setting: no file goes to the upload address, the service is told each upload
-        is complete, and the file stays in Odoo (never purged once the service says STORED)."""
-        self.env["ir.config_parameter"].sudo().set_bool(PREFIX + "documents_local", True)
+        """No vault host configured: no file goes to the upload address, the service is told
+        each upload is complete, and the file stays in Odoo (never purged once STORED)."""
+        self.env["ir.config_parameter"].sudo().set_str(PREFIX + "upload_hosts", "")
         client = self._pushed()
         transport = self.stub()
         result = client.mfi_lending_command("upload_file", {

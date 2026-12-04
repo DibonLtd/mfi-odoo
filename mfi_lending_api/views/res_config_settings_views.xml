@@ -21,8 +21,6 @@
                                 <div class="row"><label for="mfi_lending_connect_timeout" class="col-lg-4 o_light_label"/><field name="mfi_lending_connect_timeout"/></div>
                                 <div class="row"><label for="mfi_lending_read_timeout" class="col-lg-4 o_light_label"/><field name="mfi_lending_read_timeout"/></div>
                                 <div class="row" invisible="mfi_lending_auth_mode != 'static'"><label for="mfi_lending_stub_example" class="col-lg-4 o_light_label"/><field name="mfi_lending_stub_example" placeholder="phone_not_confirmed"/></div>
-                                <div class="row"><label for="mfi_lending_documents_local" class="col-lg-4 o_light_label"/><field name="mfi_lending_documents_local"/></div>
-                                <div class="row" invisible="not mfi_lending_documents_local"><div class="col alert alert-warning py-1 small mb-1">Demo only: documents stay in Odoo and never reach the vault. Switch off before real clients.</div></div>
                                 <div class="row" invisible="mfi_lending_auth_mode != 'static'"><label for="mfi_lending_skip_upload_transfer" class="col-lg-4 o_light_label"/><field name="mfi_lending_skip_upload_transfer"/></div>
                                 <div class="row"><label for="mfi_lending_identity_source" class="col-lg-4 o_light_label"/><field name="mfi_lending_identity_source"/></div>
                                 <div class="mt-2 d-flex gap-2">

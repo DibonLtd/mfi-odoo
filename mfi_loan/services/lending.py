@@ -389,8 +389,10 @@ class Onboarding:
 
     @property
     def documents_local(self):
-        """"Keep documents in Odoo (no vault yet)": the demo setting of mfi_lending_api."""
-        return self.env["ir.config_parameter"].sudo().get_bool("mfi_lending_api.documents_local")
+        """No vault host configured (Settings, Kapu lending, Document upload hosts): the vault
+        isn't built yet, so uploaded documents stay in Odoo instead of going to it."""
+        hosts = self.env["ir.config_parameter"].sudo().get_str("mfi_lending_api.upload_hosts") or ""
+        return not hosts.strip()
 
     def _documents_seen(self, items):
         """A local file the service now has STORED is deleted here (D-004), unless the
@@ -587,7 +589,7 @@ class Onboarding:
             if content is not None:
                 extension = {"ID_DOCUMENT": "id", "CLIENT_PHOTO": "photo", "KRA_PIN_CERTIFICATE": "kra-pin"}
                 values.update(file=BinaryBytes(content), file_name=f"{extension.get(document_type, 'document')}-{document_id[:8]}",
-                              note=self.env._("Kept in Odoo: no vault yet (demo)"))
+                              note=self.env._("Kept in Odoo: no vault configured yet"))
             self.env["mfi.client.document"].sudo().with_context(mfi_lending_sync=True).create(values)
 
     def send_upload_link(self, document_types, channel):
