@@ -216,6 +216,18 @@ class TestAccessRoles(TestKeycloakUsers):
         self.assertFalse(user.keycloak_roles_pending)
         self.assertEqual(self.realm_roles_of(user), {"credit-officer"})
 
+    def test_header_buttons_as_the_web_client_calls_them(self):
+        """The list's header buttons go through call_kw with the list's ids (often none):
+        exactly the call that failed with "takes 1 positional argument but 2 were given"."""
+        from odoo.service.model import call_kw  # noqa: PLC0415
+        self.officer_role()
+        for model, method in (("keycloak.role", "action_load_from_keycloak"),
+                              ("keycloak.access.role", "action_publish_all")):
+            for ids in ([], self.env[model].search([]).ids):
+                with self.subTest(method=method, ids=ids):
+                    result = call_kw(self.env[model], method, [ids], {})
+                    self.assertEqual(result["tag"], "display_notification")
+
     def test_publish_all_repairs_keycloak(self):
         role = self.officer_role()
         user = self._user()
