@@ -211,6 +211,11 @@ class LendingClient:
             raise ValueError(f"content type {content_type} is not accepted")
         parsed = urlparse(upload_url)
         host = (parsed.hostname or "").lower()
+        if self.cfg.documents_local:
+            # "Keep documents in Odoo": no vault yet. The service is still asked for the address
+            # and told the upload is complete; the file stays in Odoo (mfi_loan keeps it).
+            _logger.info("lending PUT upload skipped (documents kept in Odoo)")
+            return
         if self.cfg.is_stub and self.cfg.skip_upload_transfer:
             _logger.info("lending PUT upload skipped (stub, skip transfer)")
             return

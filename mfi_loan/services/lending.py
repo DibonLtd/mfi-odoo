@@ -387,10 +387,16 @@ class Onboarding:
         except LendingError as error:
             return failure(self.env, error)
 
+    @property
+    def documents_local(self):
+        """"Keep documents in Odoo (no vault yet)": the demo setting of mfi_lending_api."""
+        return self.env["ir.config_parameter"].sudo().get_bool("mfi_lending_api.documents_local")
+
     def _documents_seen(self, items):
-        """A local file the service now has STORED is deleted here (D-004)."""
+        """A local file the service now has STORED is deleted here (D-004), unless the
+        documents are kept in Odoo (no vault yet): then the file never left, and stays."""
         stored = {item["id"] for item in items if item.get("state") == "STORED"}
-        if not stored:
+        if not stored or self.documents_local:
             return
         documents = self.partner.sudo().mfi_document_ids.filtered(
             lambda d: d.lending_document_id in stored and d.file)
@@ -563,22 +569,26 @@ class Onboarding:
             if len(content) > MAX_UPLOAD_BYTES:
                 return {"skipped": _("The file is larger than 10 MB.")}
             document = self.upload(document_type, content, content_type)
-            self._note_sent(document_type, document["documentId"])
+            self._note_sent(document_type, document["documentId"], content if self.documents_local else None)
             return {"document": document}
         result = self._command(run, step=True)
         if result.get("skipped"):
             return local_failure(result["skipped"])
         return result
 
-    def _note_sent(self, document_type, document_id):
+    def _note_sent(self, document_type, document_id, content=None):
         """A file sent straight to the service leaves a note in Odoo, never the file,
-        so Odoo's own checks (documents complete) count it."""
+        so Odoo's own checks (documents complete) count it. With the documents kept in
+        Odoo (no vault yet), ``content`` is the file itself, kept on the note."""
         kind = KIND_OF_TYPE.get(document_type)
         if kind:
-            self.env["mfi.client.document"].sudo().with_context(mfi_lending_sync=True).create({
-                "partner_id": self.partner.id, "kind": kind, "lending_document_id": document_id,
-                "lending_stored": True, "note": self.env._("Sent to the lending service"),
-            })
+            values = {"partner_id": self.partner.id, "kind": kind, "lending_document_id": document_id,
+                      "lending_stored": True, "note": self.env._("Sent to the lending service")}
+            if content is not None:
+                extension = {"ID_DOCUMENT": "id", "CLIENT_PHOTO": "photo", "KRA_PIN_CERTIFICATE": "kra-pin"}
+                values.update(file=BinaryBytes(content), file_name=f"{extension.get(document_type, 'document')}-{document_id[:8]}",
+                              note=self.env._("Kept in Odoo: no vault yet (demo)"))
+            self.env["mfi.client.document"].sudo().with_context(mfi_lending_sync=True).create(values)
 
     def send_upload_link(self, document_types, channel):
         def run():

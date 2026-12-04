@@ -418,6 +418,25 @@ class TestLendingOnboarding(LendingSetup):
             "documentType": "KRA_PIN_CERTIFICATE", "contentType": "text/html", "data": "PGgxPg=="})
         self.assertEqual(refused["error"]["kind"], "local")
 
+    def test_documents_kept_in_odoo_until_the_vault_exists(self):
+        """Demo setting: no file goes to the upload address, the service is told each upload
+        is complete, and the file stays in Odoo (never purged once the service says STORED)."""
+        self.env["ir.config_parameter"].sudo().set_bool(PREFIX + "documents_local", True)
+        client = self._pushed()
+        transport = self.stub()
+        result = client.mfi_lending_command("upload_file", {
+            "documentType": "KRA_PIN_CERTIFICATE", "contentType": "application/pdf",
+            "data": base64.b64encode(bytes(PDF)).decode()})
+        self.assertTrue(result["ok"])
+        self.assertEqual([c["method"] for c in transport.calls], ["POST", "POST"])  # request, complete: no PUT
+        kept = self.amani.mfi_document_ids.filtered(lambda d: d.kind == "kra_certificate")
+        self.assertEqual(bytes(kept.file), bytes(PDF))
+        held = self.amani.mfi_document_ids.filtered(lambda d: d.kind == "national_id")
+        self.assertTrue(held.file)
+        client.mfi_lending_read()  # the stub lists STORED documents
+        self.assertTrue(held.file)  # not purged: the file never left Odoo
+        self.assertEqual(bytes(kept.file), bytes(PDF))
+
     def test_submit(self):
         client = self._pushed()
         self.stub(submitClient="documents_missing")

@@ -40,11 +40,27 @@
 
                     <!-- Phone verification -->
                     <div t-if="this.current.key === 'phone'" class="o_mfi_step_panel">
-                        <div t-if="this.phoneConfirmed" class="alert alert-success mb-0">
-                            <i class="oi me-1" data-icon="verified"/> The phone <b t-out="this.record.data.phone"/> is verified.
+                        <!-- Change number: only while the client is a draft; the new number is confirmed again -->
+                        <div t-if="this.state.changingPhone" class="mb-3">
+                            <p class="mb-2">The new number must be verified with a new code.</p>
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <input type="tel" class="form-control w-auto" placeholder="0712 345 678"
+                                       t-att-value="this.state.newPhone" t-on-input="(ev) => this.onNewPhone(ev)"/>
+                                <button type="button" class="btn btn-primary" t-att-disabled="this.state.busy"
+                                        t-on-click="() => this.savePhone()">Save number</button>
+                                <button type="button" class="btn btn-secondary" t-on-click="() => this.cancelPhoneChange()">Cancel</button>
+                            </div>
+                        </div>
+                        <div t-elif="this.phoneConfirmed" class="alert alert-success mb-0 d-flex flex-wrap align-items-center gap-2">
+                            <span><i class="oi me-1" data-icon="verified"/> The phone <b t-out="this.record.data.phone"/> is verified.</span>
+                            <button t-if="this.canChangePhone" type="button" class="btn btn-link p-0 ms-auto"
+                                    t-on-click="() => this.startPhoneChange()">Change number</button>
                         </div>
                         <t t-else="">
-                            <p>The lending service texts a 6-digit code to <b t-out="this.record.data.phone"/>. Ask the client to read it out.</p>
+                            <p>The lending service texts a 6-digit code to <b t-out="this.record.data.phone"/>. Ask the client to read it out.
+                                <button t-if="this.canChangePhone" type="button" class="btn btn-link p-0 align-baseline"
+                                        t-on-click="() => this.startPhoneChange()">Change number</button>
+                            </p>
                             <div class="d-flex flex-wrap align-items-center gap-2">
                                 <button type="button" class="btn btn-primary" t-att-disabled="this.state.busy"
                                         t-on-click="() => this.sendCode()">

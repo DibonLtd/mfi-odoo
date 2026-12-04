@@ -41,6 +41,7 @@ class LendingConfig:
     read_timeout: int
     stub_example: str
     skip_upload_transfer: bool
+    documents_local: bool  # demo, until the vault exists: files stay in Odoo, never sent
     upload_hosts: tuple
 
     @classmethod
@@ -58,6 +59,7 @@ class LendingConfig:
             read_timeout=params.get_int(PREFIX + "read_timeout") or DEFAULT_READ_TIMEOUT,
             stub_example=params.get_str(PREFIX + "stub_example"),
             skip_upload_transfer=params.get_bool(PREFIX + "skip_upload_transfer"),
+            documents_local=params.get_bool(PREFIX + "documents_local"),
             upload_hosts=tuple(h.strip().lower() for h in hosts.split(",") if h.strip()),
         )
 

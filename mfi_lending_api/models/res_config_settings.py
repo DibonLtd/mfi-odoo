@@ -30,6 +30,11 @@ class ResConfigSettings(models.TransientModel):
                                            help="Hosts the service's upload addresses may point to, separated by commas. Files go nowhere else.")
     mfi_lending_stub_example = fields.Char("Stub example", config_parameter=PREFIX + "stub_example",
                                            help="Static sign-in only: sent as X-Stub-Example, to get one of the stub's named answers.")
+    mfi_lending_documents_local = fields.Boolean(
+        "Keep documents in Odoo (no vault yet)", config_parameter=PREFIX + "documents_local",
+        help="For demonstrations until the vault exists: uploaded files are not sent to the upload address and "
+             "stay on the client in Odoo; the lending service is still told each upload is complete. Never on "
+             "in production: personal documents then live in Odoo, not in the vault (D-004).")
     mfi_lending_skip_upload_transfer = fields.Boolean("Skip the file transfer (stub only)",
                                                       config_parameter=PREFIX + "skip_upload_transfer")
     mfi_lending_identity_source = fields.Selection(

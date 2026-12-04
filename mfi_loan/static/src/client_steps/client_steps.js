@@ -51,6 +51,8 @@ function stateOf(record) {
             lending: null, // the service's read: client, documents (never stored)
             codeSent: false,
             code: "",
+            changingPhone: false, // the Phone step's "Change number"
+            newPhone: "",
         }));
     }
     return states.get(record);
@@ -303,6 +305,42 @@ export class MfiClientSteps extends Component {
 
     onCode(ev) {
         this.state.code = ev.target.value;
+    }
+
+    /** A draft's phone can change (contract: PATCH, only while DRAFT); the new one is confirmed again. */
+    get canChangePhone() {
+        return this.state.lending?.client?.state === "DRAFT";
+    }
+
+    startPhoneChange() {
+        this.state.newPhone = "";
+        this.state.error = null;
+        this.state.changingPhone = true;
+    }
+
+    cancelPhoneChange() {
+        this.state.changingPhone = false;
+    }
+
+    onNewPhone(ev) {
+        this.state.newPhone = ev.target.value;
+    }
+
+    async savePhone() {
+        const phone = (this.state.newPhone || "").trim();
+        if (!phone) {
+            this.state.error = { message: _t("Enter the new phone number.") };
+            return;
+        }
+        const result = await this.command("update_contact", { values: { phone } },
+            _t("Phone changed. Send a code to the new number."));
+        if (result) {
+            this.state.changingPhone = false;
+            this.state.codeSent = false; // a code sent to the old number is void
+            this.state.code = "";
+            await this.record.load(); // Odoo's copy of the phone, as the service now has it
+            await this.readLending();
+        }
     }
 
     get documentTypes() {
