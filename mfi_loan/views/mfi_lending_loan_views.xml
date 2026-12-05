@@ -53,8 +53,14 @@
                        statusbar_visible="DRAFT,IN_APPROVAL,APPROVED,SIGNED,DISBURSED"/>
             </field>
             <xpath expr="//notebook/page[@name='security']" position="before">
-                <page string="Lending service" name="mfi_lending" invisible="not mfi_lending_product_linked and not mfi_lending_application_id">
-                    <div class="alert alert-info" role="status" invisible="mfi_lending_application_id or mfi_lending_client_ready">
+                <page string="Lending service" name="mfi_lending">
+                    <div class="alert alert-light" role="status" invisible="mfi_lending_product_linked or mfi_lending_application_id">
+                        <strong>Not linked yet.</strong> This loan type isn't linked to a lending service product, so the loan is
+                        decided in Odoo as before. To decide it in the lending service: Microfinance → Administration → Loan types →
+                        <em>Load products from the lending service</em> (it answers once the lending service serves products).
+                    </div>
+                    <div class="alert alert-info" role="status"
+                         invisible="mfi_lending_application_id or mfi_lending_client_ready or not mfi_lending_product_linked">
                         The client is not in the lending service yet: onboard them first, then Create in lending service.
                     </div>
                     <div class="alert alert-warning" role="status" invisible="not mfi_lending_missing">
