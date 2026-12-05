@@ -41,6 +41,7 @@ old one *Superseded by D-xxx*.
 | D-021 | OCA `auth_oidc` 19.0 ported to Odoo 20 and kept in this repository; tokens in the session only | Accepted, until OCA 20.0 |
 | D-027 | One source for each layer of access: services own permissions, Odoo owns roles and who holds them, Keycloak carries them | Proposed, architect to confirm (lending plan question 19); granting refined by D-028 |
 | D-029 | The lending service's Keycloak client is `lending`, no longer `lending-service` | Accepted on Odoo's side; Keycloak and the lending service to switch with it |
+| D-030 | Products and loan applications in the lending service, through Odoo's own loan types and loan applications (contract 1.0.0-draft.9) | Accepted; the lending service serves them slice by slice |
 | D-028 | Roan Capital's eight roles loaded as access roles; every role change approved by a second person in Odoo until the approval engine exists | Accepted, temporary (until the approval engine) |
 
 ---
@@ -607,4 +608,35 @@ Refines D-027's first two consequences. Nothing else in D-027 changes.
 - Saved settings are **not** changed by the upgrade. A database keeps the audience it has until an administrator changes it. That is how step 3 lines up with step 2.
 - Access roles already published with `lending-service` permissions keep them until the permissions are loaded from the new client and the roles re-published. Roan Capital's data module ships with `lending:` keys.
 - Lending's own documentation (`docs/keycloak-client-roles.md`) and the contract name `lending-service` throughout. They change with the service, for the lending team.
+
+## D-030 · Products and loan applications in the lending service, through Odoo's own loan types and loan applications (contract 1.0.0-draft.9)
+
+**Decision.** Contract draft.9 adds products (versions, validate, preview, approval, CBK's letter, scheduling, the KID) and loan applications (quotes, guarantors with consent codes, collateral, documents, submit, withdraw, the offer and its signed copies). Odoo reaches them through its own models where they fit, and builds a screen only where none does:
+
+| Lending service | In Odoo | Why |
+|---|---|---|
+| Product | **Loan type** (`mfi.product`), linked by `mfi_lending_product_id` | Loans, fee bands and accounting products already use it. *Load products from the lending service* links or adds loan types; *Create in lending service* starts a product from a loan type |
+| Product versions: terms, validate, preview, submit, CBK letter, schedule, KID | The **Product versions** screen (`static/src/lending_desk`), opened from the loan type | Versions are drafts the service holds and decides; no Odoo record fits |
+| Application | **Loan application** (`mfi.loan`), linked by `mfi_lending_application_id` | Chatter, activities, the CRM opportunity, documents, lists, reports and accounting work as they do |
+| Guarantors | **`mfi.loan.guarantor`** lines on the loan | The contract allows several, each with its own register check and consent |
+| Collateral | The loan's **chattel lines** (`mfi.loan.chattel`), now any collateral type | Already the loan's security |
+| Application documents | The loan's **documents** (`mfi.client.document`), with *Evidence for* a collateral item | Already on the loan |
+| Quote, offer | Read live: the quote's summary kept on the loan; the offer in the *Record signed copy* wizard | They change as the service decides |
+
+- **The service decides.** A linked loan shows the lending service's state (`mfi_lending_state`) and only the actions it offers (D-008). The local approval chain and pricing stay for loans decided in Odoo.
+- **Copies for Odoo's lists and reports.** Odoo keeps the state, the quote's summary, what is still missing, and the guarantors' and collateral's state. They are refreshed when the loan is refreshed and every 30 minutes for open applications. This is a deviation from D-007 of the same kind as D-004.
+- **Calls** go through `services/lending_products.py` and `services/lending_applications.py`. Commands are logged with their Idempotency-Key (D-006). An edit or submit reads first for its ETag (D-007). A 404 on a part the service doesn't serve yet says "not available in the lending service yet".
+- **Permissions** are the service's own: `product.read`, `product.draft`, `product.submit`, `product.cbk`, `application.read`, `application.create`, `application.update` and `application.submit`, mapped to Odoo groups in `rules.PERMISSIONS`. Roan Capital's Credit Manager owns products; two other people approve them. The service checks the person's roles again.
+- **Approving or declining** is not in lending's contract: it is the approval engine's, with its own contract.
+
+**Why.** Odoo already has loan types and loan applications with everything around them (accounting, CRM, chatter, reports). Parallel screens would split one loan's story in two. Reusing them keeps one record per loan, while the lending service stays the authority.
+
+**Source.** `Requirements/kapu-lending.v1.yaml` 1.0.0-draft.9 and its stub `Requirements/lending.json`; the lending team's note of 4 December 2026.
+
+**Consequences.**
+
+- **Not served yet.** The lending service doesn't serve products or applications yet (only the stub does). On staging these show "not available in the lending service yet" until each slice ships.
+- **Product terms.** The commercial core (amounts, terms, frequency, interest, fees, grace, default interest, loans at once, purposes) has fields. Every other term is edited in *All terms* and checked by the service's own *Validate*, which names each term at fault.
+- **Loan terms.** An Odoo loan sends its principal and its term in days with daily repayments, as Roan Capital's loans are. Other frequencies come with the product terms that offer them.
+- **Signed copies.** A signed copy is recorded with its signers by role (borrower, guarantor, loan officer, legal representative) and its scan is attached in the loan's chatter. The lending service can't check signatures; whoever approves the payout sees the copies (MF-11).
 

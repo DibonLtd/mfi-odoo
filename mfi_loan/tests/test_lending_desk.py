@@ -179,3 +179,83 @@ class TestLendingApplications(LendingSetup):
         self.assertTrue(self.desk("list", user=self.auditor)["ok"])  # application.read
         self.assertFalse(self.desk("submit", user=self.auditor, application_id=APP)["ok"])  # application.submit
         self.assertFalse(self.desk("add_guarantor", user=self.finance, application_id=APP, values={})["ok"])
+
+
+@tagged("post_install", "-at_install")
+class TestLendingInOdooModels(LendingSetup):
+    """Loan types and loan applications are Odoo's own records, linked to the lending service (D-030)."""
+
+    def test_load_products_into_loan_types(self):
+        self.stub()
+        self.env["mfi.product"].with_user(self.cm1).action_mfi_lending_load()
+        linked = self.env["mfi.product"].search([("mfi_lending_product_id", "=", PRODUCT)])
+        self.assertTrue(linked)
+        self.assertTrue(linked.mfi_lending_version)
+        self.assertGreater(linked.max_amount, 0)
+        self.env["mfi.product"].with_user(self.cm1).search([]).action_mfi_lending_load()  # as the header button: again
+        self.assertEqual(self.env["mfi.product"].search_count([("mfi_lending_product_id", "=", PRODUCT)]), 1)
+
+    def test_loan_type_starts_a_lending_product(self):
+        transport = self.stub()
+        loan_type = self.env["mfi.product"].create({"name": "Kilimo", "category": "chattels", "daily_rate": 0.009})
+        action = loan_type.with_user(self.cm1).action_mfi_lending_create()
+        self.assertEqual(action["tag"], "mfi_loan.lending_product")
+        self.assertTrue(loan_type.mfi_lending_product_id)
+        body = [c for c in transport.calls if c["url"].endswith("/v1/product-versions")][0]["body"]
+        self.assertIn(b'"productName":"Kilimo"', body)
+        self.assertIn(b'"per":"DAY"', body)
+
+    def _linked_loan(self):
+        self.env["mfi.product"].with_user(self.cm1).action_mfi_lending_load()
+        loan_type = self.env["mfi.product"].search([("mfi_lending_product_id", "=", PRODUCT)])
+        self.amani.mfi_lending_push()
+        return self.env["mfi.loan"].with_user(self.officer).create({
+            "partner_id": self.amani.id, "product_id": loan_type.id, "principal": 10000, "term": "one_month",
+            "mfi_purpose": "Stock",
+            "guarantor_line_ids": [(0, 0, {"first_name": "Baraka", "last_name": "Mwangi", "id_number": "23456789",
+                                           "date_of_birth": "1985-03-02", "phone": "+254711222333",
+                                           "relationship": "Brother", "consent_to_checks": True})],
+            "chattel_ids": [(0, 0, {"kind": "CHATTELS", "description": "Fridge", "quantity": 1, "value": 30000})],
+            "document_ids": [(0, 0, {"kind": "mpesa_statement", "file": PDF, "file_name": "statement.pdf"})],
+        })
+
+    def test_loan_application_through_the_lending_service(self):
+        self.stub()
+        loan = self._linked_loan()
+        loan.action_mfi_lending_quote()
+        self.assertTrue(loan.mfi_quote_apr)
+        self.assertGreater(loan.mfi_quote_total, 0)
+        loan.action_mfi_lending_create()
+        self.assertTrue(loan.mfi_lending_application_id)
+        self.assertEqual(loan.mfi_lending_state, "DRAFT")
+        self.assertTrue(loan.guarantor_line_ids.lending_guarantor_id)  # pushed on create
+        self.assertTrue(loan.chattel_ids.lending_item_id)
+        # A guarantor added later goes at once; consent by code
+        loan.write({"guarantor_line_ids": [(0, 0, {"first_name": "Zawadi", "last_name": "Kamau", "id_number": "34567891",
+                                                   "date_of_birth": "1990-01-01", "phone": "+254722333444"})]})
+        self.assertTrue(all(loan.guarantor_line_ids.mapped("lending_guarantor_id")))
+        wizard_action = loan.guarantor_line_ids[0].action_send_consent_code()
+        consent = self.env["mfi.lending.consent"].with_user(self.officer).with_context(wizard_action["context"]).create(
+            {"code": "123456"})
+        consent.action_confirm()
+        # Documents go to the lending service; submit
+        loan.action_mfi_lending_send_documents()
+        self.assertTrue(loan.document_ids.filtered("file")[:1].lending_document_id)
+        loan.action_mfi_lending_submit()
+        self.assertEqual(loan.mfi_lending_state, "IN_APPROVAL")
+        self.assertTrue(loan.message_ids.filtered(lambda m: "Submitted for approval" in (m.body or "")))
+
+    def test_offer_signed_copy_and_withdraw(self):
+        self.stub()
+        loan = self._linked_loan()
+        loan.action_mfi_lending_create()
+        wizard = self.env["mfi.lending.signed.copy"].with_user(self.officer).with_context(default_loan_id=loan.id).create(
+            {"kind": "LOAN_AGREEMENT", "scan": PDF, "scan_name": "agreement.pdf", "officer_attests": True})
+        self.assertTrue(wizard.terms_code)  # from the offer
+        self.assertEqual(wizard.borrower_name, self.amani.name)
+        wizard.action_record()
+        self.assertTrue(loan.message_ids.filtered(lambda m: "Signed copy recorded" in (m.body or "")))
+        withdraw = self.env["mfi.lending.withdraw"].with_user(self.officer).create(
+            {"loan_id": loan.id, "reason": "Client changed their mind"})
+        withdraw.action_withdraw()
+        self.assertEqual(loan.mfi_lending_state, "WITHDRAWN")

@@ -1,6 +1,6 @@
 {
     "name": "Microfinance Loans",
-    "version": "20.0.0.14.0",
+    "version": "20.0.0.15.0",
     "summary": "Clients, loan applications, approvals, disbursement and repayments for a lender",
     "description": """
 Roan Capital's lending in Odoo: enquiries in CRM, clients, loan applications, approvals,
@@ -25,9 +25,11 @@ link. Sample data: the mfi_loan_demo module.
         "data/mfi_mail_data.xml",
         "wizard/mfi_reveal_wizard_views.xml",
         "views/mfi_loan_views.xml",
+        "views/mfi_lending_loan_views.xml",
         "views/mfi_payment_views.xml",
         "views/mfi_collection_views.xml",
         "views/mfi_config_views.xml",
+        "views/mfi_lending_product_views.xml",
         "views/mfi_guide_views.xml",
         "views/mfi_settings_views.xml",
         "views/res_partner_views.xml",

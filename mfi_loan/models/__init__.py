@@ -16,3 +16,5 @@ from . import mfi_audit
 from . import mfi_messaging
 from . import mfi_guide
 from . import mfi_lending_desk
+from . import mfi_product_lending
+from . import mfi_loan_lending

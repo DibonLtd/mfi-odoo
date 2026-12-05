@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- A loan application decided in the lending service (models/mfi_loan_lending.py, D-030).
+         The loan form stays Odoo's; the lending service's actions and state appear once it is linked. -->
+    <record id="mfi_loan_view_form_lending" model="ir.ui.view">
+        <field name="name">mfi.loan.form.lending</field>
+        <field name="model">mfi.loan</field>
+        <field name="inherit_id" ref="mfi_loan.mfi_loan_view_form"/>
+        <field name="arch" type="xml">
+            <!-- Loans decided in the lending service skip Odoo's own approval chain -->
+            <button name="action_submit" position="attributes">
+                <attribute name="invisible">state != 'draft' or mfi_lending_application_id</attribute>
+            </button>
+            <button name="action_send_for_approval" position="attributes">
+                <attribute name="invisible">state != 'pending_information' or mfi_lending_application_id</attribute>
+            </button>
+            <button name="action_approve" position="attributes">
+                <attribute name="invisible">not can_approve or mfi_lending_application_id</attribute>
+            </button>
+            <button name="action_generate_agreement" position="attributes">
+                <attribute name="invisible">state not in ('draft', 'pending_information') or mfi_lending_application_id</attribute>
+            </button>
+            <header position="inside">
+                <field name="mfi_lending_application_id" invisible="1"/>
+                <field name="mfi_lending_product_linked" invisible="1"/>
+                <field name="mfi_lending_client_ready" invisible="1"/>
+                <field name="mfi_lending_can_submit" invisible="1"/>
+                <field name="mfi_lending_can_withdraw" invisible="1"/>
+                <field name="mfi_lending_can_sign" invisible="1"/>
+                <field name="mfi_lending_can_update" invisible="1"/>
+                <button name="action_mfi_lending_quote" type="object" string="Quote"
+                        invisible="not mfi_lending_product_linked or mfi_lending_state not in (False, 'DRAFT')"
+                        groups="mfi_loan.group_mfi_user"/>
+                <button name="action_mfi_lending_create" type="object" string="Create in lending service" class="oe_highlight"
+                        invisible="mfi_lending_application_id or not mfi_lending_product_linked or not mfi_lending_client_ready or state != 'draft'"
+                        groups="mfi_loan.group_mfi_admin,mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_credit_manager,mfi_loan.group_mfi_loan_officer"/>
+                <button name="action_mfi_lending_submit" type="object" string="Submit for approval" class="oe_highlight"
+                        invisible="not mfi_lending_can_submit"/>
+                <button name="action_mfi_lending_send_documents" type="object" string="Send documents"
+                        invisible="not mfi_lending_application_id or mfi_lending_state != 'DRAFT'"/>
+                <button name="action_mfi_lending_offer" type="object" string="Record signed copy" class="oe_highlight"
+                        invisible="not mfi_lending_can_sign"/>
+                <button name="action_mfi_lending_withdraw" type="object" string="Withdraw"
+                        invisible="not mfi_lending_can_withdraw"/>
+                <button name="action_mfi_lending_refresh" type="object" string="Refresh" icon="oi-refresh"
+                        invisible="not mfi_lending_application_id"/>
+            </header>
+            <field name="state" position="attributes">
+                <attribute name="invisible">mfi_lending_application_id</attribute>
+            </field>
+            <field name="state" position="after">
+                <field name="mfi_lending_state" widget="statusbar" invisible="not mfi_lending_application_id"
+                       statusbar_visible="DRAFT,IN_APPROVAL,APPROVED,SIGNED,DISBURSED"/>
+            </field>
+            <xpath expr="//notebook/page[@name='security']" position="before">
+                <page string="Lending service" name="mfi_lending" invisible="not mfi_lending_product_linked and not mfi_lending_application_id">
+                    <div class="alert alert-info" role="status" invisible="mfi_lending_application_id or mfi_lending_client_ready">
+                        The client is not in the lending service yet: onboard them first, then Create in lending service.
+                    </div>
+                    <div class="alert alert-warning" role="status" invisible="not mfi_lending_missing">
+                        <strong>Still needed:</strong> <field name="mfi_lending_missing" class="d-inline"/>
+                    </div>
+                    <group>
+                        <group string="The application">
+                            <field name="mfi_purpose" readonly="not mfi_lending_can_update"/>
+                            <field name="mfi_lending_state" invisible="not mfi_lending_application_id"/>
+                            <field name="mfi_lending_offer_expires" invisible="not mfi_lending_offer_expires"/>
+                            <field name="mfi_lending_synced_at" invisible="not mfi_lending_synced_at"/>
+                        </group>
+                        <group string="Quote (lending service)">
+                            <field name="mfi_quote_instalment"/>
+                            <field name="mfi_quote_count"/>
+                            <field name="mfi_quote_total"/>
+                            <field name="mfi_quote_net"/>
+                            <field name="mfi_quote_apr"/>
+                            <field name="mfi_quote_at"/>
+                        </group>
+                    </group>
+                    <separator string="Guarantors"/>
+                    <field name="guarantor_line_ids" readonly="not mfi_lending_can_update">
+                        <list editable="bottom">
+                            <field name="first_name"/>
+                            <field name="middle_name" optional="show"/>
+                            <field name="last_name"/>
+                            <field name="id_type" optional="hide"/>
+                            <field name="id_number"/>
+                            <field name="date_of_birth"/>
+                            <field name="phone" widget="phone"/>
+                            <field name="relationship" optional="show"/>
+                            <field name="consent_to_checks"/>
+                            <field name="verification" optional="show"/>
+                            <field name="consent_state" widget="badge" decoration-success="consent_state == 'GIVEN'"
+                                   decoration-info="consent_state == 'CODE_SENT'"/>
+                            <field name="lending_guarantor_id" column_invisible="True"/>
+                            <button name="action_send_consent_code" type="object" string="Ask consent" icon="oi-phone"
+                                    invisible="not lending_guarantor_id or consent_state == 'GIVEN'"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+            <!-- Security: any collateral type once the loan is in the lending service -->
+            <field name="chattel_ids" position="attributes">
+                <attribute name="invisible">product_category != 'chattels' and not mfi_lending_application_id</attribute>
+            </field>
+            <xpath expr="//field[@name='chattel_ids']/list/field[@name='description']" position="before">
+                <field name="kind" optional="show"/>
+            </xpath>
+            <xpath expr="//field[@name='chattel_ids']/list/field[@name='value']" position="after">
+                <field name="counted_value" optional="show" sum="Counted"/>
+                <field name="kept_at" optional="hide"/>
+                <field name="owner_guarantor_id" optional="hide"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="mfi_loan_view_search_lending" model="ir.ui.view">
+        <field name="name">mfi.loan.search.lending</field>
+        <field name="model">mfi.loan</field>
+        <field name="inherit_id" ref="mfi_loan.mfi_loan_view_search"/>
+        <field name="arch" type="xml">
+            <xpath expr="//search" position="inside">
+                <separator/>
+                <filter string="In the lending service" name="mfi_in_lending" domain="[('mfi_lending_application_id', '!=', False)]"/>
+                <filter string="Lending: to sign" name="mfi_lending_to_sign" domain="[('mfi_lending_state', '=', 'APPROVED')]"/>
+                <filter string="Lending state" name="mfi_lending_state" context="{'group_by': 'mfi_lending_state'}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Wizards -->
+    <record id="mfi_lending_consent_view_form" model="ir.ui.view">
+        <field name="name">mfi.lending.consent.form</field>
+        <field name="model">mfi.lending.consent</field>
+        <field name="arch" type="xml">
+            <form string="Guarantor's consent code">
+                <p>The lending service has texted a code to the guarantor's own phone. Ask them to read it out.</p>
+                <group>
+                    <field name="guarantor_id"/>
+                    <field name="code" placeholder="6-digit code"/>
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object" string="Confirm consent" class="btn-primary"/>
+                    <button name="action_resend" type="object" string="Send a new code" class="btn-secondary"/>
+                    <button special="cancel" string="Later" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="mfi_lending_withdraw_view_form" model="ir.ui.view">
+        <field name="name">mfi.lending.withdraw.form</field>
+        <field name="model">mfi.lending.withdraw</field>
+        <field name="arch" type="xml">
+            <form string="Withdraw the application">
+                <group><field name="loan_id"/><field name="reason" placeholder="Why the application is withdrawn"/></group>
+                <footer>
+                    <button name="action_withdraw" type="object" string="Withdraw" class="btn-primary"/>
+                    <button special="cancel" string="Cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="mfi_lending_signed_copy_view_form" model="ir.ui.view">
+        <field name="name">mfi.lending.signed.copy.form</field>
+        <field name="model">mfi.lending.signed.copy</field>
+        <field name="arch" type="xml">
+            <form string="Record a signed copy">
+                <div class="alert alert-info" role="status" invisible="not offer_summary">
+                    <field name="offer_summary" class="d-inline"/>
+                </div>
+                <p class="text-muted">The documents are signed on paper. Record each signed copy: who signed, when, the terms
+                    code printed on it, and its scan.</p>
+                <group>
+                    <group>
+                        <field name="loan_id"/>
+                        <field name="kind"/>
+                        <field name="guarantor_id" invisible="kind != 'GUARANTEE'" required="kind == 'GUARANTEE'"/>
+                        <field name="terms_code"/>
+                        <field name="signed_on"/>
+                    </group>
+                    <group>
+                        <field name="borrower_name" invisible="kind == 'GUARANTEE'"/>
+                        <field name="officer_name"/>
+                        <field name="legal_name"/>
+                        <field name="legal_capacity" invisible="not legal_name"/>
+                        <field name="scan" filename="scan_name"/>
+                        <field name="scan_name" invisible="1"/>
+                        <field name="officer_attests"/>
+                    </group>
+                </group>
+                <footer>
+                    <button name="action_record" type="object" string="Record" class="btn-primary"/>
+                    <button special="cancel" string="Cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="ir_cron_mfi_lending_refresh" model="ir.cron">
+        <field name="name">Lending service: refresh open applications</field>
+        <field name="model_id" ref="model_mfi_loan"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_mfi_lending_refresh()</field>
+        <field name="interval_number">30</field>
+        <field name="interval_type">minutes</field>
+        <field name="active" eval="True"/>
+    </record>
+</odoo>

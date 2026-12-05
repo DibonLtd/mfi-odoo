@@ -79,6 +79,19 @@ WIZARD = """
     await wait(() => $(".o_mfi_code_input"), "code input");
 """
 
+PRODUCT_SCREEN = """
+    await wait(() => byText(".list-group-item", "v"), "the versions");
+    await wait(() => byText(".card-body strong", "Version"), "a version");
+    await wait(() => byText("label", "Interest rate"), "the terms as fields");
+    const validate = await wait(() => byText("button", "Validate"), "validate offered");
+    validate.click();
+    await wait(() => byText(".card-header", "Findings"), "the findings");
+    byText("button", "Preview").click();
+    await wait(() => byText(".card-header", "APR"), "the calculator");
+    byText(".nav-link", "All terms").click();
+    await wait(() => $("textarea.font-monospace"), "every term");
+"""
+
 
 @tagged("post_install", "-at_install")
 class TestLendingUi(LendingSetup, HttpCase):
@@ -107,6 +120,12 @@ class TestLendingUi(LendingSetup, HttpCase):
         self._run(self._client_action("mfi_loan.lending_push", {"ids": ids}), PUSH)
         self.assertEqual(self.amani.mfi_lending_sync, "in_backend")
         self.assertEqual(self.client.mfi_lending_sync, "local")
+
+    def test_product_versions_screen(self):
+        url = self._client_action("mfi_loan.lending_product", {"productId": "7d2f1c3a-1b2c-4d5e-8f9a-0b1c2d3e4f50"})
+        self.browser_js(url, SCREEN_CHECK % PRODUCT_SCREEN, login="mfi_cm1", timeout=120)
+        self.assertTrue([c for c in self.transport.calls if c["url"].endswith("/validate")])
+        self.assertTrue([c for c in self.transport.calls if c["url"].endswith("/preview")])
 
     def test_onboarding_steps(self):
         self._run("/odoo/action-mfi_loan.action_mfi_client_new", WIZARD)

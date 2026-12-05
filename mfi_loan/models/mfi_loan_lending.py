@@ -1,0 +1,365 @@
+"""A loan application decided in the lending service (contract draft.9, D-030).
+
+Odoo's own loan application (mfi.loan) is the face of the lending service's
+application, linked by its id, so the chatter, activities, the CRM opportunity,
+documents, lists and reports keep working. The lending service decides every state
+and action; Odoo keeps a copy of what its lists and reports need (state, quote,
+guarantors, collateral), refreshed whenever the loan is opened from the service and
+on a schedule, as clients keep a temporary copy (D-004).
+
+- Guarantors are child records (mfi.loan.guarantor): the contract allows several.
+- Collateral reuses the loan's chattel lines (mfi.loan.chattel), now any collateral type.
+- Documents reuse the loan's documents (mfi.client.document); signed copies go
+  through the offer instead.
+- The local approval chain and pricing stay for loans decided in Odoo; a linked loan
+  shows the lending service's quote and state instead.
+"""
+
+from odoo import api, fields, models
+from odoo.exceptions import UserError
+
+from ..services.lending_applications import Applications
+from .rules import TERMS
+
+APPLICATION_STATES = [
+    ("DRAFT", "Draft"), ("IN_APPROVAL", "In approval"), ("APPROVED", "Approved"), ("DECLINED", "Declined"),
+    ("SIGNED", "Signed"), ("DISBURSED", "Disbursed"), ("WITHDRAWN", "Withdrawn"), ("LAPSED", "Lapsed"),
+]
+COLLATERAL_TYPES = [
+    ("CHATTELS", "Chattels"), ("VEHICLE", "Vehicle"), ("LAND", "Land"), ("DEPOSITS", "Deposits"),
+    ("GOODS_FINANCED", "Goods financed"), ("RECEIVABLES", "Receivables"), ("SALARY", "Salary"),
+]
+ID_TYPES = [("national_id", "National ID"), ("alien_id", "Alien ID"), ("passport", "Passport")]
+PERSONAL_GROUPS = ("mfi_loan.group_mfi_loan_officer,mfi_loan.group_mfi_credit_manager,"
+                   "mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_admin")
+
+
+def _amount(money):
+    try:
+        return float((money or {}).get("amount") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _raise(result):
+    """A service result that failed, as Odoo's own error message."""
+    if not result.get("ok"):
+        raise UserError((result.get("error") or {}).get("message") or "The lending service refused.")
+    return result
+
+
+class MfiLoan(models.Model):
+    _inherit = "mfi.loan"
+
+    mfi_lending_application_id = fields.Char("Lending service application", readonly=True, copy=False, index=True)
+    mfi_lending_state = fields.Selection(APPLICATION_STATES, "In the lending service", readonly=True, copy=False,
+                                         tracking=True, index=True)
+    mfi_lending_actions = fields.Char(readonly=True, copy=False, help="What the lending service offers now.")
+    mfi_lending_missing = fields.Char("Still needed", readonly=True, copy=False,
+                                      help="The checklist items the lending service still needs.")
+    mfi_lending_offer_expires = fields.Datetime("Offer valid until", readonly=True, copy=False)
+    mfi_lending_synced_at = fields.Datetime("Read from the lending service", readonly=True, copy=False)
+    mfi_purpose = fields.Char("Purpose", tracking=True, help="What the loan is for.")
+    # The lending service's quote (its own calculator), kept for the form and reports
+    mfi_quote_instalment = fields.Monetary("Instalment", readonly=True, copy=False)
+    mfi_quote_count = fields.Integer("Instalments", readonly=True, copy=False)
+    mfi_quote_total = fields.Monetary("Total repayable (quote)", readonly=True, copy=False)
+    mfi_quote_net = fields.Monetary("Net payout", readonly=True, copy=False)
+    mfi_quote_apr = fields.Char("APR", readonly=True, copy=False)
+    mfi_quote_at = fields.Datetime("Quoted on", readonly=True, copy=False)
+    guarantor_line_ids = fields.One2many("mfi.loan.guarantor", "loan_id", "Guarantors", copy=False)
+    # For the form: what the lending service offers now, and whether the loan can go there
+    mfi_lending_product_linked = fields.Boolean(compute="_compute_mfi_lending_flags")
+    mfi_lending_client_ready = fields.Boolean(compute="_compute_mfi_lending_flags")
+    mfi_lending_can_submit = fields.Boolean(compute="_compute_mfi_lending_flags")
+    mfi_lending_can_withdraw = fields.Boolean(compute="_compute_mfi_lending_flags")
+    mfi_lending_can_sign = fields.Boolean(compute="_compute_mfi_lending_flags")
+    mfi_lending_can_update = fields.Boolean(compute="_compute_mfi_lending_flags")
+
+    @api.depends("product_id.mfi_lending_product_id", "partner_id.mfi_lending_client_id", "mfi_lending_actions")
+    def _compute_mfi_lending_flags(self):
+        for loan in self:
+            actions = set((loan.mfi_lending_actions or "").split(","))
+            loan.mfi_lending_product_linked = bool(loan.product_id.mfi_lending_product_id)
+            loan.mfi_lending_client_ready = bool(loan.partner_id.sudo().mfi_lending_client_id)
+            loan.mfi_lending_can_submit = "submit" in actions
+            loan.mfi_lending_can_withdraw = "withdraw" in actions
+            loan.mfi_lending_can_sign = "record_signed_document" in actions
+            loan.mfi_lending_can_update = "update" in actions or not loan.mfi_lending_application_id
+
+    # ------------------------------------------------------------------
+
+    def _mfi_desk(self):
+        return Applications(self.env)
+
+    def _mfi_loan_terms(self):
+        """Odoo's loan as the contract's loan terms: daily instalments over the term's days."""
+        self.ensure_one()
+        return {"amount": self.principal, "term_length": TERMS.get(self.term, 30), "term_unit": "DAY",
+                "frequency": "DAILY"}
+
+    def _mfi_lending_product(self):
+        product_id = self.product_id.mfi_lending_product_id
+        if not product_id:
+            raise UserError(self.env._(
+                "The loan type %s is not linked to a lending service product: link it on the loan type first.",
+                self.product_id.name))
+        return product_id
+
+    def _mfi_has_action(self, action):
+        return action in (self.mfi_lending_actions or "").split(",")
+
+    def action_mfi_lending_quote(self):
+        """The cost from the lending service's own calculator, as the loan stands."""
+        self.ensure_one()
+        if self.mfi_lending_application_id:
+            result = _raise(self._mfi_desk().application_quote(self.mfi_lending_application_id))
+        else:
+            result = _raise(self._mfi_desk().quote(self._mfi_lending_product(), client_id=(
+                self.partner_id.sudo().mfi_lending_client_id or None), **self._mfi_loan_terms()))
+        self._mfi_note_quote(result["quote"])
+        return True
+
+    def _mfi_note_quote(self, quote):
+        totals = quote.get("totals") or {}
+        instalments = quote.get("instalments") or []
+        self.sudo().write({
+            "mfi_quote_instalment": _amount(instalments[0].get("total")) if instalments else 0.0,
+            "mfi_quote_count": quote.get("instalmentCount") or len(instalments),
+            "mfi_quote_total": _amount(totals.get("totalRepayable")),
+            "mfi_quote_net": _amount(totals.get("netPayout")),
+            "mfi_quote_apr": quote.get("apr") or False,
+            "mfi_quote_at": fields.Datetime.now(),
+        })
+
+    def action_mfi_lending_create(self):
+        """Open the application in the lending service, with the guarantors and collateral
+        already on the loan."""
+        self.ensure_one()
+        if self.mfi_lending_application_id:
+            return self.action_mfi_lending_refresh()
+        if not self.mfi_purpose:
+            raise UserError(self.env._("Enter what the loan is for (Purpose) first."))
+        result = _raise(self._mfi_desk().create(self.partner_id, self._mfi_lending_product(),
+                                                purpose=self.mfi_purpose, **self._mfi_loan_terms()))
+        application = result["application"]
+        self.sudo().mfi_lending_application_id = application["id"]
+        for guarantor in self.guarantor_line_ids.filtered(lambda g: not g.lending_guarantor_id):
+            guarantor._mfi_push()
+        for item in self.chattel_ids.filtered(lambda c: not c.lending_item_id):
+            item._mfi_push()
+        self.message_post(body=self.env._("Created in the lending service."))
+        return self.action_mfi_lending_refresh()
+
+    def action_mfi_lending_refresh(self):
+        """Read the application from the lending service and keep its copy up to date."""
+        for loan in self.filtered("mfi_lending_application_id"):
+            result = _raise(loan._mfi_desk().get(loan.mfi_lending_application_id))
+            loan._mfi_note_application(result["application"])
+        return True
+
+    def _mfi_note_application(self, application):
+        self.ensure_one()
+        missing = [item.get("item") for item in application.get("checklist") or []
+                   if item.get("required") and not item.get("done")]
+        quote = application.get("quote") or {}
+        values = {
+            "mfi_lending_state": application.get("state"),
+            "mfi_lending_actions": ",".join(application.get("actions") or []),
+            "mfi_lending_missing": ", ".join(filter(None, missing)) or False,
+            "mfi_lending_offer_expires": fields.Datetime.to_datetime(
+                (application.get("offerExpiresAt") or "").replace("T", " ").replace("Z", "")[:19]) or False,
+            "mfi_lending_synced_at": fields.Datetime.now(),
+        }
+        if quote:
+            values.update(mfi_quote_instalment=_amount(quote.get("instalment")),
+                          mfi_quote_count=quote.get("instalmentCount") or 0,
+                          mfi_quote_total=_amount(quote.get("totalRepayable")),
+                          mfi_quote_net=_amount(quote.get("netPayout")),
+                          mfi_quote_apr=quote.get("apr") or False)
+        self.sudo().with_context(mfi_lending_sync=True).write(values)
+        by_id = {g["id"]: g for g in application.get("guarantors") or []}
+        for guarantor in self.guarantor_line_ids.filtered("lending_guarantor_id"):
+            guarantor._mfi_note(by_id.get(guarantor.lending_guarantor_id))
+        items = {i["id"]: i for i in application.get("collateral") or []}
+        for item in self.chattel_ids.filtered("lending_item_id"):
+            if item.lending_item_id in items:
+                item.sudo().with_context(mfi_lending_sync=True).counted_value = _amount(
+                    items[item.lending_item_id].get("countedValue"))
+
+    def action_mfi_lending_submit(self):
+        self.ensure_one()
+        if self.document_ids.filtered(lambda d: d.file and not d.lending_document_id):
+            self.action_mfi_lending_send_documents()
+        result = _raise(self._mfi_desk().submit(self.mfi_lending_application_id))
+        self._mfi_note_application(result["application"])
+        self.message_post(body=self.env._("Submitted for approval in the lending service."))
+        return True
+
+    def action_mfi_lending_send_documents(self):
+        """The loan's documents not yet in the lending service: each to its upload address."""
+        self.ensure_one()
+        sent = 0
+        for document in self.document_ids.filtered(lambda d: d.file and not d.lending_document_id):
+            result = _raise(self._mfi_desk().upload_document(
+                self.mfi_lending_application_id, document.kind.upper(), bytes(document.file),
+                document.file.mimetype, collateral_item_id=document.mfi_collateral_id.lending_item_id or None))
+            document.sudo().with_context(mfi_lending_sync=True).lending_document_id = result["document"]["documentId"]
+            sent += 1
+        return {"type": "ir.actions.client", "tag": "display_notification", "params": {
+            "type": "success", "message": self.env._("%s documents sent to the lending service.", sent)}}
+
+    def action_mfi_lending_withdraw(self):
+        self.ensure_one()
+        return {"type": "ir.actions.act_window", "res_model": "mfi.lending.withdraw", "view_mode": "form",
+                "target": "new", "context": {"default_loan_id": self.id}}
+
+    def action_mfi_lending_offer(self):
+        self.ensure_one()
+        return {"type": "ir.actions.act_window", "res_model": "mfi.lending.signed.copy", "view_mode": "form",
+                "target": "new", "name": self.env._("Offer: record a signed copy"),
+                "context": {"default_loan_id": self.id}}
+
+    @api.model
+    def _cron_mfi_lending_refresh(self):
+        """Keep the copies of open applications up to date for lists and reports."""
+        open_ = self.search([("mfi_lending_application_id", "!=", False),
+                             ("mfi_lending_state", "in", ("DRAFT", "IN_APPROVAL", "APPROVED", "SIGNED"))], limit=200)
+        for loan in open_:
+            try:
+                loan.action_mfi_lending_refresh()
+            except UserError:
+                continue
+
+
+class MfiLoanGuarantor(models.Model):
+    _name = "mfi.loan.guarantor"
+    _description = "Guarantor of a loan application"
+    _order = "id"
+
+    loan_id = fields.Many2one("mfi.loan", required=True, ondelete="cascade", index=True)
+    lending_guarantor_id = fields.Char(readonly=True, copy=False, index=True)
+    first_name = fields.Char(required=True)
+    middle_name = fields.Char()
+    last_name = fields.Char(required=True)
+    id_type = fields.Selection(ID_TYPES, default="national_id", required=True)
+    id_number = fields.Char("ID number", required=True, groups=PERSONAL_GROUPS)
+    date_of_birth = fields.Date(required=True, groups=PERSONAL_GROUPS)
+    phone = fields.Char(required=True, help="The guarantor's own phone: their consent code goes to it.")
+    relationship = fields.Char()
+    consent_to_checks = fields.Boolean("Agrees to checks", help="Recorded only when the guarantor has agreed.")
+    verification = fields.Char("Register check", readonly=True, copy=False)
+    consent_state = fields.Selection([("NOT_ASKED", "Not asked"), ("CODE_SENT", "Code sent"), ("GIVEN", "Given")],
+                                     "Consent", readonly=True, copy=False, default="NOT_ASKED")
+    consent_given_at = fields.Datetime(readonly=True, copy=False)
+
+    @api.depends("first_name", "last_name")
+    def _compute_display_name(self):
+        for guarantor in self:
+            guarantor.display_name = " ".join(filter(None, (guarantor.first_name, guarantor.last_name)))
+
+    def _values(self):
+        g = self.sudo()
+        return {"firstName": g.first_name, "middleName": g.middle_name, "lastName": g.last_name,
+                "idType": g.id_type, "idNumber": g.id_number,
+                "dateOfBirth": fields.Date.to_string(g.date_of_birth), "phone": g.phone,
+                "relationship": g.relationship, "consentToChecks": g.consent_to_checks}
+
+    def _mfi_push(self):
+        for guarantor in self:
+            result = _raise(Applications(self.env).add_guarantor(guarantor.loan_id.mfi_lending_application_id,
+                                                                 guarantor._values()))
+            guarantor.sudo().lending_guarantor_id = result["guarantor"]["id"]
+            guarantor._mfi_note(result["guarantor"])
+
+    def _mfi_note(self, data):
+        if not data:
+            return
+        verification = data.get("verification") or {}
+        consent = data.get("consent") or {}
+        self.sudo().write({
+            "verification": " ".join(filter(None, (verification.get("outcome"), verification.get("field")))) or False,
+            "consent_state": consent.get("state") or "NOT_ASKED",
+            "consent_given_at": fields.Datetime.to_datetime(
+                (consent.get("givenAt") or "").replace("T", " ").replace("Z", "")[:19]) or False,
+        })
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        guarantors = super().create(vals_list)
+        guarantors.filtered(lambda g: g.loan_id.mfi_lending_application_id)._mfi_push()
+        return guarantors
+
+    def unlink(self):
+        for guarantor in self.filtered("lending_guarantor_id"):
+            _raise(Applications(self.env).remove_guarantor(guarantor.loan_id.mfi_lending_application_id,
+                                                           guarantor.lending_guarantor_id))
+        return super().unlink()
+
+    def action_send_consent_code(self):
+        self.ensure_one()
+        result = _raise(Applications(self.env).send_consent_code(self.loan_id.mfi_lending_application_id,
+                                                                 self.lending_guarantor_id))
+        self.sudo().consent_state = "CODE_SENT"
+        return {"type": "ir.actions.act_window", "res_model": "mfi.lending.consent", "view_mode": "form",
+                "target": "new", "name": self.env._("Guarantor's consent code"),
+                "context": {"default_guarantor_id": self.id, "sent": result.get("sent")}}
+
+
+class MfiLoanChattel(models.Model):
+    """The loan's security items: chattels for loans decided in Odoo, any collateral type
+    for one decided in the lending service."""
+    _inherit = "mfi.loan.chattel"
+
+    kind = fields.Selection(COLLATERAL_TYPES, "Type", default="CHATTELS", required=True)
+    counted_value = fields.Monetary("Counted value", readonly=True, copy=False,
+                                    help="What the lending service counts towards the security.")
+    kept_at = fields.Char("Kept at")
+    owner_guarantor_id = fields.Many2one("mfi.loan.guarantor", "Owned by guarantor",
+                                         domain="[('loan_id', '=', loan_id)]",
+                                         help="Empty: the borrower owns it.")
+    lending_item_id = fields.Char(readonly=True, copy=False, index=True)
+
+    def _values(self):
+        return {"type": self.kind, "description": self.description, "quantity": int(self.quantity or 1),
+                "estimatedValue": self.value, "keptAt": self.kept_at,
+                "ownerKind": "GUARANTOR" if self.owner_guarantor_id else "BORROWER",
+                "guarantorId": self.owner_guarantor_id.lending_guarantor_id or None}
+
+    def _mfi_push(self):
+        for item in self:
+            result = _raise(Applications(self.env).add_collateral(item.loan_id.mfi_lending_application_id,
+                                                                  item._values()))
+            item.sudo().with_context(mfi_lending_sync=True).write({
+                "lending_item_id": result["item"]["id"],
+                "counted_value": _amount(result["item"].get("countedValue"))})
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        items = super().create(vals_list)
+        items.filtered(lambda i: i.loan_id.mfi_lending_application_id)._mfi_push()
+        return items
+
+    def write(self, vals):
+        result = super().write(vals)
+        if not self.env.context.get("mfi_lending_sync") and {"description", "quantity", "value", "kept_at"} & vals.keys():
+            for item in self.filtered("lending_item_id"):
+                patch = {k: v for k, v in item._values().items() if k in ("description", "quantity", "keptAt")}
+                patch["estimatedValue"] = item.value
+                _raise(Applications(self.env).update_collateral(item.loan_id.mfi_lending_application_id,
+                                                                item.lending_item_id, patch))
+        return result
+
+    def unlink(self):
+        for item in self.filtered("lending_item_id"):
+            _raise(Applications(self.env).remove_collateral(item.loan_id.mfi_lending_application_id,
+                                                            item.lending_item_id))
+        return super().unlink()
+
+
+class MfiClientDocument(models.Model):
+    _inherit = "mfi.client.document"
+
+    mfi_collateral_id = fields.Many2one("mfi.loan.chattel", "Evidence for",
+                                        domain="[('loan_id', '=', loan_id)]",
+                                        help="Collateral this document is evidence for (photo, logbook, valuation).")

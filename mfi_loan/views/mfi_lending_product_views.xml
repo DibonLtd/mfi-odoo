@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Loan types linked to the lending service's products (models/mfi_product_lending.py, D-030) -->
+    <record id="mfi_product_view_list_lending" model="ir.ui.view">
+        <field name="name">mfi.product.list.lending</field>
+        <field name="model">mfi.product</field>
+        <field name="inherit_id" ref="mfi_loan.mfi_product_view_list"/>
+        <field name="arch" type="xml">
+            <xpath expr="//list" position="inside">
+                <header>
+                    <button name="action_mfi_lending_load" type="object" string="Load products from the lending service"
+                            display="always" groups="mfi_loan.group_mfi_admin,mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_credit_manager"/>
+                </header>
+            </xpath>
+            <field name="max_amount" position="after">
+                <field name="mfi_lending_product_id" column_invisible="True"/>
+                <field name="mfi_lending_version" string="Version" optional="show" invisible="not mfi_lending_product_id"/>
+                <field name="mfi_lending_version_state" string="Lending service" optional="show"/>
+                <field name="mfi_lending_in_progress" optional="show"/>
+                <field name="mfi_lending_rate" optional="hide"/>
+                <button name="action_mfi_lending_versions" type="object" string="Versions" icon="oi-launch"
+                        invisible="not mfi_lending_product_id"/>
+                <button name="action_mfi_lending_create" type="object" string="Create in lending service"
+                        invisible="mfi_lending_product_id or not id"
+                        groups="mfi_loan.group_mfi_admin,mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_credit_manager"/>
+            </field>
+        </field>
+    </record>
+</odoo>
