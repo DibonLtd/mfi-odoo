@@ -22,6 +22,10 @@ CREATE = {"type": "INDIVIDUAL", "firstName": "Amani", "lastName": "Otieno", "idT
           "idNumber": "12345670", "dateOfBirth": "1990-04-12", "phone": "+254712345678",
           "consentToChecks": True}
 
+ID = "7c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f"  # any product, version, application, guarantor or item id
+LOAN = {"amount": {"amount": "20000.00", "currency": "KES"}, "term": {"length": 1, "unit": "MONTH"},
+        "repaymentFrequency": "DAILY"}
+
 # Each operation of the API, called the way Odoo calls it.
 OPERATIONS = {
     "listClients": lambda c: c.list_clients(limit=10),
@@ -38,6 +42,50 @@ OPERATIONS = {
     "submitClient": lambda c: c.submit_client(CLIENT_ID, idempotency_key=KEY, if_match='"1"'),
     "getVerifications": lambda c: c.get_verifications(CLIENT_ID),
     "revealClientFields": None,  # not built in slice 1 (TASKLIST LA-68)
+    # Products and applications (contract draft.9)
+    "listProducts": lambda c: c.list_products(limit=10),
+    "getProduct": lambda c: c.get_product(ID),
+    "createProductVersion": lambda c: c.create_product_version({"productId": ID, "copyOf": ID, "terms": {}},
+                                                               idempotency_key=KEY),
+    "getProductVersion": lambda c: c.get_product_version(ID),
+    "updateProductVersion": lambda c: c.update_product_version(ID, {"terms": {}}, if_match='"1"'),
+    "discardProductVersion": lambda c: c.discard_product_version(ID, if_match='"1"'),
+    "validateProductVersion": lambda c: c.validate_product_version(ID),
+    "previewProductVersion": lambda c: c.preview_product_version(ID),
+    "submitProductVersion": lambda c: c.submit_product_version(ID, idempotency_key=KEY, if_match='"1"'),
+    "requestProductDocumentUpload": lambda c: c.request_product_document_upload(ID, "application/pdf", 1000,
+                                                                                idempotency_key=KEY),
+    "completeProductDocumentUpload": lambda c: c.complete_product_document_upload(ID, DOC_ID, idempotency_key=KEY),
+    "recordCbkApproval": lambda c: c.record_cbk_approval(ID, {"reference": "CBK/1", "dated": "2026-12-01",
+                                                              "documentId": DOC_ID, "effectiveFrom": "2027-01-01"},
+                                                         idempotency_key=KEY),
+    "scheduleProductVersion": lambda c: c.schedule_product_version(ID, "2027-01-01", idempotency_key=KEY),
+    "getProductKid": lambda c: c.get_product_kid(ID),
+    "quote": lambda c: c.quote(dict(LOAN, productId=ID)),
+    "listApplications": lambda c: c.list_applications(limit=10),
+    "createApplication": lambda c: c.create_application(dict(LOAN, clientId=CLIENT_ID, productId=ID, purpose="Stock"),
+                                                        idempotency_key=KEY),
+    "getApplication": lambda c: c.get_application(ID),
+    "updateApplication": lambda c: c.update_application(ID, {"purpose": "Stock"}, if_match='"1"'),
+    "getApplicationQuote": lambda c: c.get_application_quote(ID),
+    "addGuarantor": lambda c: c.add_guarantor(ID, {"firstName": "Baraka"}, idempotency_key=KEY),
+    "getGuarantor": lambda c: c.get_guarantor(ID, ID),
+    "updateGuarantor": lambda c: c.update_guarantor(ID, ID, {"relationship": "Brother"}),
+    "removeGuarantor": lambda c: c.remove_guarantor(ID, ID),
+    "sendGuarantorConsentCode": lambda c: c.send_guarantor_consent_code(ID, ID, idempotency_key=KEY),
+    "confirmGuarantorConsent": lambda c: c.confirm_guarantor_consent(ID, ID, "123456", idempotency_key=KEY),
+    "addCollateralItem": lambda c: c.add_collateral_item(ID, {"type": "CHATTELS"}, idempotency_key=KEY),
+    "updateCollateralItem": lambda c: c.update_collateral_item(ID, ID, {"quantity": 2}),
+    "removeCollateralItem": lambda c: c.remove_collateral_item(ID, ID),
+    "listApplicationDocuments": lambda c: c.list_application_documents(ID),
+    "requestApplicationDocumentUpload": lambda c: c.request_application_document_upload(
+        ID, "COLLATERAL_PHOTO", "image/jpeg", 1000, idempotency_key=KEY),
+    "completeApplicationDocumentUpload": lambda c: c.complete_application_document_upload(ID, DOC_ID,
+                                                                                          idempotency_key=KEY),
+    "submitApplication": lambda c: c.submit_application(ID, idempotency_key=KEY, if_match='"1"'),
+    "withdrawApplication": lambda c: c.withdraw_application(ID, "Client changed their mind", idempotency_key=KEY),
+    "getOffer": lambda c: c.get_offer(ID),
+    "recordSignedDocument": lambda c: c.record_signed_document(ID, {"kind": "LOAN_AGREEMENT"}, idempotency_key=KEY),
 }
 
 
@@ -52,6 +100,17 @@ class TestLendingClient(LendingCase):
             "sendPhoneCode": 202, "confirmPhoneCode": 200, "listDocuments": 200,
             "requestDocumentUpload": 201, "completeDocumentUpload": 200, "sendUploadLink": 202,
             "submitClient": 202, "getVerifications": 200,
+            "listProducts": 200, "getProduct": 200, "createProductVersion": 201, "getProductVersion": 200,
+            "updateProductVersion": 200, "discardProductVersion": 204, "validateProductVersion": 200,
+            "previewProductVersion": 200, "submitProductVersion": 202, "requestProductDocumentUpload": 201,
+            "completeProductDocumentUpload": 200, "recordCbkApproval": 200, "scheduleProductVersion": 200,
+            "getProductKid": 200, "quote": 200, "listApplications": 200, "createApplication": 201,
+            "getApplication": 200, "updateApplication": 200, "getApplicationQuote": 200, "addGuarantor": 201,
+            "getGuarantor": 200, "updateGuarantor": 200, "removeGuarantor": 204, "sendGuarantorConsentCode": 202,
+            "confirmGuarantorConsent": 200, "addCollateralItem": 201, "updateCollateralItem": 200,
+            "removeCollateralItem": 204, "listApplicationDocuments": 200, "requestApplicationDocumentUpload": 201,
+            "completeApplicationDocumentUpload": 200, "submitApplication": 202, "withdrawApplication": 200,
+            "getOffer": 200, "recordSignedDocument": 201,
         }
         for operation, status in expected.items():
             with self.subTest(operation=operation):

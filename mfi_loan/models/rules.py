@@ -26,6 +26,17 @@ PERMISSIONS = {
     "audit.read": (SA, CEO, HO, AUD),
     # Onboard a client through the lending service (it checks the person's own roles too).
     "lending.push": (SA, HO, CM, LO),
+    # Products and applications in the lending service (contract draft.9), named as its own
+    # permissions (client roles on `lending`); the service checks the person's roles again.
+    # Roan Capital: the Credit Manager owns products; two other people approve them.
+    "product.read": (SA, CEO, HO, CM, LO, FIN, AUD),
+    "product.draft": (SA, HO, CM),
+    "product.submit": (SA, HO, CM),
+    "product.cbk": (SA, HO, CEO),
+    "application.read": (SA, CEO, HO, CM, LO, FIN, COL, AUD),
+    "application.create": (SA, HO, CM, LO),
+    "application.update": (SA, HO, CM, LO),
+    "application.submit": (SA, HO, CM, LO),
 }
 
 # Who decides each approval stage, in order; a Super Admin may decide any stage.

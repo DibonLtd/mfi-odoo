@@ -204,6 +204,169 @@ class LendingClient:
                           body={"documentTypes": list(document_types), "channel": channel},
                           idempotency_key=idempotency_key)
 
+    # ------------------------------------------------------------------
+    # Products (contract draft.9): the institution's products and their versions
+    # ------------------------------------------------------------------
+
+    def list_products(self, *, limit=50, cursor=None):
+        return self._call("GET", "/v1/products", "/v1/products", query={"limit": limit, "cursor": cursor})
+
+    def get_product(self, product_id):
+        return self._call("GET", "/v1/products/{id}", f"/v1/products/{_id(product_id)}")
+
+    def create_product_version(self, body, *, idempotency_key):
+        """A draft: a new product (productName) or a new version (productId), usually copyOf the current one."""
+        return self._call("POST", "/v1/product-versions", "/v1/product-versions", body=body,
+                          idempotency_key=idempotency_key)
+
+    def get_product_version(self, version_id):
+        return self._call("GET", "/v1/product-versions/{id}", f"/v1/product-versions/{_id(version_id)}")
+
+    def update_product_version(self, version_id, patch, *, if_match):
+        return self._call("PATCH", "/v1/product-versions/{id}", f"/v1/product-versions/{_id(version_id)}",
+                          body=patch, content_type=MERGE_PATCH, if_match=if_match)
+
+    def discard_product_version(self, version_id, *, if_match):
+        return self._call("DELETE", "/v1/product-versions/{id}", f"/v1/product-versions/{_id(version_id)}",
+                          if_match=if_match)
+
+    def validate_product_version(self, version_id):
+        return self._call("POST", "/v1/product-versions/{id}/validate",
+                          f"/v1/product-versions/{_id(version_id)}/validate")
+
+    def preview_product_version(self, version_id, samples=None):
+        """The loan calculator on the draft's terms; ``samples`` ([LoanTerms]) or the service's own."""
+        return self._call("POST", "/v1/product-versions/{id}/preview",
+                          f"/v1/product-versions/{_id(version_id)}/preview", body={"samples": samples or []})
+
+    def submit_product_version(self, version_id, *, idempotency_key, if_match):
+        return self._call("POST", "/v1/product-versions/{id}/submit", f"/v1/product-versions/{_id(version_id)}/submit",
+                          idempotency_key=idempotency_key, if_match=if_match)
+
+    def request_product_document_upload(self, version_id, content_type, size_bytes, *, idempotency_key,
+                                        document_type="CBK_APPROVAL_LETTER"):
+        return self._call("POST", "/v1/product-versions/{id}/documents",
+                          f"/v1/product-versions/{_id(version_id)}/documents",
+                          body={"documentType": document_type, "contentType": content_type, "sizeBytes": size_bytes},
+                          idempotency_key=idempotency_key)
+
+    def complete_product_document_upload(self, version_id, document_id, *, idempotency_key):
+        return self._call("POST", "/v1/product-versions/{id}/documents/{documentId}/complete",
+                          f"/v1/product-versions/{_id(version_id)}/documents/{_id(document_id)}/complete",
+                          idempotency_key=idempotency_key)
+
+    def record_cbk_approval(self, version_id, body, *, idempotency_key):
+        """CBK's letter: reference, dated, documentId, effectiveFrom."""
+        return self._call("POST", "/v1/product-versions/{id}/cbk-approval",
+                          f"/v1/product-versions/{_id(version_id)}/cbk-approval", body=body,
+                          idempotency_key=idempotency_key)
+
+    def schedule_product_version(self, version_id, effective_from, *, idempotency_key):
+        return self._call("POST", "/v1/product-versions/{id}/schedule",
+                          f"/v1/product-versions/{_id(version_id)}/schedule", body={"effectiveFrom": effective_from},
+                          idempotency_key=idempotency_key)
+
+    def get_product_kid(self, version_id):
+        return self._call("GET", "/v1/product-versions/{id}/kid", f"/v1/product-versions/{_id(version_id)}/kid")
+
+    # ------------------------------------------------------------------
+    # Applications (contract draft.9)
+    # ------------------------------------------------------------------
+
+    def quote(self, body):
+        """The cost of a loan as the officer types: changes nothing, so no Idempotency-Key."""
+        return self._call("POST", "/v1/quotes", "/v1/quotes", body=body)
+
+    def list_applications(self, *, limit=50, cursor=None, state=None, client_id=None, created_by=None):
+        return self._call("GET", "/v1/applications", "/v1/applications", query={
+            "limit": limit, "cursor": cursor, "state": state, "clientId": client_id, "createdBy": created_by})
+
+    def create_application(self, body, *, idempotency_key):
+        return self._call("POST", "/v1/applications", "/v1/applications", body=body, idempotency_key=idempotency_key)
+
+    def get_application(self, application_id):
+        return self._call("GET", "/v1/applications/{id}", f"/v1/applications/{_id(application_id)}")
+
+    def update_application(self, application_id, patch, *, if_match):
+        return self._call("PATCH", "/v1/applications/{id}", f"/v1/applications/{_id(application_id)}", body=patch,
+                          content_type=MERGE_PATCH, if_match=if_match)
+
+    def get_application_quote(self, application_id):
+        return self._call("GET", "/v1/applications/{id}/quote", f"/v1/applications/{_id(application_id)}/quote")
+
+    def add_guarantor(self, application_id, body, *, idempotency_key):
+        return self._call("POST", "/v1/applications/{id}/guarantors", f"/v1/applications/{_id(application_id)}/guarantors",
+                          body=body, idempotency_key=idempotency_key)
+
+    def _guarantor_path(self, application_id, guarantor_id, tail=""):
+        return (f"/v1/applications/{{id}}/guarantors/{{guarantorId}}{tail}",
+                f"/v1/applications/{_id(application_id)}/guarantors/{_id(guarantor_id)}{tail}")
+
+    def get_guarantor(self, application_id, guarantor_id):
+        return self._call("GET", *self._guarantor_path(application_id, guarantor_id))
+
+    def update_guarantor(self, application_id, guarantor_id, patch):
+        return self._call("PATCH", *self._guarantor_path(application_id, guarantor_id), body=patch,
+                          content_type=MERGE_PATCH)
+
+    def remove_guarantor(self, application_id, guarantor_id):
+        return self._call("DELETE", *self._guarantor_path(application_id, guarantor_id))
+
+    def send_guarantor_consent_code(self, application_id, guarantor_id, *, idempotency_key):
+        return self._call("POST", *self._guarantor_path(application_id, guarantor_id, "/consent-code"),
+                          idempotency_key=idempotency_key)
+
+    def confirm_guarantor_consent(self, application_id, guarantor_id, code, *, idempotency_key):
+        return self._call("POST", *self._guarantor_path(application_id, guarantor_id, "/consent-code/confirm"),
+                          body={"code": code}, idempotency_key=idempotency_key)
+
+    def add_collateral_item(self, application_id, body, *, idempotency_key):
+        return self._call("POST", "/v1/applications/{id}/collateral", f"/v1/applications/{_id(application_id)}/collateral",
+                          body=body, idempotency_key=idempotency_key)
+
+    def update_collateral_item(self, application_id, item_id, patch):
+        return self._call("PATCH", "/v1/applications/{id}/collateral/{itemId}",
+                          f"/v1/applications/{_id(application_id)}/collateral/{_id(item_id)}", body=patch,
+                          content_type=MERGE_PATCH)
+
+    def remove_collateral_item(self, application_id, item_id):
+        return self._call("DELETE", "/v1/applications/{id}/collateral/{itemId}",
+                          f"/v1/applications/{_id(application_id)}/collateral/{_id(item_id)}")
+
+    def list_application_documents(self, application_id):
+        return self._call("GET", "/v1/applications/{id}/documents", f"/v1/applications/{_id(application_id)}/documents")
+
+    def request_application_document_upload(self, application_id, document_type, content_type, size_bytes, *,
+                                            idempotency_key, collateral_item_id=None):
+        body = {"documentType": document_type, "contentType": content_type, "sizeBytes": size_bytes}
+        if collateral_item_id:
+            body["collateralItemId"] = collateral_item_id
+        return self._call("POST", "/v1/applications/{id}/documents", f"/v1/applications/{_id(application_id)}/documents",
+                          body=body, idempotency_key=idempotency_key)
+
+    def complete_application_document_upload(self, application_id, document_id, *, idempotency_key):
+        return self._call("POST", "/v1/applications/{id}/documents/{documentId}/complete",
+                          f"/v1/applications/{_id(application_id)}/documents/{_id(document_id)}/complete",
+                          idempotency_key=idempotency_key)
+
+    def submit_application(self, application_id, *, idempotency_key, if_match):
+        return self._call("POST", "/v1/applications/{id}/submit", f"/v1/applications/{_id(application_id)}/submit",
+                          idempotency_key=idempotency_key, if_match=if_match)
+
+    def withdraw_application(self, application_id, reason, *, idempotency_key):
+        return self._call("POST", "/v1/applications/{id}/withdraw", f"/v1/applications/{_id(application_id)}/withdraw",
+                          body={"reason": reason}, idempotency_key=idempotency_key)
+
+    def get_offer(self, application_id):
+        return self._call("GET", "/v1/applications/{id}/offer", f"/v1/applications/{_id(application_id)}/offer")
+
+    def record_signed_document(self, application_id, body, *, idempotency_key):
+        """One signed copy (kind, termsCode as printed, signedOn, signers, officerAttests, contentType):
+        answers with its upload address."""
+        return self._call("POST", "/v1/applications/{id}/offer/signed-documents",
+                          f"/v1/applications/{_id(application_id)}/offer/signed-documents", body=body,
+                          idempotency_key=idempotency_key)
+
     def put_upload(self, upload_url, content, content_type):
         """Send the file to the address the service gave. Only to an allowed host,
         never with our token (the address carries its own authority)."""

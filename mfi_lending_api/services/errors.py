@@ -46,6 +46,22 @@ REFUSAL_MESSAGES = {
     "too_many_codes": _lt("No more codes can be sent to this client today. Try again on the next working day."),
     "outside_working_hours": _lt("Codes are sent and checked from 08:00 to 20:00, Monday to Saturday, not on public holidays."),
     "dependency_unavailable": _lt("A service the lending service relies on (identity or messaging) did not answer. Nothing was done: try again shortly."),
+    # Products and applications, contract draft.9
+    "client_not_active": _lt("The client is not active in the lending service yet: finish onboarding first."),
+    "application_already_open": _lt("This client already has an application open. Continue that one."),
+    "amount_out_of_range": _lt("The amount is outside what is allowed."),
+    "term_not_allowed": _lt("This product does not offer that term or repayment frequency."),
+    "product_not_active": _lt("That product is not active."),
+    "guarantor_not_eligible": _lt("This person cannot guarantee the loan."),
+    "phone_bound_to_borrower": _lt("That phone number is the borrower's: a guarantor needs their own phone."),
+    "application_incomplete": _lt("The application is not complete yet."),
+    "security_insufficient": _lt("The security (guarantors and collateral) does not cover the loan."),
+    "version_has_errors": _lt("The terms have errors: fix them, then try again."),
+    "preview_required": _lt("Preview the terms as they stand before submitting."),
+    "cbk_letter_required": _lt("A price or credit term changed: record CBK's letter instead of scheduling."),
+    "terms_code_mismatch": _lt("The terms code on the copy does not match the offer: print the documents again."),
+    "signer_missing": _lt("A required signer is missing on this document."),
+    "offer_lapsed": _lt("The offer has lapsed: the application must be decided again."),
     "not_implemented": _lt("The lending service does not offer this yet."),
     "request_not_supported": _lt("The lending service did not accept how Odoo sent this request. This is a fault in Odoo: report it with the reference."),
     "internal_error": _lt("The lending service failed while doing this. Nothing was done twice: try again shortly, and report it with the reference if it persists."),
@@ -76,6 +92,14 @@ FIELD_LABELS = {
     "contentType": _lt("File type"),
     "cursor": _lt("Page"),
 }
+
+
+def money_text(money):
+    """{"amount": "10000.00", "currency": "KES"} as "KES 10,000.00" (contract: money is a string)."""
+    try:
+        return f"{money.get('currency', 'KES')} {float(money['amount']):,.2f}"
+    except (TypeError, ValueError, KeyError):
+        return str(money)
 
 
 def retry_when(env, retry_at):
@@ -116,6 +140,12 @@ class LendingRefusal(LendingError):
         self.missing_documents = problem.get("missingDocuments") or []
         self.retry_after_seconds = problem.get("retryAfterSeconds")
         self.retry_at = problem.get("retryAt")  # draft.7: when to try again (UTC)
+        # draft.9
+        self.existing_application_id = problem.get("existingApplicationId")
+        self.limit = problem.get("limit") or None  # {kind, amount: Money}
+        self.missing_items = problem.get("missingItems") or []
+        self.findings = problem.get("findings") or []
+        self.reason = problem.get("reason")
         super().__init__(f"{status} {self.code}")
 
     def message(self, env):
@@ -124,6 +154,19 @@ class LendingRefusal(LendingError):
             text = f"{text} ({field_label(env, self.field)})"
         if self.missing_documents:
             text = f"{text}: {', '.join(self.missing_documents)}"
+        if self.limit and (self.limit.get("amount") or {}).get("amount"):
+            kind = {"PRODUCT_MIN": env._("the product's minimum"), "PRODUCT_MAX": env._("the product's maximum"),
+                    "TIER": env._("the client's tier limit"), "CLIENT": env._("the client's limit"),
+                    "SECURITY": env._("what the security covers")}.get(self.limit.get("kind"), env._("the limit"))
+            text = f"{text} {env._('Limit: %(kind)s, %(amount)s.', kind=kind, amount=money_text(self.limit['amount']))}"
+        if self.missing_items:
+            text = f"{text} {env._('Still to do: %s.', ', '.join(self.missing_items))}"
+        if self.reason:
+            text = f"{text} " + {"ACTIVE_BORROWER": env._("They have a loan of their own running."),
+                                 "GUARANTEES_AT_LIMIT": env._("They already guarantee as much as allowed.")
+                                 }.get(self.reason, self.reason)
+        if self.findings:
+            text = f"{text} " + "; ".join(f"{f.get('field')}: {f.get('message') or f.get('code')}" for f in self.findings[:5])
         when = retry_when(env, self.retry_at)
         if when:
             text = f"{text} {env._('Possible again from %s.') % when}"
@@ -143,6 +186,11 @@ class LendingRefusal(LendingError):
             "missingDocuments": self.missing_documents,
             "retryAfterSeconds": self.retry_after_seconds,
             "retryAt": self.retry_at,
+            "existingApplicationId": self.existing_application_id,
+            "limit": self.limit,
+            "missingItems": self.missing_items,
+            "findings": self.findings,
+            "reason": self.reason,
         }
 
 
