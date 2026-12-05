@@ -222,7 +222,13 @@ class MfiLoan(models.Model):
 
     @api.model
     def _cron_mfi_lending_refresh(self):
-        """Keep the copies of open applications up to date for lists and reports."""
+        """Keep the copies of open applications up to date for lists and reports. Only with
+        a service account: with token exchange (production) every call is made as the signed-in
+        person, and a scheduled job has none (as for bulk sending, D-011); then the copy is
+        refreshed after each action and by Refresh on the loan."""
+        auth_mode = self.env["ir.config_parameter"].sudo().get_str("mfi_lending_api.auth_mode") or "static"
+        if auth_mode == "token_exchange":
+            return
         open_ = self.search([("mfi_lending_application_id", "!=", False),
                              ("mfi_lending_state", "in", ("DRAFT", "IN_APPROVAL", "APPROVED", "SIGNED"))], limit=200)
         for loan in open_:
@@ -289,6 +295,22 @@ class MfiLoanGuarantor(models.Model):
         guarantors = super().create(vals_list)
         guarantors.filtered(lambda g: g.loan_id.mfi_lending_application_id)._mfi_push()
         return guarantors
+
+    def write(self, vals):
+        result = super().write(vals)
+        editable = {"first_name", "middle_name", "last_name", "id_type", "id_number", "date_of_birth", "phone",
+                    "relationship"}
+        if editable & vals.keys():
+            for guarantor in self.filtered("lending_guarantor_id"):
+                values = guarantor._values()
+                patch = {key: values[key] for key in ("firstName", "middleName", "lastName", "idType", "idNumber",
+                                                       "dateOfBirth", "phone", "relationship")}
+                patch["idType"] = {"national_id": "NATIONAL_ID", "alien_id": "ALIEN_ID",
+                                   "passport": "PASSPORT"}.get(patch["idType"], "NATIONAL_ID")
+                result_ = _raise(Applications(self.env).update_guarantor(
+                    guarantor.loan_id.mfi_lending_application_id, guarantor.lending_guarantor_id, patch))
+                guarantor._mfi_note(result_["guarantor"])  # a corrected guarantor is checked again
+        return result
 
     def unlink(self):
         for guarantor in self.filtered("lending_guarantor_id"):

@@ -10,6 +10,8 @@ signed on paper and each signed copy is recorded and its scan sent. SIGNED once 
 are in. The service decides every state; Odoo shows the ``actions`` a read offers.
 """
 
+from odoo.addons.mfi_lending_api.services import LendingError
+
 from ..models import rules
 from .lending_desk import LendingDesk, money
 
@@ -42,7 +44,7 @@ class Applications(LendingDesk):
             application = self.client.get_application(application_id).data
             try:
                 documents = self.client.list_application_documents(application_id).data
-            except Exception:  # documents are a part the service may answer later; the rest still shows
+            except LendingError:  # documents are a part the service may answer later; the rest still shows
                 documents = {"items": [], "unavailable": True}
             return {"application": application, "documents": documents}
         return self._do("application.read", run)

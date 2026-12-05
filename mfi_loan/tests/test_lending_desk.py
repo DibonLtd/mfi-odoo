@@ -259,3 +259,26 @@ class TestLendingInOdooModels(LendingSetup):
             {"loan_id": loan.id, "reason": "Client changed their mind"})
         withdraw.action_withdraw()
         self.assertEqual(loan.mfi_lending_state, "WITHDRAWN")
+
+    def test_guarantor_correction_reaches_the_lending_service(self):
+        transport = self.stub()
+        loan = self._linked_loan()
+        loan.action_mfi_lending_create()
+        guarantor = loan.guarantor_line_ids
+        guarantor.phone = "+254799000111"
+        patches = [c for c in transport.calls if c["method"] == "PATCH" and "/guarantors/" in c["url"]]
+        self.assertTrue(patches)
+        self.assertIn(b"+254799000111", patches[-1]["body"])
+
+    def test_refresh_job_only_with_a_service_account(self):
+        transport = self.stub()
+        loan = self._linked_loan()
+        loan.action_mfi_lending_create()
+        params = self.env["ir.config_parameter"].sudo()
+        params.set_str("mfi_lending_api.auth_mode", "token_exchange")
+        before = len(transport.calls)
+        self.env["mfi.loan"]._cron_mfi_lending_refresh()
+        self.assertEqual(len(transport.calls), before)  # no person to act as: nothing sent
+        params.set_str("mfi_lending_api.auth_mode", "static")
+        self.env["mfi.loan"]._cron_mfi_lending_refresh()
+        self.assertGreater(len(transport.calls), before)

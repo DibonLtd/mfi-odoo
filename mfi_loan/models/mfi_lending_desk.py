@@ -51,11 +51,3 @@ class MfiLendingDesk(models.AbstractModel):
                 raise UserError(self.env._("Choose the client."))
         return getattr(Applications(self.env), command)(**params)
 
-    @api.model
-    def lending_clients(self, search=""):
-        """Odoo clients that are in the lending service, for the New application screen."""
-        domain = [("is_mfi_client", "=", True), ("mfi_lending_client_id", "!=", False)]
-        if search:
-            domain += ["|", ("name", "ilike", search), ("mfi_client_no", "ilike", search)]
-        clients = self.env["res.partner"].search(domain, limit=20, order="name")
-        return [{"id": c.id, "name": c.name, "clientNo": c.mfi_client_no} for c in clients]
