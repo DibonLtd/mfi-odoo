@@ -59,6 +59,8 @@ class MfiLoan(models.Model):
                                       help="The checklist items the lending service still needs.")
     mfi_lending_offer_expires = fields.Datetime("Offer valid until", readonly=True, copy=False)
     mfi_lending_synced_at = fields.Datetime("Read from the lending service", readonly=True, copy=False)
+    mfi_approval_request_id = fields.Char("Approval request", readonly=True, copy=False, index=True,
+                                          help="The approval engine's request deciding this application (My tasks).")
     mfi_purpose = fields.Char("Purpose", tracking=True, help="What the loan is for.")
     # The lending service's quote (its own calculator), kept for the form and reports
     mfi_quote_instalment = fields.Monetary("Instalment", readonly=True, copy=False)
@@ -170,6 +172,7 @@ class MfiLoan(models.Model):
             "mfi_lending_offer_expires": fields.Datetime.to_datetime(
                 (application.get("offerExpiresAt") or "").replace("T", " ").replace("Z", "")[:19]) or False,
             "mfi_lending_synced_at": fields.Datetime.now(),
+            "mfi_approval_request_id": application.get("approvalRequestId") or False,
         }
         if quote:
             values.update(mfi_quote_instalment=_amount(quote.get("instalment")),
@@ -208,6 +211,12 @@ class MfiLoan(models.Model):
             sent += 1
         return {"type": "ir.actions.client", "tag": "display_notification", "params": {
             "type": "success", "message": self.env._("%s documents sent to the lending service.", sent)}}
+
+    def action_mfi_approval_open(self):
+        """The approval engine's request for this application: its chain, decisions and history."""
+        self.ensure_one()
+        return {"type": "ir.actions.client", "tag": "mfi_loan.approval_tasks", "name": self.env._("Approval"),
+                "params": {"requestId": self.mfi_approval_request_id}}
 
     def action_mfi_lending_withdraw(self):
         self.ensure_one()

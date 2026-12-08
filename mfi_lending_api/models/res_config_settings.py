@@ -26,6 +26,12 @@ class ResConfigSettings(models.TransientModel):
                                                  config_parameter=PREFIX + "connect_timeout")
     mfi_lending_read_timeout = fields.Integer("Read timeout (s)", default=DEFAULT_READ_TIMEOUT,
                                               config_parameter=PREFIX + "read_timeout")
+    mfi_lending_approval_url = fields.Char(
+        "Approval engine address", config_parameter=PREFIX + "approval_url",
+        help="The Kapu approval engine, for My tasks: e.g. https://approvals.roan.example. Empty: My tasks is off.")
+    mfi_lending_approval_audience = fields.Char(
+        "Approval engine audience", default="approval-engine", config_parameter=PREFIX + "approval_audience",
+        help="The engine's Keycloak client: Odoo exchanges the person's token for one addressed to it.")
     mfi_lending_upload_hosts = fields.Char("Document upload hosts", config_parameter=PREFIX + "upload_hosts",
                                            help="The vault's host(s), separated by commas: files go to the upload addresses only on these hosts. "
                                                 "Empty (no vault yet): uploaded documents stay in Odoo.")

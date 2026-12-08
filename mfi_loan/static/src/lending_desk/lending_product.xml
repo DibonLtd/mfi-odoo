@@ -51,6 +51,7 @@
                                     <button t-if="this.can('preview')" class="btn btn-secondary" t-att-disabled="this.state.busy" t-on-click="() => this.preview()">Preview</button>
                                     <button t-if="this.can('submit')" class="btn btn-primary" t-att-disabled="this.state.busy or this.state.dirty" t-on-click="() => this.submit()">Submit for approval</button>
                                     <button t-if="['APPROVED', 'SCHEDULED', 'ACTIVE'].includes(v.state)" class="btn btn-link" t-on-click="() => this.showKid()">KID</button>
+                                    <button t-if="v.approvalRequestId" class="btn btn-link" t-on-click="() => this.openApproval()">Approval</button>
                                     <button t-if="this.can('discard')" class="btn btn-link text-danger" t-att-disabled="this.state.busy" t-on-click="() => this.discard()">Discard</button>
                                 </div>
                             </div>

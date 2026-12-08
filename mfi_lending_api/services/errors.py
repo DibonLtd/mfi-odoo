@@ -62,6 +62,16 @@ REFUSAL_MESSAGES = {
     "terms_code_mismatch": _lt("The terms code on the copy does not match the offer: print the documents again."),
     "signer_missing": _lt("A required signer is missing on this document."),
     "offer_lapsed": _lt("The offer has lapsed: the application must be decided again."),
+    # The approval engine (kapu-approval.v1)
+    "not_eligible": _lt("You may not decide this step."),
+    "step_up_required": _lt("This step moves money: sign in again with your one-time code, then decide again."),
+    "not_originator": _lt("Only whoever submitted the request may do this."),
+    "request_already_open": _lt("A request for this is already open."),
+    "unfillable": _lt("Today's role holders can't complete the approval chain."),
+    "no_mandate": _lt("No approval rules (mandate) are in force for this."),
+    "no_tier": _lt("No approval tier covers this amount."),
+    "unknown_flag": _lt("The request names a flag the approval rules don't know."),
+    "invalid_mandate": _lt("The approval rules (mandate) are not valid."),
     "not_implemented": _lt("The lending service does not offer this yet."),
     "request_not_supported": _lt("The lending service did not accept how Odoo sent this request. This is a fault in Odoo: report it with the reference."),
     "internal_error": _lt("The lending service failed while doing this. Nothing was done twice: try again shortly, and report it with the reference if it persists."),
@@ -150,6 +160,9 @@ class LendingRefusal(LendingError):
 
     def message(self, env):
         text = env._(REFUSAL_MESSAGES.get(self.code, UNKNOWN_REFUSAL))
+        if self.code == "not_eligible" and self.detail:
+            # The approval engine gives the rule that bars the person here, by design.
+            text = f"{text} {self.detail}"
         if self.field:
             text = f"{text} ({field_label(env, self.field)})"
         if self.missing_documents:

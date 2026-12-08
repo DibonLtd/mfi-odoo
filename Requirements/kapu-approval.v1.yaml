@@ -1,0 +1,1298 @@
+openapi: 3.1.0
+info:
+  title: Kapu approval engine API
+  version: 0.1.0-draft.1
+  summary: Submit acts for approval, decide them, and read their state. For Kapu lending and the Odoo staff workspace.
+  description: |
+    **Draft 1 (8 Dec 2026), for review by Lilian, lending and the Odoo team.** Contract only: the service
+    serves these calls from slice 2 (docs/design-plan.md §3). The mandate calls answer 501 until slice 4.
+    Specification: approval-engine §6 in the finance repository (FS-495); conventions follow Kapu lending's
+    contract (lending `api/kapu-lending.v1.yaml`, `docs/tasks/step-2-conventions.md`).
+
+    **What the engine does.** It answers one question: may this act happen yet? A product (lending) submits
+    a request for an act (a loan application, a product version); the engine resolves the institution's
+    mandate into a chain of steps, freezes it on the request, and staff decide each step. The product acts
+    only on the `request.approved` event, never on a decision, and never decides anything itself.
+
+    **Who calls, and how.** Two kinds of caller, both with `staff`-realm tokens addressed to
+    `approval-engine`. Tokens from any other realm, `ops` included, get 401.
+    - **A service** (Kapu lending): its own client-credentials token. It names the person it acts for in
+      the body (`originatorSub`), never by their token. It may submit only the subject types configured
+      for it, and may resubmit or withdraw only the requests it submitted, on the originator's behalf.
+      A service never decides a step.
+    - **A person** (Odoo's My tasks, the Kapu console): the person's token, exchanged by Odoo for the
+      engine's audience. It reads queues and requests, and decides steps. An exchanged token never counts
+      as step-up: a decision on a step that moves money needs a fresh step-up at Keycloak (`acr` `loa3`,
+      no older than 5 minutes; rule 12), from slice 3.
+
+    **The rules a caller will meet** (approval-engine §4): the originator, and everyone in `barredSubs`,
+    never decides any step of the request (rule 2); nobody decides two consecutive steps (rule 3); a
+    chain that today's role holders can't complete is refused at submission, naming the step (rule 4); on
+    a committee step a member may change their vote until the step closes, and a stand-in decides for a
+    member only while that member is recorded away (rules 6, 14).
+
+    **Money** is `{ "amount": "10000.00", "currency": "KES" }`: a decimal string with two places, never a
+    float.
+
+    **Idempotency-Key.** Every POST that changes something carries one; `preview` changes nothing and takes
+    none. Choose one key per action you mean to take and send it unchanged on every retry. A retry returns
+    the first answer and never acts twice. The same key with a different body is refused (422
+    `idempotency_key_reused`); a retry while the first is still being handled gets 409
+    `request_in_progress`.
+
+    **If-Match.** Editing a draft mandate sends the `ETag` from the last read; if it changed since, 412
+    `stale_version`.
+
+    **Errors** are problem details (RFC 9457). Branch on `code`; highlight `field` when there is one.
+    `detail` is for developers and never holds personal data. Quote `traceId` when reporting a problem;
+    send a W3C `traceparent` and the `traceId` is yours. Any call can answer 500 `internal_error` or 503
+    `dependency_unavailable` (nothing was done: retry with the same `Idempotency-Key`), and 405, 406 or 415
+    `request_not_supported` (a bug on the caller's side).
+
+    **Reads** are live: don't store them. Each carries `fetchedAt`. People appear by their Keycloak subject
+    id; `name` is their display name, read from Keycloak at the time of the read and never stored by the
+    engine.
+
+    **Paging.** `limit` (default 50, at most 200) and the opaque `cursor` from the last page's
+    `nextCursor`; no `nextCursor` means the last page.
+
+    **Events.** On topic `kapu.mandates.events`, key = the request id, as CloudEvents 1.0 in structured
+    JSON, written through an outbox in the same transaction as the change (event-bus-kafka §4, §5):
+    - `id` (deduplicate on it), `source` `/kapu/<institution>/mandates`, `subject` = the request id,
+      `time`, `type` `ke.dibon.kapu.mandates.<name>`:
+      `request.submitted`, `step.opened`, `decision.recorded`, `step.completed`, `step.stalled`,
+      `request.approved`, `request.declined`, `request.returned`, `request.withdrawn`; later
+      `sla.breached`, `step.escalated` (slice 5) and `mandate.activated` (slice 4).
+    - `data`: `{ requestId, subjectType, subjectRef, state, step, mandateId, mandateVersion }`; a
+      `decision.recorded` event adds `{ actorSub, forSub, decision, acr, channel }`. References only,
+      never personal data.
+    - Events are nudges: on one, read the request with `GET /v1/requests/{requestId}` and act on what it
+      says. Products act on `request.approved` only.
+
+    Made-up people and ids only in every example.
+servers:
+  - url: http://localhost:8084
+    description: The approval engine, run locally
+security:
+  - staffToken: []
+  - serviceToken: []
+tags:
+  - name: Requests
+    description: Submitting, reading and withdrawing requests
+  - name: Decisions
+    description: Deciding a step, and reopening a stalled one
+  - name: Mandates
+    description: The institution's approval chains (slice 4; 501 until then)
+
+paths:
+  /v1/requests/preview:
+    post:
+      tags: [Requests]
+      operationId: previewRequest
+      summary: Resolve a request's chain without creating it
+      description: |
+        Shows the chain the request would get from today's mandate, and whether today's role holders can
+        complete it (rule 4). Changes nothing; takes no `Idempotency-Key`. A product can call it before
+        asking a person to submit, so a small team learns early that a chain can't be filled.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubmitRequest' }
+            examples:
+              loanApplication: { $ref: '#/components/examples/SubmitLoanApplication' }
+      responses:
+        '200':
+          description: The chain, and whether it can be filled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Preview' }
+              examples:
+                fillable: { $ref: '#/components/examples/PreviewFillable' }
+                unfillable: { $ref: '#/components/examples/PreviewUnfillable' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '422': { $ref: '#/components/responses/NoChain' }
+
+  /v1/requests:
+    post:
+      tags: [Requests]
+      operationId: submitRequest
+      summary: Submit an act for approval
+      description: |
+        Resolves the mandate in force for the subject type and product (falling back to the mandate for
+        every product), picks the tier by amount, appends each flag's authority as a last step, freezes the
+        chain on the request and opens step 1 (rule 1). Refused when the chain can't be filled (rule 4).
+
+        A service names the person in `originatorSub`; a person may only submit as themselves (omit it, or
+        give their own). The originator and everyone in `barredSubs` never decide any step.
+
+        One open request per subject: a second submission for a subject that already has one open is
+        refused with 409 `request_already_open`, naming it.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubmitRequest' }
+            examples:
+              productVersion: { $ref: '#/components/examples/SubmitProductVersion' }
+              loanApplication: { $ref: '#/components/examples/SubmitLoanApplication' }
+      responses:
+        '201':
+          description: The request, with step 1 open
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApprovalRequest' }
+              examples:
+                submitted: { $ref: '#/components/examples/RequestSubmitted' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '409':
+          description: The chain can't be filled, the subject already has an open request, or the same key is still being handled
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                unfillable: { $ref: '#/components/examples/ProblemUnfillable' }
+                request_already_open: { $ref: '#/components/examples/ProblemAlreadyOpen' }
+                request_in_progress: { $ref: '#/components/examples/ProblemInProgress' }
+        '422': { $ref: '#/components/responses/NoChain' }
+    get:
+      tags: [Requests]
+      operationId: listRequests
+      summary: Queues of requests, newest first
+      description: |
+        My tasks uses `assignee=me` (open steps this person may decide now, as themselves or as a stand-in)
+        and `originator=me` (what they submitted). `me` needs a person's token. A service sees only the
+        requests it submitted.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: state
+          in: query
+          schema: { $ref: '#/components/schemas/RequestState' }
+        - name: assignee
+          in: query
+          description: '`me`: requests with an open step this person may decide now'
+          schema: { type: string, enum: [me] }
+        - name: originator
+          in: query
+          description: '`me`: requests this person submitted'
+          schema: { type: string, enum: [me] }
+        - name: subjectType
+          in: query
+          schema: { type: string }
+        - name: subjectRef
+          in: query
+          description: Every request for this subject, open or closed
+          schema: { type: string }
+      responses:
+        '200':
+          description: One page of requests
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RequestPage' }
+              examples:
+                myTasks: { $ref: '#/components/examples/MyTasksPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+
+  /v1/requests/{requestId}:
+    get:
+      tags: [Requests]
+      operationId: getRequest
+      summary: A request, its frozen chain, its decisions and what this caller may do
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: The request
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApprovalRequest' }
+              examples:
+                atCommittee: { $ref: '#/components/examples/RequestAtCommittee' }
+                approved: { $ref: '#/components/examples/RequestApproved' }
+                returned: { $ref: '#/components/examples/RequestReturned' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/requests/{requestId}/history:
+    get:
+      tags: [Requests]
+      operationId: getRequestHistory
+      summary: Everything that happened to a request, in order
+      description: |
+        Every event, decision (changed votes included) and, from slice 5, reminder. The history is
+        append-only and hash-chained (RO-24): `hash` covers the entry and the one before it.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of the history, oldest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HistoryPage' }
+              examples:
+                history: { $ref: '#/components/examples/HistoryPage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/requests/{requestId}/steps/{seq}/decisions:
+    post:
+      tags: [Decisions]
+      operationId: decideStep
+      summary: Approve, decline or return the open step
+      description: |
+        A person's token only; a service never decides. Rules 2, 3, 5, 6 and 14 apply: refused with 403
+        `not_eligible` and the reason in `detail`. On a committee step a member may decide again to change
+        their vote until the step closes; every vote stays in the history.
+
+        To decide as a stand-in, give `forSub`: the absent member. Allowed only on a committee step, for the
+        stand-in named for that member, while the member is recorded away.
+
+        A step that moves money needs a fresh step-up (slice 3): without it, 401 `step_up_required` with
+        `WWW-Authenticate: Bearer error="insufficient_user_authentication", acr_values="loa3", max_age=300`
+        (RFC 9470). Sign the person in again at that level and resend with the same `Idempotency-Key`.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: seq
+          in: path
+          required: true
+          description: The step, from 1
+          schema: { type: integer, minimum: 1 }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DecisionInput' }
+            examples:
+              approve: { value: { decision: APPROVE, comment: Collateral and guarantor confirmed } }
+              returnIt: { value: { decision: RETURN, comment: The logbook copy is unreadable; upload it again } }
+              asStandIn: { value: { decision: APPROVE, forSub: 2b7e4c1a-9d3f-4e8a-b6c5-0f1e2d3c4b5a, comment: For Wanjiru, on leave } }
+      responses:
+        '200':
+          description: The decision is recorded; the request as it now stands
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApprovalRequest' }
+              examples:
+                approved: { $ref: '#/components/examples/RequestApproved' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401':
+          description: No valid token, or a step that moves money without a fresh step-up
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                unauthenticated: { $ref: '#/components/examples/ProblemUnauthenticated' }
+                step_up_required: { $ref: '#/components/examples/ProblemStepUp' }
+        '403':
+          description: This person may not decide this step, or the caller is a service
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                not_eligible: { $ref: '#/components/examples/ProblemNotEligible' }
+                not_permitted: { $ref: '#/components/examples/ProblemNotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WrongState' }
+        '422': { $ref: '#/components/responses/KeyReused' }
+
+  /v1/requests/{requestId}/resubmit:
+    post:
+      tags: [Requests]
+      operationId: resubmitRequest
+      summary: Send a returned request back to the step that returned it
+      description: |
+        The originator, or the service that submitted it, after a return (rule 7). The returned step opens
+        again with no votes and today's members; earlier steps stand. `subjectHash` is the subject's new
+        hash if it was edited. A changed amount or product is a new request, not a resubmission.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Resubmit' }
+            examples:
+              edited: { value: { subjectHash: 8c2e4a6b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e8a0c1e3b5d7f9a2c4e6b8d0f1a, summary: Biashara v1, logbook copy replaced } }
+      responses:
+        '200':
+          description: The request, in progress again
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApprovalRequest' }
+              examples:
+                atCommittee: { $ref: '#/components/examples/RequestAtCommittee' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotOriginator' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WrongState' }
+        '422': { $ref: '#/components/responses/KeyReused' }
+
+  /v1/requests/{requestId}/withdraw:
+    post:
+      tags: [Requests]
+      operationId: withdrawRequest
+      summary: Withdraw a request until it is decided
+      description: The originator, or the service that submitted it (rule 9). Refused once the request is approved, declined or withdrawn.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, maxLength: 500, description: Shown to the approvers; no personal data }
+      responses:
+        '200':
+          description: The request, withdrawn
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApprovalRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotOriginator' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WrongState' }
+        '422': { $ref: '#/components/responses/KeyReused' }
+
+  /v1/steps/{requestId}/{seq}/reopen:
+    post:
+      tags: [Decisions]
+      operationId: reopenStep
+      summary: Reopen a stalled committee step with today's members
+      description: |
+        The institution's administrator, when a member's loss of the role left the quorum out of reach
+        (rule 8). Votes from members still eligible stand. Who holds this permission is set in slice 5;
+        until then only the engine's admin role.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: seq
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: The request; the step is open again, or stalled again if today's members still can't reach the quorum
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApprovalRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WrongState' }
+
+  /v1/mandates:
+    post:
+      tags: [Mandates]
+      operationId: createMandate
+      summary: Create a draft mandate version (slice 4)
+      description: |
+        A new version for a subject type and product, as a draft. It takes effect only once its own
+        `mandate.change` request is approved by at least two distinct administrators (rule 11). Answers 501
+        until slice 4.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MandateInput' }
+            examples:
+              roan: { $ref: '#/components/examples/MandateInputRoan' }
+      responses:
+        '201':
+          description: The draft
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Mandate' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '422': { $ref: '#/components/responses/InvalidMandate' }
+        '501': { $ref: '#/components/responses/NotImplemented' }
+    get:
+      tags: [Mandates]
+      operationId: listMandates
+      summary: Mandate versions; with `at`, the one in force then (slice 4)
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: subjectType
+          in: query
+          schema: { type: string }
+        - name: product
+          in: query
+          description: A product code, or `*` for the mandate for every product
+          schema: { type: string }
+        - name: at
+          in: query
+          description: Only the version in force at this time
+          schema: { type: string, format: date-time }
+        - name: state
+          in: query
+          schema: { $ref: '#/components/schemas/MandateState' }
+      responses:
+        '200':
+          description: One page of mandate versions
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MandatePage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '501': { $ref: '#/components/responses/NotImplemented' }
+
+  /v1/mandates/{mandateId}:
+    get:
+      tags: [Mandates]
+      operationId: getMandate
+      summary: One mandate version (slice 4)
+      parameters:
+        - $ref: '#/components/parameters/MandateId'
+      responses:
+        '200':
+          description: The version
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Mandate' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '501': { $ref: '#/components/responses/NotImplemented' }
+    put:
+      tags: [Mandates]
+      operationId: editMandate
+      summary: Edit a draft; its tiers are checked on save (slice 4)
+      description: Every problem is reported at once in `problems` (MD-01). Only a `DRAFT` can be edited.
+      parameters:
+        - $ref: '#/components/parameters/MandateId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MandateInput' }
+      responses:
+        '200':
+          description: The draft as saved
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Mandate' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WrongState' }
+        '412': { $ref: '#/components/responses/StaleVersion' }
+        '422': { $ref: '#/components/responses/InvalidMandate' }
+        '428': { $ref: '#/components/responses/IfMatchRequired' }
+        '501': { $ref: '#/components/responses/NotImplemented' }
+
+  /v1/mandates/{mandateId}/submit:
+    post:
+      tags: [Mandates]
+      operationId: submitMandate
+      summary: Send a draft for approval as a `mandate.change` request (slice 4)
+      description: |
+        The version moves to `PENDING_APPROVAL` and a `mandate.change` request opens, whose chain must have
+        at least two steps decided by distinct administrators (rule 11). On approval the version becomes
+        `ACTIVE` from its `effectiveFrom`, and the one it replaces is retired. Requests already in flight
+        keep the chain frozen on them (MD-03).
+      parameters:
+        - $ref: '#/components/parameters/MandateId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '202':
+          description: Sent for approval; the `mandate.change` request
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApprovalRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/NotPermitted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/WrongState' }
+        '412': { $ref: '#/components/responses/StaleVersion' }
+        '422': { $ref: '#/components/responses/InvalidMandate' }
+        '501': { $ref: '#/components/responses/NotImplemented' }
+
+components:
+  securitySchemes:
+    staffToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        A person's `staff`-realm token with audience `approval-engine`, exchanged by Odoo from the person's
+        session (access-keycloak §7). Reads, and decisions; never step-up by itself.
+    serviceToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        A service's own `staff`-realm client-credentials token with audience `approval-engine` (Kapu
+        lending: client `lending`). Submit, preview, resubmit, withdraw and reads of its own requests;
+        never a decision.
+
+  parameters:
+    RequestId:
+      name: requestId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    MandateId:
+      name: mandateId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        One key per action you mean to take; the same key, unchanged, on every retry of it. A retry returns
+        the first answer and never acts twice. Lending uses `product-version-<versionId>-<n>`.
+      schema: { type: string, minLength: 8, maxLength: 128 }
+      example: 6f1c2b8e-3d4a-4e5f-9a7b-1c2d3e4f5a6b
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: The `ETag` from the last read, exactly as given, quotes included
+      schema: { type: string }
+      example: '"3"'
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    Cursor:
+      name: cursor
+      in: query
+      description: The `nextCursor` from the previous page, unchanged
+      schema: { type: string }
+
+  headers:
+    Location:
+      description: The new resource's path
+      schema: { type: string }
+    ETag:
+      description: The resource's version; send it back in `If-Match`
+      schema: { type: string }
+
+  responses:
+    BadRequest:
+      description: A field is missing or invalid, a cursor is invalid, or the Idempotency-Key is missing
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            missing_field: { $ref: '#/components/examples/ProblemMissingField' }
+    Unauthenticated:
+      description: No token, or not a `staff`-realm token for `approval-engine`
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            unauthenticated: { $ref: '#/components/examples/ProblemUnauthenticated' }
+    NotPermitted:
+      description: The caller may not do this
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            not_permitted: { $ref: '#/components/examples/ProblemNotPermitted' }
+    NotOriginator:
+      description: Only the originator, or the service that submitted the request, may do this
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            not_originator:
+              value: { type: 'urn:kapu:problem:not_originator', title: Not the originator, status: 403, code: not_originator, instance: /v1/requests/0b9c6a52-7f3e-4d21-9a8b-3c4d5e6f7a81/resubmit, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    NotFound:
+      description: No such request or mandate, or not one this caller may see
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            not_found:
+              value: { type: 'urn:kapu:problem:not_found', title: Not found, status: 404, code: not_found, instance: /v1/requests/0b9c6a52-7f3e-4d21-9a8b-3c4d5e6f7a81, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    WrongState:
+      description: The request or step is not in a state that allows this
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            wrong_state:
+              value: { type: 'urn:kapu:problem:wrong_state', title: Not allowed in this state, status: 409, code: wrong_state, detail: Step 1 is not open for decisions., instance: /v1/requests/0b9c6a52-7f3e-4d21-9a8b-3c4d5e6f7a81/steps/1/decisions, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    KeyReused:
+      description: The same Idempotency-Key was used with a different body
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            idempotency_key_reused:
+              value: { type: 'urn:kapu:problem:idempotency_key_reused', title: Idempotency-Key reused, status: 422, code: idempotency_key_reused, instance: /v1/requests, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    NoChain:
+      description: No mandate or tier for the request, a flag with no authority, or a reused Idempotency-Key
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            no_mandate:
+              value: { type: 'urn:kapu:problem:no_mandate', title: No mandate in force, status: 422, code: no_mandate, detail: No mandate is in force for loan.application and product BIASHARA, nor for every product., instance: /v1/requests, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+            no_tier:
+              value: { type: 'urn:kapu:problem:no_tier', title: No tier for this amount, status: 422, code: no_tier, field: amount.currency, instance: /v1/requests, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+            unknown_flag:
+              value: { type: 'urn:kapu:problem:unknown_flag', title: Flag has no authority, status: 422, code: unknown_flag, field: flags, detail: The mandate names no authority for flag limit_override., instance: /v1/requests, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+            idempotency_key_reused:
+              value: { type: 'urn:kapu:problem:idempotency_key_reused', title: Idempotency-Key reused, status: 422, code: idempotency_key_reused, instance: /v1/requests, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    InvalidMandate:
+      description: The mandate's tiers or steps are invalid; every problem is listed
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            invalid_mandate:
+              value:
+                type: 'urn:kapu:problem:invalid_mandate'
+                title: Mandate is invalid
+                status: 422
+                code: invalid_mandate
+                instance: /v1/mandates
+                traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+                problems:
+                  - { where: 'tiers[1].from', what: 'overlaps the tier before, which ends (exclusive) at 500000.00' }
+                  - { where: 'tiers[0].steps[0].quorumN', what: is at least 1 on a quorum step }
+    StaleVersion:
+      description: The mandate changed since it was read
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            stale_version:
+              value: { type: 'urn:kapu:problem:stale_version', title: Changed since read, status: 412, code: stale_version, instance: /v1/mandates/7d2f3a40-1b5c-4e6d-8f70-a1b2c3d4e5f6, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    IfMatchRequired:
+      description: The edit carried no If-Match
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            if_match_required:
+              value: { type: 'urn:kapu:problem:if_match_required', title: If-Match required, status: 428, code: if_match_required, instance: /v1/mandates/7d2f3a40-1b5c-4e6d-8f70-a1b2c3d4e5f6, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    NotImplemented:
+      description: Not served yet (mandates, slice 4)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            not_implemented:
+              value: { type: 'urn:kapu:problem:not_implemented', title: Not implemented yet, status: 501, code: not_implemented, instance: /v1/mandates, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+
+  schemas:
+    Money:
+      type: object
+      description: An amount and its currency. The amount is a decimal string with two places, never a float.
+      required: [amount, currency]
+      properties:
+        amount: { type: string, pattern: '^[0-9]+\.[0-9]{2}$', example: '250000.00' }
+        currency: { type: string, enum: [KES] }
+
+    SubmitRequest:
+      type: object
+      required: [subjectType, subjectRef, summary]
+      properties:
+        subjectType:
+          type: string
+          description: |
+            What is being approved. Configured per institution; in R1 `loan.application`, `product.version`
+            and `mandate.change` (approval-engine §3).
+          example: loan.application
+        subjectRef:
+          type: string
+          maxLength: 128
+          description: The subject's id in the system that owns it (the application id, the product version id)
+        subjectHash:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: SHA-256 of the subject's content as submitted, so what is approved is what was shown
+        product:
+          type: string
+          description: The product code the mandate is chosen by; omitted, only the mandate for every product applies
+          example: BIASHARA
+        amount:
+          description: Picks the tier. Required for subjects that move or lend money; omitted for others (see `product.version`)
+          allOf: [{ $ref: '#/components/schemas/Money' }]
+        flags:
+          type: array
+          items: { type: string }
+          description: Raised flags, each adding its authority as a last step (MD-07); a flag the mandate has no authority for is refused
+          example: [limit_override]
+        summary:
+          type: string
+          maxLength: 500
+          description: What approvers see in their queue. No Restricted data (ID numbers, phone numbers)
+        originatorSub:
+          type: string
+          description: The person submitting (Keycloak subject id). Required from a service; from a person, their own or omitted
+        barredSubs:
+          type: array
+          items: { type: string }
+          description: Others who must never decide any step of this request, for example a product version's drafter
+
+    Preview:
+      type: object
+      required: [fillable, chain, fetchedAt]
+      properties:
+        fillable: { type: boolean }
+        unfillableStep:
+          type: [integer, 'null']
+          description: The step that lacks eligible people, when not fillable
+        detail:
+          type: [string, 'null']
+          description: Why, for developers; never names people
+        mandate: { $ref: '#/components/schemas/MandateRef' }
+        chain:
+          type: array
+          items: { $ref: '#/components/schemas/StepDefinition' }
+        fetchedAt: { type: string, format: date-time }
+
+    MandateRef:
+      type: object
+      required: [mandateId, version]
+      properties:
+        mandateId: { type: string, format: uuid }
+        version: { type: integer }
+
+    ApprovalRequest:
+      type: object
+      required: [requestId, state, subjectType, subjectRef, summary, originatorSub, mandate, currentSeq, steps, decisions, actions, createdAt, fetchedAt]
+      properties:
+        requestId: { type: string, format: uuid }
+        state: { $ref: '#/components/schemas/RequestState' }
+        subjectType: { type: string }
+        subjectRef: { type: string }
+        subjectHash: { type: [string, 'null'] }
+        product: { type: [string, 'null'] }
+        amount:
+          oneOf:
+            - { $ref: '#/components/schemas/Money' }
+            - { type: 'null' }
+        flags:
+          type: array
+          items: { type: string }
+        summary: { type: string }
+        originatorSub: { type: string }
+        mandate: { $ref: '#/components/schemas/MandateRef' }
+        currentSeq:
+          type: integer
+          description: The step now open, returned or stalled; the last step once the request is approved
+        steps:
+          type: array
+          description: The frozen chain, with each step's progress
+          items: { $ref: '#/components/schemas/Step' }
+        decisions:
+          type: array
+          description: Each step's decisions that count, in order. Changed votes are in the history.
+          items: { $ref: '#/components/schemas/Decision' }
+        returnReason:
+          type: [string, 'null']
+          description: The comment of the decision that returned the request, while it is `RETURNED`
+        actions:
+          type: array
+          description: What this caller may do now; show only these
+          items: { $ref: '#/components/schemas/Action' }
+        standInFor:
+          type: array
+          items: { type: string }
+          description: The members this person may decide for now, as their stand-in, on the open step
+        createdAt: { type: string, format: date-time }
+        closedAt: { type: [string, 'null'], format: date-time }
+        fetchedAt: { type: string, format: date-time }
+
+    StepDefinition:
+      type: object
+      required: [seq, type, role, needed, unanimous, movesMoney]
+      properties:
+        seq: { type: integer, minimum: 1 }
+        type: { type: string, enum: [SEQUENTIAL, QUORUM] }
+        role: { type: string, description: The Keycloak group whose members decide it, example /credit/committee }
+        needed:
+          type: [integer, 'null']
+          description: Approvals needed. 1 for a sequential step, N for a committee; null for a unanimous step until it opens
+        unanimous: { type: boolean }
+        movesMoney: { type: boolean, description: A decision on it needs a fresh step-up }
+        flag:
+          type: [string, 'null']
+          description: The flag whose authority added this step, or null for a step of the tier
+        eligibleCount:
+          type: integer
+          description: In a preview, how many people could decide it today
+
+    Step:
+      allOf:
+        - $ref: '#/components/schemas/StepDefinition'
+        - type: object
+          required: [state]
+          properties:
+            state: { $ref: '#/components/schemas/StepState' }
+            needed:
+              type: [integer, 'null']
+              description: Once open, the approvals needed; for a unanimous step, its members when it opened
+            approvals: { type: integer, description: Approvals counted so far in this opening }
+            eligible:
+              type: array
+              items: { type: string }
+              description: |
+                Who may decide it (A22): a committee step's members, frozen when it opened (rule 8); for an
+                open sequential step, the role's holders now, less anyone barred; empty for a step not yet open
+            openedAt: { type: [string, 'null'], format: date-time }
+            closedAt: { type: [string, 'null'], format: date-time }
+            dueAt: { type: [string, 'null'], format: date-time, description: When its SLA passes (slice 5) }
+
+    Decision:
+      type: object
+      required: [step, subject, decision, at]
+      properties:
+        step: { type: integer }
+        subject: { type: string, description: Who decided (Keycloak subject id) }
+        name: { type: [string, 'null'], description: Their display name, read from Keycloak now; null if it can't be read }
+        forSubject:
+          type: [string, 'null']
+          description: The absent member a stand-in decided for (rule 14)
+        forName: { type: [string, 'null'] }
+        decision: { $ref: '#/components/schemas/Verdict' }
+        comment: { type: [string, 'null'] }
+        at: { type: string, format: date-time }
+
+    DecisionInput:
+      type: object
+      required: [decision]
+      properties:
+        decision: { $ref: '#/components/schemas/Verdict' }
+        comment:
+          type: string
+          maxLength: 1000
+          description: Required with `RETURN` and `DECLINE`; shown to the originator. No Restricted data
+        forSub:
+          type: string
+          description: To decide as a stand-in, the absent member's subject id
+
+    Resubmit:
+      type: object
+      properties:
+        subjectHash: { type: string, pattern: '^[0-9a-f]{64}$', description: The subject's new hash, if it was edited }
+        summary: { type: string, maxLength: 500 }
+
+    HistoryEntry:
+      type: object
+      required: [at, type, hash]
+      properties:
+        at: { type: string, format: date-time }
+        type: { type: string, description: The event's name, for example `decision.recorded` }
+        step: { type: [integer, 'null'] }
+        actor: { type: [string, 'null'], description: Who did it (subject id), when a person did }
+        name: { type: [string, 'null'] }
+        decision:
+          oneOf:
+            - { $ref: '#/components/schemas/Decision' }
+            - { type: 'null' }
+        hash: { type: string, description: SHA-256 over the previous entry's hash and this entry (RO-24) }
+
+    RequestPage:
+      type: object
+      required: [items, fetchedAt]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ApprovalRequest' }
+        nextCursor: { type: [string, 'null'] }
+        fetchedAt: { type: string, format: date-time }
+
+    HistoryPage:
+      type: object
+      required: [items, fetchedAt]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/HistoryEntry' }
+        nextCursor: { type: [string, 'null'] }
+        fetchedAt: { type: string, format: date-time }
+
+    MandateInput:
+      type: object
+      required: [subjectType, product, effectiveFrom, tiers]
+      properties:
+        subjectType: { type: string }
+        product: { type: string, description: A product code, or `*` for every product }
+        effectiveFrom: { type: string, format: date-time }
+        tiers:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/Tier' }
+        flagRules:
+          type: array
+          items: { $ref: '#/components/schemas/FlagRule' }
+
+    Mandate:
+      allOf:
+        - $ref: '#/components/schemas/MandateInput'
+        - type: object
+          required: [mandateId, version, state]
+          properties:
+            mandateId: { type: string, format: uuid }
+            version: { type: integer }
+            state: { $ref: '#/components/schemas/MandateState' }
+            effectiveTo: { type: [string, 'null'], format: date-time }
+            changeRequestId: { type: [string, 'null'], format: uuid, description: The `mandate.change` request that approved it }
+
+    MandatePage:
+      type: object
+      required: [items, fetchedAt]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Mandate' }
+        nextCursor: { type: [string, 'null'] }
+        fetchedAt: { type: string, format: date-time }
+
+    Tier:
+      type: object
+      required: [from, steps]
+      description: Amounts from `from` up to but not including `to`; tiers must be contiguous and not overlap
+      properties:
+        from: { $ref: '#/components/schemas/Money' }
+        to:
+          oneOf:
+            - { $ref: '#/components/schemas/Money' }
+            - { type: 'null' }
+          description: Null for no upper bound
+        steps:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/StepConfig' }
+
+    StepConfig:
+      type: object
+      required: [seq, type, role]
+      properties:
+        seq: { type: integer, minimum: 1 }
+        type: { type: string, enum: [SEQUENTIAL, QUORUM] }
+        role: { type: string }
+        quorumN: { type: [integer, 'null'], description: Approvals needed on a committee step that isn't unanimous }
+        unanimous: { type: boolean, default: false }
+        movesMoney: { type: boolean, default: false }
+        slaHours: { type: [integer, 'null'] }
+        escalateAfterHours: { type: [integer, 'null'] }
+        escalateToRole: { type: [string, 'null'] }
+
+    FlagRule:
+      type: object
+      required: [flag, authorityRole]
+      properties:
+        flag: { type: string, example: limit_override }
+        authorityRole: { type: string, example: /ceo }
+
+    RequestState:
+      type: string
+      enum: [IN_PROGRESS, RETURNED, APPROVED, DECLINED, WITHDRAWN]
+    StepState:
+      type: string
+      enum: [WAITING, OPEN, COMPLETE, DECLINED, RETURNED, STALLED]
+    MandateState:
+      type: string
+      enum: [DRAFT, PENDING_APPROVAL, ACTIVE, RETIRED]
+    Verdict:
+      type: string
+      enum: [APPROVE, DECLINE, RETURN]
+    Action:
+      type: string
+      enum: [decide, decide_as_stand_in, resubmit, withdraw, reopen]
+
+    Problem:
+      type: object
+      description: RFC 9457 problem details. Branch on `code`.
+      required: [type, title, status, code, instance, traceId]
+      properties:
+        type: { type: string, description: '`urn:kapu:problem:` followed by the code' }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string, description: For developers; never holds personal data }
+        instance: { type: string, description: The path of the request that was refused }
+        code: { $ref: '#/components/schemas/RefusalCode' }
+        field: { type: [string, 'null'], description: The request field at fault, when there is one }
+        traceId: { type: string }
+        unfillableStep: { type: integer, description: With `unfillable`, the step that lacks people }
+        existingRequestId: { type: string, format: uuid, description: With `request_already_open`, the open request }
+        problems:
+          type: array
+          description: With `invalid_mandate`, every problem found
+          items:
+            type: object
+            properties:
+              where: { type: string }
+              what: { type: string }
+
+    RefusalCode:
+      type: string
+      enum:
+        - unauthenticated
+        - not_permitted
+        - not_found
+        - invalid_field
+        - missing_field
+        - idempotency_key_required
+        - idempotency_key_reused
+        - request_in_progress
+        - invalid_cursor
+        - if_match_required
+        - stale_version
+        - no_mandate
+        - no_tier
+        - unknown_flag
+        - unfillable
+        - request_already_open
+        - not_eligible
+        - not_originator
+        - wrong_state
+        - step_up_required
+        - invalid_mandate
+        - not_implemented
+        - request_not_supported
+        - internal_error
+        - dependency_unavailable
+
+  examples:
+    SubmitProductVersion:
+      summary: Lending submits a product version (step 6, part 2b)
+      value:
+        subjectType: product.version
+        subjectRef: 9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c42
+        subjectHash: 3f1d9b0c6e2a7d48b5c1e9f0a2b4c6d8e0f1a3b5c7d9e1f3a5b7c9d1e3f5a7b9
+        product: BIASHARA
+        summary: "Biashara v1, a new product: CBK's letter needed"
+        originatorSub: 5c4b3a29-1807-4f6e-9d5c-4b3a29180716
+        barredSubs: [8e7d6c5b-4a39-4281-b7f6-e5d4c3b2a190]
+    SubmitLoanApplication:
+      summary: Lending submits a loan application
+      value:
+        subjectType: loan.application
+        subjectRef: 1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f
+        subjectHash: 0d4f6e8a0c1e3b5d7f9a2c4e6b8d0f1a8c2e4a6b0d1f3e5a7c9b1d3f5e7a9c0b
+        product: BIASHARA
+        amount: { amount: '250000.00', currency: KES }
+        flags: []
+        summary: Biashara loan, KES 250,000 over 30 days, logbook secured
+        originatorSub: 5c4b3a29-1807-4f6e-9d5c-4b3a29180716
+        barredSubs: []
+    PreviewFillable:
+      value:
+        fillable: true
+        unfillableStep: null
+        detail: null
+        mandate: { mandateId: 7d2f3a40-1b5c-4e6d-8f70-a1b2c3d4e5f6, version: 1 }
+        chain:
+          - { seq: 1, type: QUORUM, role: /credit/committee, needed: 2, unanimous: false, movesMoney: false, flag: null, eligibleCount: 3 }
+        fetchedAt: '2026-12-09T08:00:00Z'
+    PreviewUnfillable:
+      value:
+        fillable: false
+        unfillableStep: 1
+        detail: Step 1 (/credit/committee) lacks eligible people under rules 2 and 3.
+        mandate: { mandateId: 7d2f3a40-1b5c-4e6d-8f70-a1b2c3d4e5f6, version: 1 }
+        chain:
+          - { seq: 1, type: QUORUM, role: /credit/committee, needed: 2, unanimous: false, movesMoney: false, flag: null, eligibleCount: 1 }
+        fetchedAt: '2026-12-09T08:00:00Z'
+    RequestSubmitted:
+      value:
+        requestId: 0b9c6a52-7f3e-4d21-9a8b-3c4d5e6f7a81
+        state: IN_PROGRESS
+        subjectType: loan.application
+        subjectRef: 1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f
+        subjectHash: 0d4f6e8a0c1e3b5d7f9a2c4e6b8d0f1a8c2e4a6b0d1f3e5a7c9b1d3f5e7a9c0b
+        product: BIASHARA
+        amount: { amount: '250000.00', currency: KES }
+        flags: []
+        summary: Biashara loan, KES 250,000 over 30 days, logbook secured
+        originatorSub: 5c4b3a29-1807-4f6e-9d5c-4b3a29180716
+        mandate: { mandateId: 7d2f3a40-1b5c-4e6d-8f70-a1b2c3d4e5f6, version: 1 }
+        currentSeq: 1
+        steps:
+          - { seq: 1, type: QUORUM, role: /credit/committee, needed: 2, unanimous: false, movesMoney: false, flag: null, state: OPEN, approvals: 0, eligible: [4d3c2b1a-0f9e-4d8c-b7a6-5f4e3d2c1b0a, 6f5e4d3c-2b1a-4f0e-9d8c-7b6a5f4e3d2c, 2b7e4c1a-9d3f-4e8a-b6c5-0f1e2d3c4b5a], openedAt: '2026-12-09T08:00:00Z', closedAt: null, dueAt: null }
+        decisions: []
+        returnReason: null
+        actions: [withdraw]
+        standInFor: []
+        createdAt: '2026-12-09T08:00:00Z'
+        closedAt: null
+        fetchedAt: '2026-12-09T08:00:00Z'
+    RequestAtCommittee:
+      summary: One of two approvals in, read by a committee member
+      value:
+        requestId: 0b9c6a52-7f3e-4d21-9a8b-3c4d5e6f7a81
+        state: IN_PROGRESS
+        subjectType: loan.application
+        subjectRef: 1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f
+        subjectHash: 0d4f6e8a0c1e3b5d7f9a2c4e6b8d0f1a8c2e4a6b0d1f3e5a7c9b1d3f5e7a9c0b
+        product: BIASHARA
+        amount: { amount: '250000.00', currency: KES }
+        flags: []
+        summary: Biashara loan, KES 250,000 over 30 days, logbook secured
+        originatorSub: 5c4b3a29-1807-4f6e-9d5c-4b3a29180716
+        mandate: { mandateId: 7d2f3a40-1b5c-4e6d-8f70-a1b2c3d4e5f6, version: 1 }
+        currentSeq: 1
+        steps:
+          - { seq: 1, type: QUORUM, role: /credit/committee, needed: 2, unanimous: false, movesMoney: false, flag: null, state: OPEN, approvals: 1, eligible: [4d3c2b1a-0f9e-4d8c-b7a6-5f4e3d2c1b0a, 6f5e4d3c-2b1a-4f0e-9d8c-7b6a5f4e3d2c, 2b7e4c1a-9d3f-4e8a-b6c5-0f1e2d3c4b5a], openedAt: '2026-12-09T08:00:00Z', closedAt: null, dueAt: null }
+        decisions:
+          - { step: 1, subject: 4d3c2b1a-0f9e-4d8c-b7a6-5f4e3d2c1b0a, name: Grace Achieng, forSubject: null, forName: null, decision: APPROVE, comment: Collateral and guarantor confirmed, at: '2026-12-09T09:15:00Z' }
+        returnReason: null
+        actions: [decide]
+        standInFor: []
+        createdAt: '2026-12-09T08:00:00Z'
+        closedAt: null
+        fetchedAt: '2026-12-09T09:20:00Z'
+    RequestApproved:
+      value:
+        requestId: 0b9c6a52-7f3e-4d21-9a8b-3c4d5e6f7a81
+        state: APPROVED
+        subjectType: loan.application
+        subjectRef: 1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f
+        subjectHash: 0d4f6e8a0c1e3b5d7f9a2c4e6b8d0f1a8c2e4a6b0d1f3e5a7c9b1d3f5e7a9c0b
+        product: BIASHARA
+        amount: { amount: '250000.00', currency: KES }
+        flags: []
+        summary: Biashara loan, KES 250,000 over 30 days, logbook secured
+        originatorSub: 5c4b3a29-1807-4f6e-9d5c-4b3a29180716
+        mandate: { mandateId: 7d2f3a40-1b5c-4e6d-8f70-a1b2c3d4e5f6, version: 1 }
+        currentSeq: 1
+        steps:
+          - { seq: 1, type: QUORUM, role: /credit/committee, needed: 2, unanimous: false, movesMoney: false, flag: null, state: COMPLETE, approvals: 2, eligible: [4d3c2b1a-0f9e-4d8c-b7a6-5f4e3d2c1b0a, 6f5e4d3c-2b1a-4f0e-9d8c-7b6a5f4e3d2c, 2b7e4c1a-9d3f-4e8a-b6c5-0f1e2d3c4b5a], openedAt: '2026-12-09T08:00:00Z', closedAt: '2026-12-09T11:40:00Z', dueAt: null }
+        decisions:
+          - { step: 1, subject: 4d3c2b1a-0f9e-4d8c-b7a6-5f4e3d2c1b0a, name: Grace Achieng, forSubject: null, forName: null, decision: APPROVE, comment: Collateral and guarantor confirmed, at: '2026-12-09T09:15:00Z' }
+          - { step: 1, subject: 9c8b7a6f-5e4d-4c3b-a291-8f7e6d5c4b3a, name: Daniel Mutua, forSubject: 2b7e4c1a-9d3f-4e8a-b6c5-0f1e2d3c4b5a, forName: Wanjiru Kamau, decision: APPROVE, comment: For Wanjiru, on leave, at: '2026-12-09T11:40:00Z' }
+        returnReason: null
+        actions: []
+        standInFor: []
+        createdAt: '2026-12-09T08:00:00Z'
+        closedAt: '2026-12-09T11:40:00Z'
+        fetchedAt: '2026-12-09T11:41:00Z'
+    RequestReturned:
+      value:
+        requestId: 0b9c6a52-7f3e-4d21-9a8b-3c4d5e6f7a81
+        state: RETURNED
+        subjectType: loan.application
+        subjectRef: 1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f
+        subjectHash: 0d4f6e8a0c1e3b5d7f9a2c4e6b8d0f1a8c2e4a6b0d1f3e5a7c9b1d3f5e7a9c0b
+        product: BIASHARA
+        amount: { amount: '250000.00', currency: KES }
+        flags: []
+        summary: Biashara loan, KES 250,000 over 30 days, logbook secured
+        originatorSub: 5c4b3a29-1807-4f6e-9d5c-4b3a29180716
+        mandate: { mandateId: 7d2f3a40-1b5c-4e6d-8f70-a1b2c3d4e5f6, version: 1 }
+        currentSeq: 1
+        steps:
+          - { seq: 1, type: QUORUM, role: /credit/committee, needed: 2, unanimous: false, movesMoney: false, flag: null, state: RETURNED, approvals: 1, eligible: [4d3c2b1a-0f9e-4d8c-b7a6-5f4e3d2c1b0a, 6f5e4d3c-2b1a-4f0e-9d8c-7b6a5f4e3d2c, 2b7e4c1a-9d3f-4e8a-b6c5-0f1e2d3c4b5a], openedAt: '2026-12-09T08:00:00Z', closedAt: '2026-12-09T10:05:00Z', dueAt: null }
+        decisions:
+          - { step: 1, subject: 4d3c2b1a-0f9e-4d8c-b7a6-5f4e3d2c1b0a, name: Grace Achieng, forSubject: null, forName: null, decision: APPROVE, comment: null, at: '2026-12-09T09:15:00Z' }
+          - { step: 1, subject: 6f5e4d3c-2b1a-4f0e-9d8c-7b6a5f4e3d2c, name: Peter Otieno, forSubject: null, forName: null, decision: RETURN, comment: The logbook copy is unreadable; upload it again, at: '2026-12-09T10:05:00Z' }
+        returnReason: The logbook copy is unreadable; upload it again
+        actions: [resubmit, withdraw]
+        standInFor: []
+        createdAt: '2026-12-09T08:00:00Z'
+        closedAt: null
+        fetchedAt: '2026-12-09T10:06:00Z'
+    MyTasksPage:
+      value:
+        items:
+          - requestId: 0b9c6a52-7f3e-4d21-9a8b-3c4d5e6f7a81
+            state: IN_PROGRESS
+            subjectType: loan.application
+            subjectRef: 1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f
+            subjectHash: 0d4f6e8a0c1e3b5d7f9a2c4e6b8d0f1a8c2e4a6b0d1f3e5a7c9b1d3f5e7a9c0b
+            product: BIASHARA
+            amount: { amount: '250000.00', currency: KES }
+            flags: []
+            summary: Biashara loan, KES 250,000 over 30 days, logbook secured
+            originatorSub: 5c4b3a29-1807-4f6e-9d5c-4b3a29180716
+            mandate: { mandateId: 7d2f3a40-1b5c-4e6d-8f70-a1b2c3d4e5f6, version: 1 }
+            currentSeq: 1
+            steps:
+              - { seq: 1, type: QUORUM, role: /credit/committee, needed: 2, unanimous: false, movesMoney: false, flag: null, state: OPEN, approvals: 1, eligible: [4d3c2b1a-0f9e-4d8c-b7a6-5f4e3d2c1b0a, 6f5e4d3c-2b1a-4f0e-9d8c-7b6a5f4e3d2c, 2b7e4c1a-9d3f-4e8a-b6c5-0f1e2d3c4b5a], openedAt: '2026-12-09T08:00:00Z', closedAt: null, dueAt: null }
+            decisions:
+              - { step: 1, subject: 4d3c2b1a-0f9e-4d8c-b7a6-5f4e3d2c1b0a, name: Grace Achieng, forSubject: null, forName: null, decision: APPROVE, comment: null, at: '2026-12-09T09:15:00Z' }
+            returnReason: null
+            actions: [decide]
+            standInFor: []
+            createdAt: '2026-12-09T08:00:00Z'
+            closedAt: null
+            fetchedAt: '2026-12-09T09:20:00Z'
+        nextCursor: null
+        fetchedAt: '2026-12-09T09:20:00Z'
+    HistoryPage:
+      value:
+        items:
+          - { at: '2026-12-09T08:00:00Z', type: request.submitted, step: null, actor: 5c4b3a29-1807-4f6e-9d5c-4b3a29180716, name: Faith Njeri, decision: null, hash: a1f3c5e7b9d1f3a5c7e9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a3 }
+          - { at: '2026-12-09T08:00:00Z', type: step.opened, step: 1, actor: null, name: null, decision: null, hash: b2e4d6f8a0c2e4b6d8f0a2c4e6b8d0f2a4c6e8b0d2f4a6c8e0b2d4f6a8c0e2b4 }
+          - at: '2026-12-09T09:15:00Z'
+            type: decision.recorded
+            step: 1
+            actor: 4d3c2b1a-0f9e-4d8c-b7a6-5f4e3d2c1b0a
+            name: Grace Achieng
+            decision: { step: 1, subject: 4d3c2b1a-0f9e-4d8c-b7a6-5f4e3d2c1b0a, name: Grace Achieng, forSubject: null, forName: null, decision: APPROVE, comment: null, at: '2026-12-09T09:15:00Z' }
+            hash: c3d5e7f9b1a3c5e7d9f1b3a5c7e9d1f3b5a7c9e1d3f5b7a9c1e3d5f7b9a1c3e5
+        nextCursor: null
+        fetchedAt: '2026-12-09T09:20:00Z'
+    MandateInputRoan:
+      summary: Roan Capital's go-live chain (D2, D4), loaded at installation
+      value:
+        subjectType: loan.application
+        product: '*'
+        effectiveFrom: '2026-12-09T00:00:00Z'
+        tiers:
+          - from: { amount: '0.00', currency: KES }
+            to: null
+            steps:
+              - { seq: 1, type: QUORUM, role: /credit/committee, quorumN: 2, unanimous: false, movesMoney: false }
+        flagRules: []
+    ProblemMissingField:
+      value: { type: 'urn:kapu:problem:missing_field', title: A field is missing, status: 400, code: missing_field, field: subjectRef, instance: /v1/requests, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    ProblemUnauthenticated:
+      value: { type: 'urn:kapu:problem:unauthenticated', title: Sign-in needed, status: 401, code: unauthenticated, instance: /v1/requests, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    ProblemNotPermitted:
+      value: { type: 'urn:kapu:problem:not_permitted', title: Not permitted, status: 403, code: not_permitted, detail: A service never decides a step., instance: /v1/requests/0b9c6a52-7f3e-4d21-9a8b-3c4d5e6f7a81/steps/1/decisions, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    ProblemNotEligible:
+      value: { type: 'urn:kapu:problem:not_eligible', title: Not eligible to decide, status: 403, code: not_eligible, detail: 'The originator, and anyone in conflict with the request, never decides it (rule 2).', instance: /v1/requests/0b9c6a52-7f3e-4d21-9a8b-3c4d5e6f7a81/steps/1/decisions, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    ProblemStepUp:
+      value: { type: 'urn:kapu:problem:step_up_required', title: Step-up needed, status: 401, code: step_up_required, detail: This step moves money; sign in again with a one-time code., instance: /v1/requests/0b9c6a52-7f3e-4d21-9a8b-3c4d5e6f7a81/steps/2/decisions, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    ProblemUnfillable:
+      value: { type: 'urn:kapu:problem:unfillable', title: Approval chain can't be filled, status: 409, code: unfillable, unfillableStep: 1, detail: Step 1 (/credit/committee) lacks eligible people under rules 2 and 3., instance: /v1/requests, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    ProblemAlreadyOpen:
+      value: { type: 'urn:kapu:problem:request_already_open', title: Already open for approval, status: 409, code: request_already_open, existingRequestId: 0b9c6a52-7f3e-4d21-9a8b-3c4d5e6f7a81, instance: /v1/requests, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }
+    ProblemInProgress:
+      value: { type: 'urn:kapu:problem:request_in_progress', title: Still being handled, status: 409, code: request_in_progress, detail: The first call with this Idempotency-Key is still being handled; retry shortly., instance: /v1/requests, traceId: 4bf92f3577b34da6a3ce929d0e0e4736 }

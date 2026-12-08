@@ -17,6 +17,8 @@
                                 <div class="row" invisible="mfi_lending_auth_mode == 'static'"><label for="mfi_lending_token_url" class="col-lg-4 o_light_label"/><field name="mfi_lending_token_url"/></div>
                                 <div class="row" invisible="mfi_lending_auth_mode == 'static'"><label for="mfi_lending_client_id" class="col-lg-4 o_light_label"/><field name="mfi_lending_client_id"/></div>
                                 <div class="row" invisible="mfi_lending_auth_mode == 'static'"><label for="mfi_lending_audience" class="col-lg-4 o_light_label"/><field name="mfi_lending_audience"/></div>
+                                <div class="row"><label for="mfi_lending_approval_url" class="col-lg-4 o_light_label"/><field name="mfi_lending_approval_url" placeholder="https://approvals.example"/></div>
+                                <div class="row" invisible="mfi_lending_auth_mode == 'static'"><label for="mfi_lending_approval_audience" class="col-lg-4 o_light_label"/><field name="mfi_lending_approval_audience"/></div>
                                 <div class="row"><label for="mfi_lending_upload_hosts" class="col-lg-4 o_light_label"/><field name="mfi_lending_upload_hosts" placeholder="vault.roan.example"/></div>
                                 <div class="row"><label for="mfi_lending_connect_timeout" class="col-lg-4 o_light_label"/><field name="mfi_lending_connect_timeout"/></div>
                                 <div class="row"><label for="mfi_lending_read_timeout" class="col-lg-4 o_light_label"/><field name="mfi_lending_read_timeout"/></div>

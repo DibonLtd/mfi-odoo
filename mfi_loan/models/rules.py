@@ -37,6 +37,11 @@ PERMISSIONS = {
     "application.create": (SA, HO, CM, LO),
     "application.update": (SA, HO, CM, LO),
     "application.submit": (SA, HO, CM, LO),
+    # The approval engine (My tasks): it decides who may decide each step (roles, the
+    # originator never, nobody two steps in a row); Odoo only keeps out who never decides.
+    "approvals.read": (SA, CEO, HO, CM, LO, FIN, COL, AUD),
+    "approvals.decide": (SA, CEO, HO, CM, LO, FIN, COL),
+    "approvals.reopen": (SA,),
 }
 
 # Who decides each approval stage, in order; a Super Admin may decide any stage.

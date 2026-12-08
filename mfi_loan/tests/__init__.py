@@ -9,3 +9,4 @@ from . import test_session_limits
 from . import test_apply
 from . import test_crm_pipeline
 from . import test_lending_desk
+from . import test_approvals

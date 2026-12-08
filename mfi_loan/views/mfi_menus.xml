@@ -21,6 +21,8 @@
               groups="mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_admin"/>
     <menuitem id="menu_mfi_lending" name="Lending" parent="menu_mfi_root" sequence="20"/>
     <menuitem id="menu_mfi_loans" name="All loans" parent="menu_mfi_lending" action="action_mfi_loan" sequence="10"/>
+    <menuitem id="menu_mfi_approval_tasks" name="My tasks (approval engine)" parent="menu_mfi_lending"
+              action="action_mfi_approval_tasks" sequence="16" groups="mfi_loan.group_mfi_user"/>
     <menuitem id="menu_mfi_my_tasks" name="Approvals" parent="menu_mfi_lending" action="action_mfi_loan_my_tasks"
               sequence="20" groups="mfi_loan.group_mfi_credit_manager,mfi_loan.group_mfi_ceo,mfi_loan.group_mfi_admin"/>
     <menuitem id="menu_mfi_payouts" name="Disbursements" parent="menu_mfi_lending" action="action_mfi_loan_to_disburse"

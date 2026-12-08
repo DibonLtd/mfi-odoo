@@ -44,6 +44,9 @@
                         invisible="not mfi_lending_can_withdraw"/>
                 <button name="action_mfi_lending_refresh" type="object" string="Refresh" icon="oi-refresh"
                         invisible="not mfi_lending_application_id"/>
+                <field name="mfi_approval_request_id" invisible="1"/>
+                <button name="action_mfi_approval_open" type="object" string="Approval"
+                        invisible="not mfi_approval_request_id"/>
             </header>
             <field name="state" position="attributes">
                 <attribute name="invisible">mfi_lending_application_id</attribute>
@@ -201,6 +204,12 @@
                 </footer>
             </form>
         </field>
+    </record>
+
+    <!-- My tasks in the approval engine (D-031) -->
+    <record id="action_mfi_approval_tasks" model="ir.actions.client">
+        <field name="name">My tasks</field>
+        <field name="tag">mfi_loan.approval_tasks</field>
     </record>
 
     <record id="ir_cron_mfi_lending_refresh" model="ir.cron">

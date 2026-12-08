@@ -101,7 +101,10 @@ class TokenExchange:
     def token(self):
         if self.session is None:
             raise LendingNotConfigured("token exchange needs a signed-in person; it cannot run in the background")
-        cached = self.session.get(EXCHANGED_TOKEN_KEY)
+        # One cached token per audience: the lending service and the approval engine each
+        # need a token addressed to them (an older entry without an audience is exchanged again).
+        cache = self.session.get(EXCHANGED_TOKEN_KEY) or {}
+        cached = cache.get(self.cfg.audience) if isinstance(cache, dict) and "token" not in cache else None
         if cached and cached.get("expires", 0) - EXPIRY_MARGIN > time.time():
             return cached["token"]
         if not self.session.get(SUBJECT_TOKEN_KEY):
@@ -119,7 +122,9 @@ class TokenExchange:
             "requested_token_type": "urn:ietf:params:oauth:token-type:access_token",
             "audience": self.cfg.audience,
         })
-        self.session[EXCHANGED_TOKEN_KEY] = {"token": token, "expires": expires}
+        cache = dict(cache) if isinstance(cache, dict) and "token" not in cache else {}
+        cache[self.cfg.audience] = {"token": token, "expires": expires}
+        self.session[EXCHANGED_TOKEN_KEY] = cache
         return token
 
     def _subject_token(self, client_secret):

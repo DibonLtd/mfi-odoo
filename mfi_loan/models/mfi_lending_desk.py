@@ -11,6 +11,7 @@ from odoo import api, models
 from odoo.exceptions import UserError
 
 from ..services.lending_applications import Applications
+from ..services.lending_approvals import Approvals
 from ..services.lending_products import Products
 
 PRODUCT_COMMANDS = ("list", "product", "version", "kid", "new_version", "update_terms", "discard", "validate",
@@ -19,6 +20,9 @@ APPLICATION_COMMANDS = ("list", "get", "quote", "application_quote", "offer", "c
                         "update_guarantor", "remove_guarantor", "send_consent_code", "confirm_consent",
                         "add_collateral", "update_collateral", "remove_collateral", "upload_document", "submit",
                         "withdraw", "record_signed_document")
+
+
+APPROVAL_COMMANDS = ("tasks", "request", "decide", "reopen")
 
 
 def decode(data):
@@ -50,4 +54,20 @@ class MfiLendingDesk(models.AbstractModel):
             if not params["partner"]:
                 raise UserError(self.env._("Choose the client."))
         return getattr(Applications(self.env), command)(**params)
+
+    @api.model
+    def approvals(self, command, params=None):
+        if command not in APPROVAL_COMMANDS:
+            raise UserError(self.env._("Unknown command."))
+        return getattr(Approvals(self.env), command)(**dict(params or {}))
+
+    @api.model
+    def product_of_version(self, version_id):
+        """For a product version's approval request: the product screen to open."""
+        result = Products(self.env).version(version_id)
+        if not result.get("ok"):
+            return result
+        loan_type = self.env["mfi.product"].search([("mfi_lending_product_id", "=", result["version"]["productId"])],
+                                                   limit=1)
+        return {"ok": True, "productId": result["version"]["productId"], "loanTypeId": loan_type.id or False}
 

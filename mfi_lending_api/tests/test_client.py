@@ -172,7 +172,10 @@ class TestLendingClient(LendingCase):
                 seen.add(error.code)
         # not_implemented and request_not_supported have no stub mapping of their own;
         # sso_required is Odoo's own (no Keycloak sign-in in the session)
-        self.assertEqual(seen, set(REFUSAL_MESSAGES) - {"not_implemented", "request_not_supported", "sso_required"})
+        approval_only = {"not_eligible", "step_up_required", "not_originator", "request_already_open", "unfillable",
+                         "no_mandate", "no_tier", "unknown_flag", "invalid_mandate"}  # the approval engine's
+        self.assertEqual(seen, set(REFUSAL_MESSAGES) - {"not_implemented", "request_not_supported", "sso_required"}
+                         - approval_only)
 
     def test_refusal_extras(self):
         self.stub(createClient="client_already_exists", submitClient="documents_missing",

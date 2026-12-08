@@ -60,6 +60,7 @@ export class MfiLendingProduct extends Component {
     setup() {
         this.orm = useService("orm");
         this.notification = useService("notification");
+        this.action = useService("action");
         const params = this.props.action.params || {};
         this.productId = params.productId;
         this.loanTypeId = params.loanTypeId;
@@ -348,6 +349,11 @@ export class MfiLendingProduct extends Component {
 
     setScheduleFrom(ev) {
         this.state.scheduleFrom = ev.target.value;
+    }
+
+    openApproval() {
+        return this.action.doAction({ type: "ir.actions.client", tag: "mfi_loan.approval_tasks",
+            name: _t("Approval"), params: { requestId: this.state.version.approvalRequestId } });
     }
 
     setTab(tab) {

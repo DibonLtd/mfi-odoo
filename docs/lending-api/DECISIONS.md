@@ -41,6 +41,7 @@ old one *Superseded by D-xxx*.
 | D-021 | OCA `auth_oidc` 19.0 ported to Odoo 20 and kept in this repository; tokens in the session only | Accepted, until OCA 20.0 |
 | D-027 | One source for each layer of access: services own permissions, Odoo owns roles and who holds them, Keycloak carries them | Proposed, architect to confirm (lending plan question 19); granting refined by D-028 |
 | D-029 | The lending service's Keycloak client is `lending`, no longer `lending-service` | Accepted on Odoo's side; Keycloak and the lending service to switch with it |
+| D-031 | My tasks: people decide approval steps in the Kapu approval engine from Odoo (kapu-approval.v1 0.1.0-draft.1) | Accepted; the engine serves it from its slice 2 |
 | D-030 | Products and loan applications in the lending service, through Odoo's own loan types and loan applications (contract 1.0.0-draft.9) | Accepted; the lending service serves them slice by slice |
 | D-028 | Roan Capital's eight roles loaded as access roles; every role change approved by a second person in Odoo until the approval engine exists | Accepted, temporary (until the approval engine) |
 
@@ -639,4 +640,31 @@ Refines D-027's first two consequences. Nothing else in D-027 changes.
 - **Product terms.** The commercial core (amounts, terms, frequency, interest, fees, grace, default interest, loans at once, purposes) has fields. Every other term is edited in *All terms* and checked by the service's own *Validate*, which names each term at fault.
 - **Loan terms.** An Odoo loan sends its principal and its term in days with daily repayments, as Roan Capital's loans are. Other frequencies come with the product terms that offer them.
 - **Signed copies.** A signed copy is recorded with its signers by role (borrower, guarantor, loan officer, legal representative) and its scan is attached in the loan's chatter. The lending service can't check signatures; whoever approves the payout sees the copies (MF-11).
+
+## D-031 · My tasks: people decide approval steps in the Kapu approval engine from Odoo (kapu-approval.v1 0.1.0-draft.1)
+
+**Decision.** The approval engine answers one question: may this act happen yet? The lending service submits a request for each act (a loan application, a product version). The engine freezes the institution's chain of steps on it, and people decide each step. Odoo makes only a **person's** calls, as the contract assigns them:
+
+| Call | In Odoo |
+|---|---|
+| `GET /v1/requests?assignee=me` / `originator=me` | **My tasks** (Microfinance → Lending): *To decide* and *I submitted* |
+| `GET /v1/requests/{id}`, `/history` | The request: its chain (steps, roles, quorum), decisions and history |
+| `POST .../steps/{seq}/decisions` | **Approve / Return / Decline**, as myself or as a stand-in for an away member; a reason is required to return or decline |
+| `POST /v1/steps/{id}/{seq}/reopen` | **Reopen** a stalled committee step (administrators) |
+
+- **Not in Odoo:** submit, resubmit, withdraw and preview belong to the lending service, on its own credentials. Mandates come with the engine's slice 4.
+- **Each request opens its Odoo record.** A loan application opens its loan; a product version opens the Product versions screen. A loan shows **Approval** once the lending service names its request (`approvalRequestId`, kept as `mfi_approval_request_id`); a product version in approval shows it too.
+- **The engine applies every rule:** the originator never decides (rule 2), nobody decides two steps in a row (rule 3), quorums, stand-ins, and step-up for steps that move money. Odoo shows only the actions a request offers (D-008). It names the engine's reason when it refuses (`not_eligible` carries it in `detail`). It keeps out only who never decides (auditors).
+- **Connection:** `mfi_lending_api`'s `ApprovalClient` shares the lending client's sign-in, errors and logging, with the engine's own address and audience (`approval-engine`) in Settings. Exchanged tokens are cached per audience, so a lending token is never sent to the engine. Decisions go through the command log with their Idempotency-Key (D-006), and into the audit log against the loan.
+- **A recorded decision is never reported as failed:** the loan's refresh after it is best-effort and logged.
+
+**Why.** Lending's contract leaves approving to the engine ("My tasks calls the approval engine directly"). Odoo is where staff work, and each request belongs to a loan or product they already have open.
+
+**Source.** `Requirements/kapu-approval.v1.yaml` 0.1.0-draft.1 (8 December 2026).
+
+**Consequences.**
+
+- **Step-up (from the engine's slice 3):** a step that moves money needs a fresh sign-in with a one-time code. Odoo says so; signing the person in again at that level from the screen is still to build.
+- **Loans decided in Odoo keep Odoo's own approval chain** (Approvals); only loans in the lending service use My tasks.
+- **Until the engine serves requests** (its slice 2), My tasks says "not available yet".
 

@@ -1,6 +1,6 @@
 {
     "name": "Kapu lending connector",
-    "version": "20.0.0.4.0",
+    "version": "20.0.0.5.0",
     "summary": "Calls the Kapu lending staff API: settings, sign-in, errors, and a command log with idempotency keys",
     "description": """
 The connection between Odoo and the Kapu lending service (staff API, slice 1:

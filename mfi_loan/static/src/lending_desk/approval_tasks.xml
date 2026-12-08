@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="mfi_loan.ApprovalTasks">
+        <div class="o_action o_mfi_lending o_mfi_approvals">
+            <div class="o_content p-3 p-lg-4">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                    <h2 class="mb-0">My tasks</h2>
+                    <div class="btn-group ms-3">
+                        <button t-attf-class="btn btn-sm {{ this.state.queue === 'mine' ? 'btn-primary' : 'btn-secondary' }}"
+                                t-on-click="() => this.loadQueue('mine')">To decide</button>
+                        <button t-attf-class="btn btn-sm {{ this.state.queue === 'submitted' ? 'btn-primary' : 'btn-secondary' }}"
+                                t-on-click="() => this.loadQueue('submitted')">I submitted</button>
+                    </div>
+                    <button class="btn btn-link ms-auto" t-att-disabled="this.state.busy" t-on-click="() => this.loadQueue()">Refresh</button>
+                </div>
+                <div t-if="this.state.error" t-attf-class="alert {{ this.state.notBuilt ? 'alert-info' : 'alert-danger' }}" role="alert">
+                    <t t-out="this.state.error.message"/>
+                </div>
+                <div class="row g-3">
+                    <!-- The queue -->
+                    <div class="col-lg-5">
+                        <div t-if="this.state.loading" class="text-muted">Loading…</div>
+                        <div t-elif="!this.state.items.length" class="text-muted">
+                            <t t-if="this.state.queue === 'mine'">Nothing waiting for you.</t>
+                            <t t-else="">Nothing you submitted is in approval.</t>
+                        </div>
+                        <div class="list-group">
+                            <button t-foreach="this.state.items" t-as="item" t-key="item.requestId" type="button"
+                                    t-attf-class="list-group-item list-group-item-action {{ this.state.request?.requestId === item.requestId ? 'active' : '' }}"
+                                    t-on-click="() => this.open(item.requestId)">
+                                <div class="d-flex gap-2 align-items-center">
+                                    <small class="text-uppercase" t-out="this.subjectLabel(item.subjectType)"/>
+                                    <span t-attf-class="badge text-bg-{{ this.requestState(item.state)[1] }} ms-auto" t-out="this.requestState(item.state)[0]"/>
+                                </div>
+                                <div class="fw-bold" t-out="item.summary"/>
+                                <div class="small">
+                                    <t t-out="this.money(item.amount)"/>
+                                    <t t-if="item.steps?.length"> · step <t t-out="item.currentSeq"/> of <t t-out="item.steps.length"/></t>
+                                </div>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- One request -->
+                    <div class="col-lg-7" t-if="this.state.request">
+                        <t t-set="r" t-value="this.state.request"/>
+                        <div class="card mb-3">
+                            <div class="card-body">
+                                <div class="d-flex flex-wrap gap-2 align-items-center">
+                                    <h5 class="mb-0" t-out="r.summary"/>
+                                    <span t-attf-class="badge text-bg-{{ this.requestState(r.state)[1] }} ms-auto" t-out="this.requestState(r.state)[0]"/>
+                                </div>
+                                <div class="small text-muted mt-1">
+                                    <t t-out="this.subjectLabel(r.subjectType)"/> · <t t-out="this.money(r.amount)"/>
+                                    <t t-if="r.flags?.length"> · flags: <t t-out="r.flags.join(', ')"/></t>
+                                    · submitted <t t-out="this.formatWhen(r.createdAt)"/>
+                                </div>
+                                <div t-if="r.returnReason" class="alert alert-warning mt-2 mb-0 py-1 small">Returned: <t t-out="r.returnReason"/></div>
+                                <button t-if="r.odoo" class="btn btn-link px-0 mt-1" t-on-click="() => this.openSubject()">
+                                    Open <t t-out="r.odoo.name or 'the record'"/> in Odoo
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- The chain, frozen at submission -->
+                        <div class="card mb-3">
+                            <div class="card-header fw-bold">Approval chain</div>
+                            <ul class="list-group list-group-flush">
+                                <li t-foreach="r.steps" t-as="s" t-key="s.seq" class="list-group-item d-flex flex-wrap gap-2 align-items-center">
+                                    <span class="fw-bold">Step <t t-out="s.seq"/></span>
+                                    <span t-out="this.roleLabel(s.role)"/>
+                                    <span class="small text-muted" t-if="s.type === 'QUORUM'">
+                                        <t t-out="s.approvals"/> of <t t-out="s.needed"/> approvals<t t-if="s.unanimous">, unanimous</t>
+                                    </span>
+                                    <span class="small text-warning" t-if="s.movesMoney">moves money: sign-in with a code needed</span>
+                                    <span t-attf-class="badge text-bg-{{ this.stepState(s.state)[1] }} ms-auto" t-out="this.stepState(s.state)[0]"/>
+                                </li>
+                            </ul>
+                        </div>
+
+                        <!-- Deciding: only what the request offers this person -->
+                        <div t-if="this.can('decide') or this.can('decide_as_stand_in')" class="card mb-3">
+                            <div class="card-header fw-bold">Your decision on step <t t-out="r.currentSeq"/></div>
+                            <div class="card-body">
+                                <div t-if="this.can('decide_as_stand_in') and r.standInFor?.length" class="mb-2">
+                                    <label class="form-label small">Decide for</label>
+                                    <select class="form-select" t-on-change="(ev) => this.setForSub(ev)">
+                                        <option value="" t-if="this.can('decide')">Myself</option>
+                                        <option t-foreach="r.standInFor" t-as="sub" t-key="sub" t-att-value="sub">Away member (<t t-out="sub.slice(0, 8)"/>…)</option>
+                                    </select>
+                                </div>
+                                <textarea class="form-control mb-2" rows="2" placeholder="Comment (needed to decline or return)"
+                                          t-on-input="(ev) => this.setComment(ev)" t-att-value="this.state.comment"/>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <button class="btn btn-success" t-att-disabled="this.state.busy" t-on-click="() => this.decide('APPROVE')">Approve</button>
+                                    <button class="btn btn-warning" t-att-disabled="this.state.busy" t-on-click="() => this.decide('RETURN')">Return</button>
+                                    <button class="btn btn-danger" t-att-disabled="this.state.busy" t-on-click="() => this.decide('DECLINE')">Decline</button>
+                                </div>
+                                <p class="small text-muted mt-2 mb-0">The originator never decides, and nobody decides two steps in a row.
+                                    On a committee step you may change your vote until it closes.</p>
+                            </div>
+                        </div>
+                        <button t-if="this.can('reopen')" class="btn btn-secondary mb-3" t-att-disabled="this.state.busy" t-on-click="() => this.reopen()">
+                            Reopen the stalled step with today's members
+                        </button>
+
+                        <!-- Decisions and history -->
+                        <div class="card mb-3" t-if="r.decisions?.length">
+                            <div class="card-header fw-bold">Decisions</div>
+                            <ul class="list-group list-group-flush">
+                                <li t-foreach="r.decisions" t-as="d" t-key="d_index" class="list-group-item small">
+                                    <strong t-out="this.verdicts[d.decision] or d.decision"/> by <t t-out="d.name or d.subject"/>
+                                    <t t-if="d.forName"> for <t t-out="d.forName"/></t>
+                                    (step <t t-out="d.step"/>, <t t-out="this.formatWhen(d.at)"/>)
+                                    <div t-if="d.comment" class="text-muted" t-out="d.comment"/>
+                                </li>
+                            </ul>
+                        </div>
+                        <details t-if="this.state.history.length" class="small">
+                            <summary>History</summary>
+                            <ul class="mt-2">
+                                <li t-foreach="this.state.history" t-as="h" t-key="h_index">
+                                    <t t-out="this.formatWhen(h.at)"/>: <t t-out="h.type"/>
+                                    <t t-if="h.name"> by <t t-out="h.name"/></t>
+                                    <t t-if="h.step"> (step <t t-out="h.step"/>)</t>
+                                </li>
+                            </ul>
+                        </details>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </t>
+</templates>
