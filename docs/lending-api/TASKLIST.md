@@ -191,11 +191,14 @@ in three steps: add the operations to the connector, switch the screen to live
 reads and commands, then migrate or retire the local records.
 
 - [ ] **LA-60** Loan applications: capture, submit, documents and security. **Blocked by:** API slice (applications). Supersedes D-013.
+  - *Progress:* built against contract draft.9/10 (D-030); waits for the lending service to serve it.
 - [ ] **LA-61** My tasks and approvals: through the approval engine, with step-up at each decision (staff-workspace rule 3). **Blocked by:** approval engine API; Keycloak step-up.
+  - *Progress:* My tasks built (D-031); step-up still open (LA-85).
 - [ ] **LA-62** Payouts. **Blocked by:** API slice (disbursement); rails events.
 - [ ] **LA-63** Repayments and unplaced payments (JN-16). **Blocked by:** API slice (repayments).
 - [ ] **LA-64** Arrears and the collection ladder. **Blocked by:** lender rules API.
 - [ ] **LA-65** Products and product versions (draft, preview, adopt, submit). **Blocked by:** lender rules API.
+  - *Progress:* built against contract draft.9 (D-030); waits for the lending service to serve it.
 - [ ] **LA-66** Partners. **Blocked by:** API slice (partners).
 - [ ] **LA-67** Guarantors (JN-05). **Blocked by:** API slice.
 - [ ] **LA-68** Reveal personal data with step-up (`/reveal`, 501 in slice 1). **Blocked by:** Q-03.
@@ -204,3 +207,22 @@ reads and commands, then migrate or retire the local records.
 - [ ] **LA-71** Dashboard figures from the API, not local loans. **Blocked by:** LA-60 to LA-64.
 - [ ] **LA-80** Purge the temporary local copy of personal data (closes the D-004 deviation). **Blocked by:** LA-60, LA-63, LA-64, or LA-68.
 - [ ] **LA-81** Existing local clients onboarded: through the bulk push (LA-26), or an import path if the backend provides one. **Blocked by:** Q-09.
+
+## Production readiness (2026-12-08, [PRODUCTION-READINESS.md](../PRODUCTION-READINESS.md))
+
+Done in this pass: CRM link leads to onboarding (D-032), contract draft.10 (D-033), personal fields restricted to onboarding roles, public form hardened, OIDC nonce/PKCE per sign-in, approvals refused under the service account, multi-company rule on loans, nightly jobs isolate failures.
+
+To build:
+
+- [ ] **LA-82** Complaints register: 48 h / 7 d / 30 d clocks with warnings at days 12, 25 and 30; the handler is never the person complained about; a restricted compliance team; records kept 7 years; monthly reg 40(6) export (finance-main `journeys/complaint.md`, BS-01). Helpdesk SLA policies.
+- [ ] **LA-83** Unplaced-payment ticket type with an SLA for the accountant (`journeys/unplaced-payment.md` step 2). The sender is another service.
+- [ ] **LA-84** Odoo Sign for borrowers and guarantors, with a one-time code (MF-34, BS-02); today a scanned signed copy is recorded. Filing in the vault waits for the vault.
+- [ ] **LA-85** Step-up sign-in for approval steps that move money (staff-workspace §3.3, A3). **Blocked by:** the engine (slice 3); agreement on how an exchanged token proves step-up.
+- [ ] **LA-86** Swahili: `mfi_loan` `sw.po`; Roan reviews `mfi_lending_api`'s (staff-workspace §3.10, A7, LA-52).
+- [ ] **LA-87** Joiners, movers and leavers from Employees: a leaver disabled within minutes; mismatch alerts (`journeys/staff-access.md`, BS-12). Reconcile with D-027 (Odoo owns roles).
+- [ ] **LA-88** Retention and purge of personal data held locally, and an independent security review (staff-workspace §7, D-004, LA-53).
+- [ ] **LA-89** Consent per person, channel and purpose (`specs/messaging.md` MS-11). Routing through Dibon messaging waits for that service.
+- [ ] **LA-90** Move Roan's products, fees and permission table out of `mfi_loan` into a Roan data module (generic-modules rule).
+- [ ] **LA-91** Staging test people table (ID verification) into a non-auto sandbox module, so it can't be switched on in production.
+- [ ] **LA-92** Refuse "document complete" in the lending service when no vault host is set, outside the stub.
+- [ ] **LA-93** Hide lending action buttons for a password session (LA-45's cosmetic part).
