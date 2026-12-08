@@ -13,11 +13,16 @@
                 <button name="action_mfi_onboard" type="object" string="Onboard client" class="oe_highlight"
                         invisible="type == 'lead' or not active or mfi_is_client or not mfi_can_onboard"
                         groups="mfi_loan.group_mfi_admin,mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_credit_manager,mfi_loan.group_mfi_loan_officer"/>
+                <field name="mfi_onboarding_done" invisible="1"/>
+                <field name="mfi_apply_done_at" invisible="1"/>
                 <button name="action_mfi_send_application_link" type="object" string="Send application link"
-                        invisible="not active or mfi_is_client"
+                        invisible="not active or mfi_is_client or mfi_apply_done_at"
+                        groups="mfi_loan.group_mfi_admin,mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_credit_manager,mfi_loan.group_mfi_loan_officer"/>
+                <button name="action_mfi_open_onboarding" type="object" string="Continue onboarding" class="oe_highlight"
+                        invisible="type == 'lead' or not active or not mfi_is_client or mfi_onboarding_done"
                         groups="mfi_loan.group_mfi_admin,mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_credit_manager,mfi_loan.group_mfi_loan_officer"/>
                 <button name="action_mfi_new_loan" type="object" string="New loan application" class="oe_highlight"
-                        invisible="type == 'lead' or not active or not mfi_is_client"
+                        invisible="type == 'lead' or not active or not mfi_onboarding_done"
                         groups="mfi_loan.group_mfi_admin,mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_credit_manager,mfi_loan.group_mfi_loan_officer"/>
             </xpath>
             <button name="action_schedule_meeting" position="after">

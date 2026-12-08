@@ -30,16 +30,36 @@
                             class="btn-secondary" invisible="not id or mfi_lending_client_id or mfi_client_type == 'business'"
                             groups="mfi_loan.group_mfi_admin,mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_credit_manager,mfi_loan.group_mfi_loan_officer"
                             confirm="Create this client in the Kapu lending service? Their details and documents are sent; afterwards they change only through the onboarding screen."/>
-                    <button name="action_mfi_lending_open" type="object" string="Onboarding" class="btn-secondary"
-                            invisible="not mfi_lending_client_id"/>
                     <button name="action_new_mfi_loan" type="object" string="New application" class="oe_highlight"
                             invisible="not id or mfi_blacklisted"
                             groups="mfi_loan.group_mfi_admin,mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_credit_manager,mfi_loan.group_mfi_loan_officer"/>
                 </header>
                 <sheet class="o_mfi_client_form">
+                    <!-- As on the opportunity: where it came from, onboarding, its loan applications. -->
                     <div class="oe_button_box" name="button_box">
-                        <button name="action_view_mfi_loans" type="object" class="oe_stat_button" icon="payments">
-                            <field name="mfi_loan_count" widget="statinfo" string="Loans"/>
+                        <button name="action_mfi_view_opportunities" type="object" class="oe_stat_button" icon="handshake"
+                                invisible="not id" groups="sales_team.group_sale_salesman">
+                            <field name="mfi_opportunity_count" widget="statinfo" string="Opportunities"/>
+                        </button>
+                        <button name="action_mfi_lending_open" type="object" class="oe_stat_button" icon="badge"
+                                invisible="not mfi_lending_client_id">
+                            <div class="o_field_widget o_stat_info">
+                                <span class="o_stat_text">Onboarding</span>
+                                <span class="o_stat_value">In lending service</span>
+                            </div>
+                        </button>
+                        <button name="action_mfi_lending_push" type="object" class="oe_stat_button" icon="badge"
+                                invisible="not id or mfi_lending_client_id or mfi_client_type == 'business'"
+                                groups="mfi_loan.group_mfi_admin,mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_credit_manager,mfi_loan.group_mfi_loan_officer"
+                                confirm="Create this client in the Kapu lending service? Their details and documents are sent; afterwards they change only through the onboarding screen.">
+                            <div class="o_field_widget o_stat_info">
+                                <span class="o_stat_text">Onboarding</span>
+                                <span class="o_stat_value">Only in Odoo</span>
+                            </div>
+                        </button>
+                        <button name="action_view_mfi_loans" type="object" class="oe_stat_button" icon="payments"
+                                invisible="not id">
+                            <field name="mfi_loan_count" widget="statinfo" string="Applications"/>
                         </button>
                     </div>
                     <widget name="web_ribbon" title="Blacklisted" bg_color="text-bg-danger" invisible="not mfi_blacklisted"/>

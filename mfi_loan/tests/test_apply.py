@@ -80,9 +80,13 @@ class TestApplicationLink(HttpCase, MfiCase):
         self.assertTrue(lead.mfi_applicant_consent_at and lead.mfi_apply_done_at)
         self.assertFalse(lead.mfi_apply_token)  # once only
         self.assertIn("no longer works", self.url_open(f"/mfi/apply/{token}").text)
-        # Onboard client starts from what the customer entered
-        lead.stage_id = self.env.ref("crm.stage_lead2")
+        # Next in the pipeline: onboarding, not a loan application
+        self.assertTrue(lead.stage_id.mfi_onboarding)
+        self.assertEqual(lead.mfi_application_state, "to_review")
+        self.assertFalse(lead.mfi_is_client)
+        # Onboard client opens the onboarding steps, filled from what the customer entered
         action = lead.with_user(self.officer).action_mfi_onboard()
+        self.assertEqual(action["views"][0][0], self.env.ref("mfi_loan.mfi_client_view_form").id)
         defaults = self.env["res.partner"].with_user(self.officer).with_context(action["context"]).default_get(
             ["mfi_first_name", "mfi_middle_name", "mfi_id_number", "mfi_date_of_birth", "mfi_business_type",
              "mfi_next_of_kin_ids", "is_mfi_client", "mfi_consent_to_checks"])
@@ -106,3 +110,41 @@ class TestApplicationLink(HttpCase, MfiCase):
         lead.sudo().mfi_apply_expires = fields.Datetime.now() - timedelta(minutes=1)
         self.assertIn("no longer works", self.url_open(f"/mfi/apply/{token}").text)
         self.assertIn("no longer works", self.url_open("/mfi/apply/not-a-real-link-0000000000").text)
+
+    def test_an_existing_client_is_linked_not_onboarded_again(self):
+        lead, token, _action = self.send()
+        self.submit(token, mfi_id_number="12345678")  # self.client's ID
+        lead = lead.sudo()
+        self.assertEqual(lead.partner_id, self.client)
+        self.assertTrue(lead.message_ids.filtered(lambda m: "not onboarded again" in (m.body or "")))
+        self.assertFalse(lead.activity_ids.filtered(lambda a: a.summary == "Review the customer's application"))
+        self.assertEqual(self.env["res.partner"].search_count([("mfi_id_number", "=", "12345678")]), 1)
+        # Onboard client goes on from where the client's onboarding stands
+        action = lead.with_user(self.officer).action_mfi_onboard()
+        self.assertEqual(action["res_id"], self.client.id)
+
+    def test_loan_applications_wait_for_onboarding_in_the_lending_service(self):
+        from odoo.exceptions import UserError  # noqa: PLC0415
+        from odoo.addons.mfi_lending_api.services.config import PREFIX  # noqa: PLC0415
+        self.env["ir.config_parameter"].sudo().set_bool(PREFIX + "enabled", True)
+        lead, token, _action = self.send()
+        self.submit(token)
+        lead = lead.sudo()
+        Partner = self.env["res.partner"].with_user(self.officer).with_context(
+            lead.with_user(self.officer).action_mfi_onboard()["context"])
+        client = Partner.create({"mfi_id_number": "34567890", "mfi_id_type": "national_id"})
+        self.assertEqual(lead.partner_id, client)
+        self.assertEqual(lead.mfi_application_state, "onboarding")  # a client, steps not finished
+        self.assertFalse(lead.mfi_onboarding_done)
+        self.assertFalse(lead.mfi_onboarded_at)
+        with self.assertRaisesRegex(UserError, "Finish onboarding"):
+            lead.with_user(self.officer).action_mfi_new_loan()
+        self.assertEqual(lead.with_user(self.officer).action_mfi_open_onboarding()["res_id"], client.id)
+        client.sudo().with_context(mfi_lending_sync=True).mfi_lending_client_id = "0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11"
+        self.assertTrue(lead.mfi_onboarding_done)
+        self.assertEqual(lead.mfi_application_state, "onboarded")
+        self.assertTrue(lead.mfi_onboarded_at)
+        self.assertEqual(lead.with_user(self.officer).action_mfi_new_loan()["res_model"], "mfi.loan")
+        # The client's smart buttons: its opportunity, onboarding, applications
+        self.assertEqual(client.mfi_opportunity_count, 1)
+        self.assertEqual(client.with_user(self.officer).action_mfi_view_opportunities()["res_id"], lead.id)

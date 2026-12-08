@@ -20,6 +20,7 @@
                     <field name="mfi_application_state" widget="badge" readonly="1"
                            decoration-info="mfi_application_state == 'link_sent'"
                            decoration-warning="mfi_application_state == 'to_review'"
+                           decoration-primary="mfi_application_state == 'onboarding'"
                            decoration-success="mfi_application_state == 'onboarded'"/>
                     <span class="text-muted ms-3" invisible="not mfi_onboarded_at">
                         Onboarded on <field name="mfi_onboarded_at" class="d-inline" readonly="1"/>
@@ -41,7 +42,8 @@
                 <field name="mfi_application_state" optional="show" widget="badge"
                        decoration-info="mfi_application_state == 'link_sent'"
                        decoration-warning="mfi_application_state == 'to_review'"
-                       decoration-success="mfi_application_state == 'onboarded'"/>
+                       decoration-primary="mfi_application_state == 'onboarding'"
+                           decoration-success="mfi_application_state == 'onboarded'"/>
                 <field name="mfi_apply_done_at" optional="hide"/>
                 <field name="mfi_onboarded_at" optional="hide"/>
                 <field name="mfi_hours_lead_to_client" optional="hide"/>
@@ -66,6 +68,7 @@
                         domain="[('mfi_application_state', '=', 'to_review'), ('type', '=', 'opportunity')]"/>
                 <filter string="Link sent, not filled in" name="mfi_link_sent" domain="[('mfi_application_state', '=', 'link_sent')]"/>
                 <filter string="Link expired" name="mfi_link_expired" domain="[('mfi_link_expired', '=', True)]"/>
+                <filter string="Onboarding not finished" name="mfi_onboarding" domain="[('mfi_application_state', '=', 'onboarding')]"/>
                 <filter string="Onboarded" name="mfi_onboarded" domain="[('mfi_application_state', '=', 'onboarded')]"/>
                 <separator/>
                 <filter string="I brought" name="mfi_my_leads" domain="[('mfi_lead_generator_id', '=', uid)]"/>

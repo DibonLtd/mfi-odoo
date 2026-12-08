@@ -22,6 +22,7 @@ STATES = [
     ("new", "Not started"),
     ("link_sent", "Link sent"),
     ("to_review", "To review"),
+    ("onboarding", "Onboarding"),
     ("onboarded", "Onboarded"),
 ]
 REQUIRED_DETAILS = ("mfi_first_name", "mfi_last_name", "mfi_id_number", "mfi_date_of_birth")
@@ -39,7 +40,8 @@ class CrmLead(models.Model):
         help="Who brought the lead: sent the application link or created the opportunity. Kept for their "
              "performance indicators even when the salesperson changes.")
     mfi_onboarded_at = fields.Datetime("Onboarded on", readonly=True, copy=False, index=True,
-                                       help="When the opportunity's contact became a client.")
+                                       help="When the opportunity's client finished onboarding (in the lending "
+                                            "service, or saved in Odoo without it).")
     mfi_details_complete = fields.Boolean(
         "Basic details complete", compute="_compute_mfi_application_state", store=True,
         help="Names, ID number and date of birth are on the Application tab, by the customer or by staff.")
@@ -65,13 +67,15 @@ class CrmLead(models.Model):
         help="1 when onboarded: summed in reports, it is the number of clients each lead generator brought.")
 
     @api.depends("mfi_apply_sent_at", "mfi_apply_done_at", "mfi_onboarded_at", "partner_id.is_mfi_client",
-                 *REQUIRED_DETAILS)
+                 "partner_id.mfi_lending_client_id", *REQUIRED_DETAILS)
     def _compute_mfi_application_state(self):
         for lead in self:
             details = lead.sudo()
             lead.mfi_details_complete = all(details[f] for f in REQUIRED_DETAILS)
-            if lead.mfi_onboarded_at or lead.partner_id.is_mfi_client:
+            if lead.mfi_onboarded_at or lead.mfi_onboarding_done:
                 state = "onboarded"
+            elif lead.partner_id.is_mfi_client:
+                state = "onboarding"  # a client, onboarding steps not finished
             elif lead.mfi_apply_done_at or lead.mfi_details_complete:
                 state = "to_review"
             elif lead.mfi_apply_sent_at:
@@ -114,14 +118,27 @@ class CrmLead(models.Model):
         return result
 
     def _mfi_mark_onboarded(self):
-        """Called whenever an opportunity's contact is set: once it is a client (Onboard
-        client, or a returning client linked), record when and close the review to-do."""
+        """Called whenever an opportunity's contact is set, and when a client reaches the
+        lending service: once the contact is a client (Onboard client, or a returning
+        client linked) the review to-do is done; once onboarding is finished, record when."""
         for lead in self.sudo().filtered(lambda l: l.partner_id.is_mfi_client and not l.mfi_onboarded_at):
-            lead.mfi_onboarded_at = fields.Datetime.now()
             review = lead.activity_ids.filtered(lambda a: a.summary == REVIEW_SUMMARY)
             if review:
                 review.action_feedback(feedback=self.env._("Onboarded as client %s.",
                                                           lead.partner_id.mfi_client_no or lead.partner_id.name))
+            if lead.mfi_onboarding_done:
+                lead.mfi_onboarded_at = fields.Datetime.now()
+
+
+class ResPartner(models.Model):
+    _inherit = "res.partner"
+
+    def write(self, vals):
+        result = super().write(vals)
+        if vals.get("mfi_lending_client_id") or vals.get("is_mfi_client"):
+            # Onboarding finished (now in the lending service): its opportunities are onboarded.
+            self.env["crm.lead"].sudo().search([("partner_id", "in", self.ids)])._mfi_mark_onboarded()
+        return result
 
 
 REVIEW_SUMMARY = "Review the customer's application"

@@ -189,13 +189,31 @@ class CrmLead(models.Model):
         name = " ".join(filter(None, (data["mfi_first_name"], data["mfi_middle_name"], data["mfi_last_name"])))
         data.update(contact_name=name, mfi_applicant_consent_at=fields.Datetime.now(),
                     mfi_apply_done_at=fields.Datetime.now(), mfi_apply_token=False)
-        self.sudo().write(data)
-        self.sudo().message_post(body=self.env._(
+        lead = self.sudo()
+        lead.write(data)
+        lead.message_post(body=self.env._(
             "%s filled in the application form. Check it on the Application tab, then onboard.", name))
-        reviewer = self.user_id or self.mfi_lead_generator_id
+        existing = lead._mfi_existing_client()
+        if existing:
+            # Already a client (same ID, phone or email): linked, never onboarded twice.
+            lead._mfi_link_client(existing)
+            return
+        # Next in the pipeline: onboarding (the first stage ready for it, as staff would move it).
+        stage = lead._mfi_onboarding_stage()
+        if stage and not lead.stage_id.mfi_onboarding:
+            lead.stage_id = stage
+        reviewer = lead.user_id or lead.mfi_lead_generator_id
         if reviewer:
             # Marked done automatically on onboarding (crm_lead_pipeline): the chatter shows the action done.
-            self.sudo().activity_schedule("mail.mail_activity_data_todo", user_id=reviewer.id,
-                                          summary=REVIEW_SUMMARY,
-                                          note=self.env._("Check the Application tab against the original ID "
-                                                          "with the customer, then Onboard client."))
+            lead.activity_schedule("mail.mail_activity_data_todo", user_id=reviewer.id,
+                                   summary=REVIEW_SUMMARY,
+                                   note=self.env._("Check the Application tab against the original ID "
+                                                   "with the customer, then Onboard client: its steps "
+                                                   "open filled in from the application."))
+
+    def _mfi_onboarding_stage(self):
+        """The first stage ready for onboarding in this opportunity's team (or any team)."""
+        self.ensure_one()
+        return self.env["crm.stage"].sudo().search([
+            ("mfi_onboarding", "=", True), "|", ("team_ids", "=", False), ("team_ids", "in", self.team_id.ids),
+        ], order="sequence, id", limit=1)

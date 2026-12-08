@@ -6,6 +6,8 @@ the opportunity it came from, sent to the lending service as ``leadRef``."""
 from odoo import api, fields, models
 from odoo.exceptions import UserError
 
+from odoo.addons.mfi_lending_api.services.config import PREFIX as LENDING
+
 from . import rules
 
 LEAD_REF_PREFIX = "odoo-lead-"
@@ -22,6 +24,11 @@ def split_name(name):
     if len(parts) < 2:
         return (parts[0] if parts else False), False, False
     return parts[0], " ".join(parts[1:-1]) or False, parts[-1]
+
+
+def lending_used(env):
+    """Whether clients are onboarded in the lending service (its connection is switched on)."""
+    return env["ir.config_parameter"].sudo().get_bool(LENDING + "enabled")
 
 
 class CrmStage(models.Model):
@@ -42,6 +49,10 @@ class CrmLead(models.Model):
     mfi_loan_ids = fields.One2many("mfi.loan", "lead_id", "Loan applications")
     mfi_loan_count = fields.Integer(compute="_compute_mfi_loan_count")
     mfi_onboarding_status = fields.Char("Onboarding", compute="_compute_mfi_onboarding_status")
+    mfi_onboarding_done = fields.Boolean(
+        "Onboarding finished", compute="_compute_mfi_onboarding_status",
+        help="The client is in the lending service (or, without the lending service, saved in Odoo): "
+             "loan applications can start.")
 
     def _compute_mfi_lead_ref(self):
         for lead in self:
@@ -56,8 +67,10 @@ class CrmLead(models.Model):
     def _compute_mfi_onboarding_status(self):
         """Where the contact is in onboarding, from Odoo's own record (the lending service's
         state is read live on its screen, never stored here: D-007)."""
+        lending = lending_used(self.env)
         for lead in self:
             client = lead.partner_id.sudo()
+            lead.mfi_onboarding_done = bool(client.is_mfi_client and (client.mfi_lending_client_id or not lending))
             if not client.is_mfi_client:
                 lead.mfi_onboarding_status = self.env._("Not started")
             elif client.mfi_lending_client_id:
@@ -90,13 +103,9 @@ class CrmLead(models.Model):
             return self.action_mfi_open_client()
         existing = self._mfi_existing_client()
         if existing:
-            # Onboarded once only: a returning client's new opportunity reuses the client.
-            self.sudo().partner_id = existing
-            message = self.env._("%(client)s is already a client: linked to this opportunity. Next: New loan application.",
-                                 client=existing.mfi_client_no or existing.display_name)
-            self.message_post(body=message)
+            message = self._mfi_link_client(existing)
             return {"type": "ir.actions.client", "tag": "display_notification",
-                    "params": {"type": "info", "message": message, "next": self.action_mfi_open_client()}}
+                    "params": {"type": "info", "message": message, "next": self.action_mfi_open_onboarding()}}
         if not self.active or self.type != "opportunity" or not self.stage_id.mfi_onboarding:
             raise UserError(self.env._(
                 "Move the opportunity to a stage that is ready for onboarding (Qualified) first."))
@@ -104,10 +113,30 @@ class CrmLead(models.Model):
                    "mfi_lead_id": self.id}
         return dict(self._mfi_client_form(context=context), name=self.env._("Onboard client"))
 
+    def _mfi_link_client(self, client):
+        """Onboarded once only: a returning client's opportunity reuses the client, and
+        goes on from where the client's onboarding stands. Returns the message posted."""
+        self.ensure_one()
+        self.sudo().partner_id = client
+        name = client.mfi_client_no or client.display_name
+        if self.mfi_onboarding_done:
+            message = self.env._("%s is already a client: linked to this opportunity, not onboarded again. "
+                                 "Next: New loan application.", name)
+        else:
+            message = self.env._("%s is already a client: linked to this opportunity, not onboarded again. "
+                                 "Next: finish their onboarding (Continue onboarding).", name)
+        self.sudo().message_post(body=message)
+        return message
+
     def _mfi_existing_client(self):
-        """The client this opportunity's contact already is, by phone, then email."""
+        """The client this opportunity's contact already is: by ID number, then phone, then email."""
         self.ensure_one()
         Partner = self.env["res.partner"].sudo()
+        id_number = (self.sudo().mfi_id_number or "").strip()
+        if id_number:
+            match = Partner.search([("is_mfi_client", "=", True), ("mfi_id_number", "=", id_number)], limit=1)
+            if match:
+                return match
         msisdn = rules.kenyan_msisdn(self.phone or self.partner_id.phone)
         if msisdn:
             clients = Partner.search([("is_mfi_client", "=", True), ("phone", "!=", False)])
@@ -181,6 +210,10 @@ class CrmLead(models.Model):
         rules.check(self.env, "loans.create")
         if not self.mfi_is_client:
             raise UserError(self.env._("Onboard the client first."))
+        if not self.mfi_onboarding_done:
+            raise UserError(self.env._(
+                "Finish onboarding first: the client must be in the lending service before a loan application. "
+                "Use Continue onboarding."))
         context = {"default_partner_id": self.partner_id.id, "default_lead_id": self.id}
         if self.expected_revenue > 0:
             context["default_principal"] = self.expected_revenue
@@ -197,6 +230,25 @@ class CrmLead(models.Model):
 
 class ResPartner(models.Model):
     _inherit = "res.partner"
+
+    mfi_opportunity_count = fields.Integer("Opportunities", compute="_compute_mfi_opportunity_count")
+
+    def _compute_mfi_opportunity_count(self):
+        counts = dict(self.env["crm.lead"].sudo().with_context(active_test=False)._read_group(
+            [("partner_id", "in", self.ids)], ["partner_id"], ["__count"]))
+        for partner in self:
+            partner.mfi_opportunity_count = counts.get(partner, 0)
+
+    def action_mfi_view_opportunities(self):
+        """The client's opportunities in CRM: the one it was onboarded from, and later ones."""
+        self.ensure_one()
+        leads = self.env["crm.lead"].with_context(active_test=False).search([("partner_id", "=", self.id)])
+        action = {"type": "ir.actions.act_window", "res_model": "crm.lead", "name": self.env._("Opportunities"),
+                  "context": {"default_partner_id": self.id, "default_type": "opportunity"}}
+        if len(leads) == 1:
+            return dict(action, view_mode="form", views=[(False, "form")], res_id=leads.id)
+        return dict(action, view_mode="list,form", views=[(False, "list"), (False, "form")],
+                    domain=[("partner_id", "=", self.id)])
 
     @api.model
     def default_get(self, fields):
