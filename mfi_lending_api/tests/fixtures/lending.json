@@ -35,7 +35,44 @@
           "createdAt" : "2026-11-23T09:02:11Z"
         } ],
         "nextCursor" : "eyJjIjoiMjAyNi0xMS0yM1QwOTowMjoxMVoifQ.c2lnbmF0dXJl",
+        "coreUnavailable" : false,
         "fetchedAt" : "2026-11-24T08:00:00Z"
+      }
+    }
+  }, {
+    "name" : "listClients: coreUnavailable",
+    "priority" : 2,
+    "request" : {
+      "method" : "GET",
+      "urlPathPattern" : "/v1/clients",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "coreUnavailable"
+        }
+      }
+    },
+    "response" : {
+      "status" : 200,
+      "headers" : {
+        "Content-Type" : "application/json"
+      },
+      "jsonBody" : {
+        "items" : [ {
+          "id" : "7e2d4c6a-8b1f-4d3e-9a5c-0f1e2d3c4b5a",
+          "state" : "ACTIVE",
+          "leadRef" : "odoo-lead-1031",
+          "createdAt" : "2026-11-25T08:40:00Z"
+        }, {
+          "id" : "0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11",
+          "state" : "DRAFT",
+          "leadRef" : "odoo-lead-1042",
+          "firstName" : "Amani",
+          "lastName" : "Otieno",
+          "idNumber" : "•••••670",
+          "createdAt" : "2026-11-24T07:15:02Z"
+        } ],
+        "coreUnavailable" : true,
+        "fetchedAt" : "2026-12-06T08:00:00Z"
       }
     }
   }, {
@@ -178,6 +215,7 @@
           "createdAt" : "2026-11-23T09:02:11Z"
         } ],
         "nextCursor" : "eyJjIjoiMjAyNi0xMS0yM1QwOTowMjoxMVoifQ.c2lnbmF0dXJl",
+        "coreUnavailable" : false,
         "fetchedAt" : "2026-11-24T08:00:00Z"
       }
     }
@@ -757,6 +795,61 @@
         "createdAt" : "2026-11-24T07:15:02Z",
         "updatedAt" : "2026-11-24T07:33:05Z",
         "fetchedAt" : "2026-11-24T07:33:05Z"
+      }
+    }
+  }, {
+    "name" : "getClient: active",
+    "priority" : 2,
+    "request" : {
+      "method" : "GET",
+      "urlPathPattern" : "/v1/clients/[^/]+",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "active"
+        }
+      }
+    },
+    "response" : {
+      "status" : 200,
+      "headers" : {
+        "Content-Type" : "application/json",
+        "ETag" : "\"1\""
+      },
+      "jsonBody" : {
+        "id" : "7e2d4c6a-8b1f-4d3e-9a5c-0f1e2d3c4b5a",
+        "type" : "INDIVIDUAL",
+        "state" : "ACTIVE",
+        "leadRef" : "odoo-lead-1031",
+        "firstName" : "Neema",
+        "lastName" : "Wekesa",
+        "idType" : "NATIONAL_ID",
+        "idNumber" : "•••••672",
+        "dateOfBirth" : "••••-••-••",
+        "phone" : "•••••455",
+        "phoneConfirmed" : true,
+        "tier" : 0,
+        "coreClientId" : "123",
+        "checklist" : [ {
+          "item" : "consent_to_checks",
+          "required" : true,
+          "done" : true
+        }, {
+          "item" : "phone_confirmed",
+          "required" : true,
+          "done" : true
+        }, {
+          "item" : "document:ID_DOCUMENT",
+          "required" : true,
+          "done" : true
+        }, {
+          "item" : "document:CLIENT_PHOTO",
+          "required" : true,
+          "done" : true
+        } ],
+        "actions" : [ ],
+        "createdAt" : "2026-11-25T08:40:00Z",
+        "updatedAt" : "2026-12-06T07:58:31Z",
+        "fetchedAt" : "2026-12-06T08:00:00Z"
       }
     }
   }, {

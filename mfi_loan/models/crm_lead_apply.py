@@ -12,10 +12,13 @@ service during onboarding, and the consent to checks is recorded by the officer 
 the client (the customer's online agreement is shown on the opportunity to support it).
 """
 
+import math
 import re
 import secrets
 from datetime import timedelta
 from urllib.parse import urlencode
+
+from dateutil.relativedelta import relativedelta
 
 from odoo import api, fields, models
 from odoo.exceptions import UserError, ValidationError
@@ -24,6 +27,7 @@ from . import rules
 from .crm_lead_pipeline import REVIEW_SUMMARY
 
 LINK_DAYS = 7
+MAX_AMOUNT = 100_000_000  # KES: anything above is a typing mistake
 CHANNELS = [("email", "Email"), ("sms", "SMS"), ("whatsapp", "WhatsApp")]
 ID_TYPES = [("national_id", "National ID"), ("alien_id", "Alien ID"), ("passport", "Passport")]
 PERSONAL_GROUPS = ("mfi_loan.group_mfi_loan_officer,mfi_loan.group_mfi_credit_manager,"
@@ -54,13 +58,19 @@ def check_application(env, values):
     if not born:
         problems["mfi_date_of_birth"] = _("Date of birth is required.")
     else:
-        born = fields.Date.to_date(born)
+        try:
+            born = fields.Date.to_date(born)
+        except (TypeError, ValueError):
+            born = None
         today = fields.Date.context_today(env["crm.lead"])
-        if not born or born > today.replace(year=today.year - 18):
+        if not born:
+            problems["mfi_date_of_birth"] = _("Enter the date of birth as on the ID.")
+        elif born > today - relativedelta(years=18):  # 29 February safe
             problems["mfi_date_of_birth"] = _("You must be 18 or older.")
     if values.get("expected_revenue") not in (None, ""):
         try:
-            if float(values["expected_revenue"]) < 0:
+            amount = float(values["expected_revenue"])
+            if not math.isfinite(amount) or amount < 0 or amount > MAX_AMOUNT:
                 raise ValueError
         except (TypeError, ValueError):
             problems["expected_revenue"] = _("Enter the amount in shillings, e.g. 20000.")
@@ -187,6 +197,14 @@ class CrmLead(models.Model):
         if values.get("expected_revenue") not in (None, ""):
             data["expected_revenue"] = float(values["expected_revenue"])
         name = " ".join(filter(None, (data["mfi_first_name"], data["mfi_middle_name"], data["mfi_last_name"])))
+        if self.partner_id:
+            # Never let the link change a contact's (or client's) phone or email: CRM would copy
+            # them to the contact, bypassing the phone change in onboarding. Kept in the chatter.
+            given = {k: data.pop(k) for k in ("phone", "email_from")}
+            if any(given.values()):
+                self.sudo().message_post(body=self.env._(
+                    "The customer gave phone %(phone)s and email %(email)s; the contact's were kept.",
+                    phone=given["phone"] or "-", email=given["email_from"] or "-"))
         data.update(contact_name=name, mfi_applicant_consent_at=fields.Datetime.now(),
                     mfi_apply_done_at=fields.Datetime.now(), mfi_apply_token=False)
         lead = self.sudo()

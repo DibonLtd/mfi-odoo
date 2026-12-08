@@ -8,6 +8,7 @@
 
 import base64
 import hashlib
+import json
 import logging
 import secrets
 from urllib.parse import parse_qsl, urlencode
@@ -34,8 +35,14 @@ class OpenIDLogin(OAuthLogin):
                 params = dict(parse_qsl(provider["auth_link"].split("?", 1)[-1]))
                 verifier = secrets.token_urlsafe(48)
                 nonce = secrets.token_urlsafe()
-                pending[str(provider["id"])] = {"verifier": verifier, "nonce": nonce}
+                attempt = secrets.token_urlsafe(12)
+                pending[attempt] = {"verifier": verifier, "nonce": nonce, "provider": provider["id"]}
                 params["nonce"] = nonce
+                # The attempt rides in the state, so the callback finds its own verifier and nonce
+                # even when the login page was shown again (another tab) in between.
+                state = json.loads(params.get("state") or "{}")
+                state[keys.PKCE_ATTEMPT] = attempt
+                params["state"] = json.dumps(state)
                 # response_type
                 if flow == "id_token":
                     # https://openid.net/specs/openid-connect-core-1_0.html
@@ -62,7 +69,10 @@ class OpenIDLogin(OAuthLogin):
             provider.pop("client_secret", None)
             provider.pop("code_verifier", None)
         if pending and request:
-            request.session[keys.PKCE] = pending
+            kept = dict(request.session.get(keys.PKCE) or {})
+            kept = {k: v for k, v in kept.items() if isinstance(v, dict) and "provider" in v}  # older layout dropped
+            kept.update(pending)
+            request.session[keys.PKCE] = dict(list(kept.items())[-keys.PKCE_KEEP:])
         return providers
 
 

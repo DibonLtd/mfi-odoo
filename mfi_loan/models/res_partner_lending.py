@@ -122,6 +122,17 @@ class ResPartner(models.Model):
         return getattr(onboarding, command)()
 
     @api.model
+    def _mfi_lending_state(self):
+        """The client's state in the lending service, read live; None if it can't be read
+        (the service then refuses an application itself, with client_not_active)."""
+        self.ensure_one()
+        if not self.mfi_lending_client_id:
+            return None
+        try:
+            return LendingClient.for_request(self.env).get_client(self.mfi_lending_client_id).data.get("state")
+        except LendingError:
+            return None
+
     def mfi_lending_list(self, state=None, cursor=None, limit=50):
         """The lending service's clients, live, with the Odoo client each is linked to."""
         self._mfi_lending_check_reader()
@@ -131,7 +142,7 @@ class ResPartner(models.Model):
         except LendingError as error:
             return failure(self.env, error)
         ids = [item["id"] for item in page.get("items") or []]
-        linked = {p.mfi_lending_client_id: {"id": p.id, "clientNo": p.mfi_client_no}
+        linked = {p.mfi_lending_client_id: {"id": p.id, "clientNo": p.mfi_client_no, "name": p.display_name}
                   for p in self.search([("mfi_lending_client_id", "in", ids)])}
         for item in page.get("items") or []:
             item["odoo"] = linked.get(item["id"])

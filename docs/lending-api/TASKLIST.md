@@ -129,11 +129,12 @@ number.
   - *Progress:* sign-in puts the access and refresh tokens in the session; the connector renews them and exchanges them; tested with mocks (uncommitted, 2026-11-27).
   - **Blocked by:** Keycloak standard token exchange on `odoo` and the `lending-service` audience (KEYCLOAK.md A3–A4); the MFI team accepting exchanged tokens (B3).
 - [ ] **LA-42** Odoo roles from Keycloak groups, Roan Capital's eight positions (staff-workspace §4, FS-979). **Blocked by:** LA-40; Roan Capital's role list (open answer 7).
-- [ ] **LA-43** No local passwords for staff once sign-in through Keycloak is live (staff-workspace §6). **Blocked by:** LA-40.
+- [x] **LA-43** No local passwords for staff once sign-in through Keycloak is live (staff-workspace §6).
+  - *Done:* `auth_keycloak_users` Keycloak sign-in only: staff passwords refused, administrator only by password (D-027/D-028).
 - [ ] **LA-45** **Before production:** only a person signed in with SSO in the current session can change anything in the lending service: push (one or several), edit a draft, phone, documents, upload link, submit. A password or passkey sign-in sees the data but gets no lending action buttons. The "Create in lending service" button is hidden for them. The server refuses with "Sign in with SSO to change anything in the lending service".
   - *Why:* every change in the lending service must name a Keycloak-verified person (access-keycloak §7). For now, hiding the password and passkey buttons on the login page is enough (2026-11-29, product owner).
   - *How:* one check next to the `lending.push` permission in `Onboarding.push` and `Onboarding._command`. A non-stored `mfi_lending_can_change` field hides the form button, and the screen's `canAct` uses the same check. The stub's `static` mode is exempt. A version with tests was built and taken out on 2026-11-29; rebuild it from this description.
-  - Already in place: in `token_exchange` mode a session without an SSO sign-in gets `sso_required` ("Sign in with SSO to use the lending service") from the connector.
+  - Already in place: in `token_exchange` mode a session without an SSO sign-in gets `sso_required` ("Sign in with SSO to use the lending service") from the connector. With Keycloak-only sign-in (LA-43), only the administrator has a password session. **Production runs in `token_exchange` mode**, so the server-side refusal holds. Still open: hiding the buttons for a password session (cosmetic). Approval decisions are refused under the shared service account (8 Dec 2026).
 - [ ] **LA-44** Service account by signed client assertion, with the key from OpenBao, instead of a client secret (access-keycloak §4, D-016). **Blocked by:** OpenBao in the instance.
 
 ## Phase 5 · Hardening

@@ -1,12 +1,15 @@
 openapi: 3.1.0
 info:
   title: Kapu lending staff API
-  version: 1.0.0-draft.9
+  version: 1.0.0-draft.10
   summary: The calls the Odoo staff workspace makes to Kapu lending. Onboarding, products and loan applications.
   description: |
     Draft for review (staff-api-plan.md; conventions in docs/tasks/step-2-conventions.md). Slice 1,
     onboarding, is built. **Draft 9 (4 Dec) adds products and loan applications**
     (docs/tasks/step-6-applications-and-products.md): contract only, not built yet; the stub answers them.
+    **Draft 10 (6 Dec):** a client becomes `ACTIVE` once the core adapter has opened it in Fineract; an
+    `ACTIVE` client's names and masked IDs are then read live from the core (`coreClientId` names it there),
+    and the list says `coreUnavailable` when the core couldn't be read.
     Made-up people only in every example. Product figures follow Roan Capital's Biashara as answered so
     far, illustrative where it has not answered.
 
@@ -102,6 +105,7 @@ paths:
               schema: { $ref: '#/components/schemas/ClientPage' }
               examples:
                 page: { $ref: '#/components/examples/ClientPage' }
+                coreUnavailable: { $ref: '#/components/examples/ClientPageCoreUnavailable' }
         '400': { $ref: '#/components/responses/BadCursor' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/NotPermitted' }
@@ -171,6 +175,9 @@ paths:
       tags: [Clients]
       operationId: getClient
       summary: One client, personal data masked
+      description: |
+        An `ACTIVE` client's names, date of birth and masked IDs are read live from the core (Fineract holds
+        them; lending keeps no copy). If the core can't be read, the answer is 503 `dependency_unavailable`.
       responses:
         '200':
           description: The client, with the commands this person may take now
@@ -182,6 +189,7 @@ paths:
               examples:
                 draft: { $ref: '#/components/examples/ClientDraft' }
                 verifying: { $ref: '#/components/examples/ClientVerifying' }
+                active: { $ref: '#/components/examples/ClientActive' }
                 held: { $ref: '#/components/examples/ClientHeld' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/NotPermitted' }
@@ -1974,7 +1982,8 @@ components:
       enum: [DRAFT, VERIFYING, VERIFIED, ACTIVE, HELD, LAPSED]
       description: |
         DRAFT being captured; VERIFYING checks running; VERIFIED checks passed, the core client being
-        created; ACTIVE a client in Kapu Core; HELD under compliance review (nothing more is shown);
+        created (retried until the core answers); ACTIVE a client in Kapu Core, its identity fields read
+        from there; HELD under compliance review (nothing more is shown);
         LAPSED a draft left untouched for 30 days.
     IdType:
       type: string
@@ -2172,6 +2181,7 @@ components:
         nextOfKin: { oneOf: [ { $ref: '#/components/schemas/NextOfKin' }, { type: 'null' } ] }
         business: { oneOf: [ { $ref: '#/components/schemas/Business' }, { type: 'null' } ] }
         tier: { type: [integer, 'null'], description: Set from the evidence when VERIFIED (ID-19) }
+        coreClientId: { type: [string, 'null'], description: 'The client''s id in Kapu Core, once ACTIVE' }
         checklist:
           type: array
           items: { $ref: '#/components/schemas/ChecklistItem' }
@@ -2204,6 +2214,11 @@ components:
           type: array
           items: { $ref: '#/components/schemas/ClientSummary' }
         nextCursor: { type: [string, 'null'], description: Absent or null on the last page }
+        coreUnavailable:
+          type: boolean
+          description: |
+            The core couldn't be read: `ACTIVE` rows show no names or ID this time; the other rows are complete.
+            Show a note and offer a refresh.
         fetchedAt: { type: string, format: date-time }
     PhoneCodeSent:
       type: object
@@ -3013,6 +3028,7 @@ components:
         nextOfKin: null
         business: null
         tier: null
+        coreClientId: null
         checklist:
           - { item: consent_to_checks, required: true, done: true }
           - { item: phone_confirmed, required: true, done: false }
@@ -3043,6 +3059,7 @@ components:
         nextOfKin: { name: Zawadi Otieno, relationship: Sister, phone: •••••111 }
         business: { type: Grocery, location: { county: Nairobi, town: Kasarani, street: Mwiki Road, landmark: null } }
         tier: null
+        coreClientId: null
         checklist:
           - { item: consent_to_checks, required: true, done: true }
           - { item: phone_confirmed, required: true, done: true }
@@ -3073,6 +3090,7 @@ components:
         nextOfKin: { name: Zawadi Otieno, relationship: Sister, phone: •••••111 }
         business: { type: Grocery, location: { county: Nairobi, town: Kasarani, street: Mwiki Road, landmark: null } }
         tier: null
+        coreClientId: null
         checklist:
           - { item: consent_to_checks, required: true, done: true }
           - { item: phone_confirmed, required: true, done: true }
@@ -3083,6 +3101,37 @@ components:
         createdAt: '2026-11-24T07:15:02Z'
         updatedAt: '2026-11-24T07:33:05Z'
         fetchedAt: '2026-11-24T07:33:05Z'
+    ClientActive:
+      summary: 'Active: names and masked IDs read from the core'
+      value:
+        id: 7e2d4c6a-8b1f-4d3e-9a5c-0f1e2d3c4b5a
+        type: INDIVIDUAL
+        state: ACTIVE
+        leadRef: odoo-lead-1031
+        firstName: Neema
+        middleName: null
+        lastName: Wekesa
+        idType: NATIONAL_ID
+        idNumber: •••••672
+        dateOfBirth: ••••-••-••
+        kraPin: null
+        phone: •••••455
+        phoneConfirmed: true
+        email: null
+        address: null
+        nextOfKin: null
+        business: null
+        tier: 0
+        coreClientId: '123'
+        checklist:
+          - { item: consent_to_checks, required: true, done: true }
+          - { item: phone_confirmed, required: true, done: true }
+          - { item: 'document:ID_DOCUMENT', required: true, done: true }
+          - { item: 'document:CLIENT_PHOTO', required: true, done: true }
+        actions: []
+        createdAt: '2026-11-25T08:40:00Z'
+        updatedAt: '2026-12-06T07:58:31Z'
+        fetchedAt: '2026-12-06T08:00:00Z'
     ClientHeld:
       summary: 'Held: the officer sees only that it is held'
       value:
@@ -3104,6 +3153,7 @@ components:
         nextOfKin: null
         business: null
         tier: null
+        coreClientId: null
         checklist:
           - { item: consent_to_checks, required: true, done: true }
           - { item: phone_confirmed, required: true, done: true }
@@ -3119,7 +3169,17 @@ components:
           - { id: 0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11, state: DRAFT, leadRef: odoo-lead-1042, firstName: Amani, lastName: Otieno, idNumber: •••••670, createdAt: '2026-11-24T07:15:02Z' }
           - { id: 3c9d1f7a-2b4e-4a6c-8d0e-5f1a2b3c4d5e, state: HELD, leadRef: odoo-lead-1057, firstName: Baraka, lastName: Mwangi, idNumber: •••••671, createdAt: '2026-11-23T09:02:11Z' }
         nextCursor: eyJjIjoiMjAyNi0xMS0yM1QwOTowMjoxMVoifQ.c2lnbmF0dXJl
+        coreUnavailable: false
         fetchedAt: '2026-11-24T08:00:00Z'
+    ClientPageCoreUnavailable:
+      summary: 'The core couldn''t be read: the ACTIVE row shows no names or ID'
+      value:
+        items:
+          - { id: 7e2d4c6a-8b1f-4d3e-9a5c-0f1e2d3c4b5a, state: ACTIVE, leadRef: odoo-lead-1031, firstName: null, lastName: null, idNumber: null, createdAt: '2026-11-25T08:40:00Z' }
+          - { id: 0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11, state: DRAFT, leadRef: odoo-lead-1042, firstName: Amani, lastName: Otieno, idNumber: •••••670, createdAt: '2026-11-24T07:15:02Z' }
+        nextCursor: null
+        coreUnavailable: true
+        fetchedAt: '2026-12-06T08:00:00Z'
     PhoneCodeSent:
       value:
         sentTo: •••••678

@@ -1,3 +1,4 @@
+import logging
 from datetime import timedelta
 
 from odoo import Command, api, fields, models
@@ -6,6 +7,8 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 from . import rules
 from .res_partner import STATEMENT_KINDS
 from .rules import APPROVAL_CHAIN, SA, TERMS, r2
+
+_logger = logging.getLogger(__name__)
 
 STATES = [
     ("draft", "Draft"),
@@ -794,7 +797,15 @@ class MfiLoan(models.Model):
     @api.model
     def _cron_daily(self):
         loans = self.search([("state", "=", "active")])
-        loans._accrue_penalty()
+        for loan in loans:
+            # One loan that can't be posted (lock date, missing account) must not hold back the
+            # others, nor fail every night: it is logged and in the loan's chatter.
+            try:
+                with self.env.cr.savepoint():
+                    loan._accrue_penalty()
+            except Exception as error:  # noqa: BLE001
+                _logger.exception("Penalty not accrued on loan %s", loan.display_name)
+                loan.message_post(body=self.env._("The nightly penalty was not posted: %s", error))
         loans._mfi_refresh()
 
     def _mfi_refresh(self):

@@ -112,6 +112,9 @@
                                     <dt class="col-5">Address</dt>
                                     <dd class="col-7" t-out="this.client.address ? [this.client.address.street, this.client.address.town, this.client.address.county].filter(Boolean).join(', ') : '—'"/>
                                     <dt class="col-5">Tier</dt><dd class="col-7" t-out="this.client.tier or '—'"/>
+                                    <t t-if="this.client.coreClientId">
+                                        <dt class="col-5">Kapu Core client</dt><dd class="col-7" t-out="this.client.coreClientId"/>
+                                    </t>
                                 </dl>
                             </div>
                             <div class="card-body" t-else="">
@@ -320,12 +323,17 @@
                 </div>
                 <t t-call="mfi_loan.LendingError" error="this.state.error"/>
                 <p class="small text-muted">Read live from the lending service, personal details masked. Clients created in Odoo open their onboarding.</p>
+                <div class="alert alert-warning" role="status" t-if="this.state.coreUnavailable">
+                    Kapu Core could not be read: active clients show no name or ID this time. The other rows are complete. Read again shortly.
+                </div>
                 <table class="table table-hover align-middle">
                     <thead><tr><th>Name</th><th>ID</th><th>State</th><th>Created</th><th>In Odoo</th></tr></thead>
                     <tbody>
                         <tr t-foreach="this.state.items" t-as="item" t-key="item.id"
                             t-att-class="{ 'cursor-pointer': item.odoo }" t-on-click="() => this.open(item)">
-                            <td><t t-out="item.firstName or ''"/> <t t-out="item.lastName or ''"/></td>
+                            <td><t t-if="item.firstName or item.lastName"><t t-out="item.firstName or ''"/> <t t-out="item.lastName or ''"/></t>
+                                <span t-elif="item.odoo" class="text-muted" t-out="item.odoo.name"/>
+                                <span t-else="" class="text-muted">—</span></td>
                             <td t-out="item.idNumber or ''"/>
                             <td><span t-attf-class="badge text-bg-{{ this.tones[item.state] or 'secondary' }}" t-out="this.stateLabel(item.state)"/></td>
                             <td class="small text-muted" t-out="this.created(item)"/>

@@ -8,6 +8,7 @@
 # into the person's session (auth_oidc.session). The PKCE verifier and the nonce
 # are the ones made for this session's sign-in, and the nonce is checked.
 
+import json
 import logging
 import secrets
 import time
@@ -27,11 +28,19 @@ class ResUsers(models.Model):
     _inherit = "res.users"
 
     @staticmethod
-    def _auth_oidc_pending(oauth_provider):
-        """The verifier and nonce made for this sign-in, if any."""
+    def _auth_oidc_pending(oauth_provider, params):
+        """The verifier and nonce made for this sign-in (named in the OAuth state), if any."""
         if not request:
             return {}
-        return (request.session.get(keys.PKCE) or {}).get(str(oauth_provider.id)) or {}
+        try:
+            state = json.loads((params or {}).get("state") or "{}")
+        except ValueError:
+            return {}
+        attempt = state.get(keys.PKCE_ATTEMPT) if isinstance(state, dict) else None
+        found = (request.session.get(keys.PKCE) or {}).get(attempt) if attempt else None
+        if not found or found.get("provider") != oauth_provider.id:
+            return {}
+        return found
 
     def _auth_oauth_get_tokens_implicit_flow(self, oauth_provider, params):
         # https://openid.net/specs/openid-connect-core-1_0.html#ImplicitAuthResponse
@@ -44,7 +53,12 @@ class ResUsers(models.Model):
         auth = None
         if oauth_provider.client_secret:
             auth = (oauth_provider.client_id, oauth_provider.client_secret)
-        verifier = self._auth_oidc_pending(oauth_provider).get("verifier") or oauth_provider.code_verifier
+        verifier = self._auth_oidc_pending(oauth_provider, params).get("verifier")
+        if not verifier:
+            if request:
+                _logger.error("No sign-in started from this session's login page: refused.")
+                raise AccessDenied()
+            verifier = oauth_provider.code_verifier  # outside HTTP (shell, upstream unit tests) only
         response = requests.post(
             oauth_provider.token_endpoint,
             data=dict(
@@ -78,8 +92,10 @@ class ResUsers(models.Model):
             _logger.error("No id_token in response.")
             raise AccessDenied()
         validation = oauth_provider._parse_id_token(id_token, access_token)
-        expected_nonce = self._auth_oidc_pending(oauth_provider).get("nonce")
-        if expected_nonce and validation.get("nonce") != expected_nonce:
+        expected_nonce = self._auth_oidc_pending(oauth_provider, params).get("nonce")
+        # Every sign-in through the browser must answer the nonce this session asked for: a
+        # token pair replayed from elsewhere has none, or another's.
+        if (request and not expected_nonce) or (expected_nonce and validation.get("nonce") != expected_nonce):
             _logger.error("The id_token's nonce does not match this sign-in.")
             raise AccessDenied()
         # required check

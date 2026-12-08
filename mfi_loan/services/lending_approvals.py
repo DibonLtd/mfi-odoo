@@ -53,6 +53,8 @@ class Approvals(LendingDesk):
 
     def decide(self, request_id, seq, decision, comment=None, for_sub=None):
         def run():
+            if refused := self._one_actor():
+                return {"local": refused}
             if decision not in VERDICTS:
                 return {"local": self.env._("Approve, decline or return.")}
             if decision in ("DECLINE", "RETURN") and not (comment or "").strip():
@@ -70,8 +72,19 @@ class Approvals(LendingDesk):
             return {"request": request}
         return self._local(self._do("approvals.decide", run))
 
+    def _one_actor(self):
+        """With the service account every decision reaches the engine as the same actor, so its
+        rules (the originator never decides, nobody decides two steps in a row) can't hold:
+        decisions are made only as the person (token exchange), or against the stub."""
+        if self.client.cfg.auth_mode == "service_account":
+            return self.env._("Approval decisions need each person's own sign-in: set the lending connection "
+                              "to token exchange (Settings → Kapu lending).")
+        return None
+
     def reopen(self, request_id, seq):
         def run():
+            if refused := self._one_actor():
+                return {"local": refused}
             response = self._run("reopenStep", {"request": request_id, "step": seq},
                                  lambda key: self.client.reopen_step(request_id, seq, idempotency_key=key),
                                  lending_ref=request_id)

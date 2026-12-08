@@ -11,7 +11,7 @@ Last updated 2026-11-25.
 | Area | State |
 |---|---|
 | Odoo | 20.0 Enterprise (`20.0+e.20261116`) |
-| API contract | `Requirements/kapu-lending.v1.yaml`, 1.0.0-draft.3: slice 1, individual onboarding (D-022) |
+| API contract | `Requirements/kapu-lending.v1.yaml`, 1.0.0-draft.10 (D-033): onboarding, products, applications; `kapu-approval.v1.yaml` 0.1.0-draft.1 (D-031) |
 | Lending service (`lending-main`) | Built: create, list, read and update a client. Not yet: phone, documents, upload links, submit, verifications, reveal (answer 404; Odoo says "not available yet") |
 | Onboarding through the API | **Built and tested against the stub's answers**; not yet run against the real lending service |
 | Loans, approvals, payouts, repayments, collections, products | Local Odoo records, unchanged (D-001); each moves when its slice ships (TASKLIST phase 6) |

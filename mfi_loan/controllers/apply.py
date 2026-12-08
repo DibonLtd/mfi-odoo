@@ -6,7 +6,7 @@ without saying which opportunity it was for.
 """
 
 from odoo import http
-from odoo.exceptions import ValidationError
+from odoo.exceptions import UserError, ValidationError
 from odoo.http import request
 
 from ..models.crm_lead_apply import ID_TYPES, check_application
@@ -65,8 +65,9 @@ class MfiApply(http.Controller):
             problems = check_application(request.env, values)
             if not problems:
                 try:
-                    lead._mfi_apply_submit(values)
-                except ValidationError as error:  # a race or a rule the page doesn't know
+                    with request.env.cr.savepoint():  # nothing half-saved if a rule refuses
+                        lead._mfi_apply_submit(values)
+                except (ValidationError, UserError) as error:  # a race or a rule the page doesn't know
                     problems = {"": error.args[0]}
                 else:
                     return request.render("mfi_loan.apply_thanks", {"company": lead.company_id or request.env.company,

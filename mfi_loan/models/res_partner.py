@@ -43,6 +43,11 @@ SENT_AFTER_PUSH = {
     "mfi_business_type", "mfi_business_location", "mfi_next_of_kin_ids",
 }
 
+# Personal details in clear: only the roles that onboard clients (the others see them masked,
+# or through View personal details, which is audited).
+PERSONAL = ("mfi_loan.group_mfi_loan_officer,mfi_loan.group_mfi_credit_manager,"
+            "mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_admin")
+
 
 # Changes to these are recorded in the audit log (which fields, not their values).
 AUDITED_CLIENT_FIELDS = {
@@ -112,7 +117,7 @@ class MfiNextOfKin(models.Model):
     partner_id = fields.Many2one("res.partner", required=True, ondelete="cascade", index=True)
     full_name = fields.Char(required=True)
     relationship = fields.Char()
-    id_number = fields.Char("ID number")
+    id_number = fields.Char("ID number", groups=PERSONAL)
     phone = fields.Char()
     alt_phone = fields.Char("Alternate phone")
     email = fields.Char()
@@ -139,7 +144,7 @@ class ResPartner(models.Model):
     mfi_id_type = fields.Selection(
         [("national_id", "National ID"), ("alien_id", "Alien ID"), ("passport", "Passport")],
         "ID type", default="national_id")
-    mfi_date_of_birth = fields.Date("Date of birth")
+    mfi_date_of_birth = fields.Date("Date of birth", groups=PERSONAL)
     mfi_consent_to_checks = fields.Boolean(
         "Consent to checks", copy=False, tracking=True,
         help="The client agrees to the identity, KRA PIN and screening checks. Record it only when they have.")
@@ -168,26 +173,25 @@ class ResPartner(models.Model):
 
     mfi_id_number = fields.Char(
         "ID / registration number",
-        groups="mfi_loan.group_mfi_loan_officer,mfi_loan.group_mfi_credit_manager,"
-        "mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_admin",
+        groups=PERSONAL,
     )
     mfi_phone_masked = fields.Char("Phone (masked)", compute="_compute_mfi_phone_masked")
 
     # Applicant
-    mfi_alt_phone = fields.Char("Alternate phone number")
-    mfi_kra_pin = fields.Char("KRA PIN number")
+    mfi_alt_phone = fields.Char("Alternate phone number", groups=PERSONAL)
+    mfi_kra_pin = fields.Char("KRA PIN number", groups=PERSONAL)
     mfi_residential_address = fields.Char("Residential address")
     mfi_permanent_address = fields.Char("Permanent address")
     mfi_rural_home = fields.Char("Rural home location")
     mfi_business_type = fields.Char("Business type", help="e.g. Mama mboga, Hardware")
     mfi_business_location = fields.Char("Business location")
     mfi_bank_account_name = fields.Char("Bank account name")
-    mfi_bank_account_number = fields.Char("Bank account number")
+    mfi_bank_account_number = fields.Char("Bank account number", groups=PERSONAL + ",mfi_loan.group_mfi_finance")
 
     # A business's director / contact person
     mfi_contact_name = fields.Char("Director / contact person")
-    mfi_contact_id_number = fields.Char("Contact person ID number")
-    mfi_contact_phone = fields.Char("Contact person phone")
+    mfi_contact_id_number = fields.Char("Contact person ID number", groups=PERSONAL)
+    mfi_contact_phone = fields.Char("Contact person phone", groups=PERSONAL)
     mfi_contact_designation = fields.Char("Designation")
 
     mfi_next_of_kin_ids = fields.One2many("mfi.next.of.kin", "partner_id", "Next of kin")

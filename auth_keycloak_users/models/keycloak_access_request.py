@@ -20,10 +20,14 @@ When the approval engine exists, ``action_submit`` files the request there inste
 and ``_apply`` is what the engine's approval calls.
 """
 
+import logging
+
 from odoo import api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
 from ..services.keycloak_admin import PREFIX
+
+_logger = logging.getLogger(__name__)
 
 APPROVAL_PARAM = PREFIX + "approval_required"
 APPROVER_ROLE_PARAM = PREFIX + "approver_role_id"
@@ -178,4 +182,17 @@ class KeycloakAccessRequest(models.Model):
 
     @api.model
     def _cron_apply_due(self):
-        self.search([("state", "=", "approved"), ("effective_date", "<=", fields.Date.context_today(self))])._apply()
+        due = self.search([("state", "=", "approved"), ("effective_date", "<=", fields.Date.context_today(self))])
+        for request in due:
+            # One request that can no longer apply (roles changed since it was approved) stays
+            # approved with the reason in its chatter; the others still apply.
+            try:
+                with self.env.cr.savepoint():
+                    request._apply()
+            except (UserError, ValidationError) as error:  # a rule: said once on the request
+                _logger.warning("Access request %s not applied: %s", request.display_name, error)
+                body = self.env._("Not applied on its date: %s", error)
+                if request.sudo().message_ids[:1].body != body:
+                    request.sudo().message_post(body=body)
+            except Exception:  # noqa: BLE001 (Keycloak down): logged, the next run retries
+                _logger.exception("Access request %s not applied", request.display_name)

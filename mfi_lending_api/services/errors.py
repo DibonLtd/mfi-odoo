@@ -45,7 +45,7 @@ REFUSAL_MESSAGES = {
     "code_too_soon": _lt("Wait a moment before sending another code."),
     "too_many_codes": _lt("No more codes can be sent to this client today. Try again on the next working day."),
     "outside_working_hours": _lt("Codes are sent and checked from 08:00 to 20:00, Monday to Saturday, not on public holidays."),
-    "dependency_unavailable": _lt("A service the lending service relies on (identity or messaging) did not answer. Nothing was done: try again shortly."),
+    "dependency_unavailable": _lt("A service the lending service relies on (identity, messaging or Kapu Core) did not answer. Nothing was done: try again shortly."),
     # Products and applications, contract draft.9
     "client_not_active": _lt("The client is not active in the lending service yet: finish onboarding first."),
     "application_already_open": _lt("This client already has an application open. Continue that one."),

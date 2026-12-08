@@ -6,6 +6,7 @@ from odoo.tests import tagged
 
 from ..services.lending import create_body
 from .common import FILE, MfiCase
+from .test_lending import LENDING_ID, LendingSetup
 
 
 @tagged("post_install", "-at_install")
@@ -156,3 +157,25 @@ class TestCrmOnboarding(MfiCase):
             "group_ids": [Command.set([self.env.ref("sales_team.group_sale_salesman").id])]})
         with self.assertRaises(AccessError):
             self.lead.with_user(salesman).action_mfi_onboard()
+
+
+@tagged("post_install", "-at_install")
+class TestOnboardFirst(LendingSetup):
+    """Draft 10: a client can borrow once ACTIVE (opened in Kapu Core)."""
+
+    def test_a_loan_application_waits_for_an_active_client(self):
+        self.officer.write({"group_ids": [Command.link(self.env.ref("sales_team.group_sale_salesman").id)]})
+        self.amani.sudo().with_context(mfi_lending_sync=True).mfi_lending_client_id = LENDING_ID
+        lead = self.env["crm.lead"].create({"name": "Amani", "type": "opportunity", "partner_id": self.amani.id})
+        self.assertTrue(lead.mfi_onboarding_done)
+        self.stub()  # the stub's client is a DRAFT
+        with self.assertRaisesRegex(UserError, "not Active yet"):
+            lead.with_user(self.officer).action_mfi_new_loan()
+        self.stub(getClient="active")
+        self.assertEqual(lead.with_user(self.officer).action_mfi_new_loan()["res_model"], "mfi.loan")
+
+    def test_the_list_says_when_the_core_could_not_be_read(self):
+        self.stub(listClients="coreUnavailable")
+        page = self.env["res.partner"].mfi_lending_list()["page"]
+        self.assertTrue(page["coreUnavailable"])
+        self.assertEqual(page["items"][0]["state"], "ACTIVE")

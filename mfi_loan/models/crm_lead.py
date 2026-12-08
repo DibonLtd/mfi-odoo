@@ -214,6 +214,12 @@ class CrmLead(models.Model):
             raise UserError(self.env._(
                 "Finish onboarding first: the client must be in the lending service before a loan application. "
                 "Use Continue onboarding."))
+        state = self.partner_id.sudo()._mfi_lending_state() if lending_used(self.env) else None
+        if state and state != "ACTIVE":
+            # Draft 10: a client is ACTIVE once Kapu Core has opened it; only then can it borrow.
+            raise UserError(self.env._(
+                "Onboarding is not finished in the lending service: the client is %(state)s, not Active yet. "
+                "Open its Onboarding to see what is left.", state=state.title()))
         context = {"default_partner_id": self.partner_id.id, "default_lead_id": self.id}
         if self.expected_revenue > 0:
             context["default_principal"] = self.expected_revenue

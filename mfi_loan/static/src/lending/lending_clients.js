@@ -17,7 +17,7 @@ export class MfiLendingClients extends Component {
         this.states = Object.entries(STATE_LABELS);
         this.tones = STATE_TONES;
         this.state = proxy({ loading: true, filter: "", items: [], cursors: [null], page: 0, next: null,
-                             fetchedAt: null, error: null });
+                             fetchedAt: null, error: null, coreUnavailable: false });
         onWillStart(() => this.load());
     }
 
@@ -32,6 +32,7 @@ export class MfiLendingClients extends Component {
             this.state.items = result.page.items || [];
             this.state.next = result.page.nextCursor || null;
             this.state.fetchedAt = formatWhen(result.page.fetchedAt);
+            this.state.coreUnavailable = Boolean(result.page.coreUnavailable);  // draft.10
             this.state.error = null;
         } else {
             this.state.error = result.error;

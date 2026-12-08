@@ -148,3 +148,21 @@ class TestApplicationLink(HttpCase, MfiCase):
         # The client's smart buttons: its opportunity, onboarding, applications
         self.assertEqual(client.mfi_opportunity_count, 1)
         self.assertEqual(client.with_user(self.officer).action_mfi_view_opportunities()["res_id"], lead.id)
+
+    def test_odd_input_is_a_message_not_a_crash(self):
+        from unittest.mock import patch  # noqa: PLC0415
+        from ..models.crm_lead_apply import check_application  # noqa: PLC0415
+        values = dict(FORM, mfi_applicant_consent=True)
+        for amount in ("nan", "inf", "1e308", "-5"):
+            self.assertIn("expected_revenue", check_application(self.env, dict(values, expected_revenue=amount)))
+        self.assertIn("mfi_date_of_birth", check_application(self.env, dict(values, mfi_date_of_birth="31/02/1990")))
+        with patch("odoo.fields.Date.context_today", return_value=fields.Date.to_date("2028-02-29")):
+            self.assertFalse(check_application(self.env, values))  # 29 February: no crash
+
+    def test_the_link_never_changes_a_contacts_phone(self):
+        contact = self.env["res.partner"].create({"name": "Neema Odhiambo", "phone": "0700 000 001"})
+        lead, token, _action = self.send()
+        lead.sudo().partner_id = contact
+        self.submit(token)
+        self.assertEqual(contact.phone, "0700 000 001")
+        self.assertTrue(lead.sudo().message_ids.filtered(lambda m: "were kept" in (m.body or "")))

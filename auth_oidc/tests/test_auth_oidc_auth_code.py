@@ -4,7 +4,7 @@
 import contextlib
 import json
 import logging
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import urlencode, parse_qs, urlparse
 
 import responses
 from cryptography.hazmat.primitives import serialization
@@ -32,6 +32,9 @@ def MockRequest(env):
         request.httprequest.url_root = BASE_URL + "/"
         request.params = {}
         yield request
+
+
+TEST_NONCE = "nonce-of-the-started-sign-in"
 
 
 class TestAuthOIDCAuthorizationCodeFlow(common.HttpCase):
@@ -116,6 +119,12 @@ class TestAuthOIDCAuthorizationCodeFlow(common.HttpCase):
         self.assertEqual(stored, credential)  # the one-time sign-in secret
         self.assertNotEqual(stored, provider_token)
 
+    def _started(self, request):
+        """A sign-in started from this session's login page, as the browser does first."""
+        request.session[keys.PKCE] = {"t1": {"verifier": "v" * 48, "nonce": TEST_NONCE,
+                                             "provider": self.provider_rec.id}}
+        return {"state": json.dumps({keys.PKCE_ATTEMPT: "t1"})}
+
     def _prepare_login_test_user(self):
         user = self.env["res.users"].create(
             {
@@ -131,6 +140,7 @@ class TestAuthOIDCAuthorizationCodeFlow(common.HttpCase):
     ):
         if id_token_body is None:
             id_token_body = {}
+        id_token_body = {"nonce": TEST_NONCE, **id_token_body}
         if id_token_headers is None:
             id_token_headers = {"kid": "the_key_id"}
         responses.add(
@@ -163,8 +173,8 @@ class TestAuthOIDCAuthorizationCodeFlow(common.HttpCase):
         user = self._prepare_login_test_user()
         self._prepare_login_test_responses(id_token_body={"user_id": user.login})
 
-        params = {"state": json.dumps({})}
-        with MockRequest(self.env):
+        with MockRequest(self.env) as request:
+            params = self._started(request)
             db, login, token = self.env["res.users"].auth_oauth(
                 self.provider_rec.id,
                 params,
@@ -182,8 +192,8 @@ class TestAuthOIDCAuthorizationCodeFlow(common.HttpCase):
             access_token=chr(42),
         )
 
-        params = {"state": json.dumps({})}
-        with MockRequest(self.env):
+        with MockRequest(self.env) as request:
+            params = self._started(request)
             db, login, token = self.env["res.users"].auth_oauth(
                 self.provider_rec.id,
                 params,
@@ -200,8 +210,8 @@ class TestAuthOIDCAuthorizationCodeFlow(common.HttpCase):
             id_token_body={"sub": user.login}, access_token="1764"
         )
 
-        params = {"state": json.dumps({})}
-        with MockRequest(self.env):
+        with MockRequest(self.env) as request:
+            params = self._started(request)
             db, login, token = self.env["res.users"].auth_oauth(
                 self.provider_rec.id,
                 params,
@@ -231,10 +241,11 @@ class TestAuthOIDCAuthorizationCodeFlow(common.HttpCase):
             msg="OpenID Connect requires kid to be set if there is"
             " more than one key in the JWKS",
         ):
-            with MockRequest(self.env):
+            with MockRequest(self.env) as request:
+                started = self._started(request)
                 self.env["res.users"].auth_oauth(
                     self.provider_rec.id,
-                    {"state": json.dumps({})},
+                    started,
                 )
 
     @responses.activate
@@ -249,10 +260,11 @@ class TestAuthOIDCAuthorizationCodeFlow(common.HttpCase):
         )
 
         with self.assertRaises(JWTError):
-            with MockRequest(self.env):
+            with MockRequest(self.env) as request:
+                started = self._started(request)
                 self.env["res.users"].auth_oauth(
                     self.provider_rec.id,
-                    {"state": json.dumps({})},
+                    started,
                 )
 
     @responses.activate
@@ -267,17 +279,19 @@ class TestAuthOIDCAuthorizationCodeFlow(common.HttpCase):
         )
 
         with self.assertRaises(AccessDenied):
-            with MockRequest(self.env):
+            with MockRequest(self.env) as request:
+                started = self._started(request)
                 with self.assertLogs(level=logging.ERROR) as logs:
                     self.env["res.users"].auth_oauth(
                         self.provider_rec.id,
-                        {"state": json.dumps({})},
+                        started,
                     )
         self.assertEqual(len(logs.records), 1)
         self.assertEqual(logs.records[0].levelno, logging.ERROR)
         self.assertEqual(
-            "ERROR:odoo.addons.auth_oidc.models.res_users:user_id claim not found in"
-            " id_token (after mapping).",
+            # Dibon: with no key the token's claims can't be read, so its nonce is missing too,
+            # which is checked first.
+            "ERROR:odoo.addons.auth_oidc.models.res_users:The id_token's nonce does not match this sign-in.",
             logs.output[0],
         )
 
@@ -294,10 +308,11 @@ class TestAuthOIDCAuthorizationCodeFlow(common.HttpCase):
             ],
         )
 
-        with MockRequest(self.env):
+        with MockRequest(self.env) as request:
+            started = self._started(request)
             db, login, token = self.env["res.users"].auth_oauth(
                 self.provider_rec.id,
-                {"state": json.dumps({})},
+                started,
             )
         self._assert_token_kept_out(user, token, "2*3*7")
         self.assertEqual(login, user.login)
@@ -315,10 +330,11 @@ class TestAuthOIDCAuthorizationCodeFlow(common.HttpCase):
             ],
         )
 
-        with MockRequest(self.env):
+        with MockRequest(self.env) as request:
+            started = self._started(request)
             db, login, token = self.env["res.users"].auth_oauth(
                 self.provider_rec.id,
-                {"state": json.dumps({})},
+                started,
             )
         self._assert_token_kept_out(user, token, "84/2")
         self.assertEqual(login, user.login)
@@ -334,10 +350,11 @@ class TestAuthOIDCAuthorizationCodeFlow(common.HttpCase):
             access_token="122/3",
         )
 
-        with MockRequest(self.env):
+        with MockRequest(self.env) as request:
+            started = self._started(request)
             db, login, token = self.env["res.users"].auth_oauth(
                 self.provider_rec.id,
-                {"state": json.dumps({})},
+                started,
             )
         self._assert_token_kept_out(user, token, "122/3")
         self.assertEqual(login, user.login)
@@ -352,8 +369,10 @@ class TestAuthOIDCAuthorizationCodeFlow(common.HttpCase):
         ).write(dict(enabled=False))
         providers = OpenIDLogin().list_providers()
         self.assertNotIn("client_secret", providers[0])
-        pending = request.session[keys.PKCE][str(self.provider_rec.id)]
         params = parse_qs(urlparse(providers[0]["auth_link"]).query)
+        attempt = json.loads(params["state"][0])[keys.PKCE_ATTEMPT]
+        pending = request.session[keys.PKCE][attempt]
+        self.state = params["state"][0]  # what Keycloak sends back to the callback
         return pending, params
 
     def test_pkce_and_nonce_per_sign_in(self):
@@ -380,7 +399,7 @@ class TestAuthOIDCAuthorizationCodeFlow(common.HttpCase):
                                            algorithm="RS256", headers={"kid": "the_key_id"}),
                 },
             )
-            _db, login, secret = self.env["res.users"].auth_oauth(self.provider_rec.id, {"state": json.dumps({})})
+            _db, login, secret = self.env["res.users"].auth_oauth(self.provider_rec.id, {"state": self.state})
             tokens = request._auth_oidc_tokens
         self.assertEqual(login, user.login)
         self.assertEqual(tokens[keys.ACCESS_TOKEN], "the-access-token")
@@ -398,7 +417,24 @@ class TestAuthOIDCAuthorizationCodeFlow(common.HttpCase):
             self._pending_in(request)
             self._prepare_login_test_responses(id_token_body={"sub": user.login, "nonce": "replayed"})
             with self.assertRaises(AccessDenied), self.assertLogs(level=logging.ERROR):
+                self.env["res.users"].auth_oauth(self.provider_rec.id, {"state": self.state})
+
+    @responses.activate
+    def test_a_sign_in_not_started_here_is_refused(self):
+        """A token pair replayed from a fresh session (no pending sign-in) never signs in."""
+        user = self._prepare_login_test_user()
+        with MockRequest(self.env):
+            self._prepare_login_test_responses(id_token_body={"sub": user.login, "nonce": "any"})
+            with self.assertRaises(AccessDenied), self.assertLogs(level=logging.ERROR):
                 self.env["res.users"].auth_oauth(self.provider_rec.id, {"state": json.dumps({})})
+
+    def test_a_second_login_page_keeps_the_first_sign_in(self):
+        with MockRequest(self.env) as request:
+            first, _params = self._pending_in(request)
+            first_state = self.state
+            self._pending_in(request)  # another tab
+            attempt = json.loads(first_state)[keys.PKCE_ATTEMPT]
+            self.assertEqual(request.session[keys.PKCE][attempt], first)
 
     @responses.activate
     def test_sign_in_over_http_keeps_tokens_in_the_session(self):
@@ -409,7 +445,7 @@ class TestAuthOIDCAuthorizationCodeFlow(common.HttpCase):
         user = self._prepare_login_test_user()
         self.env["auth.oauth.provider"].search([("id", "!=", self.provider_rec.id)]).write({"enabled": False})
         self.url_open("/web/login")  # renders the providers: makes this session's verifier and nonce
-        pending = self._session()[keys.PKCE][str(self.provider_rec.id)]
+        attempt, pending = next(iter(self._session()[keys.PKCE].items()))
         responses.add(
             responses.POST,
             "http://localhost:8080/auth/realms/master/protocol/openid-connect/token",
@@ -422,8 +458,8 @@ class TestAuthOIDCAuthorizationCodeFlow(common.HttpCase):
             "http://localhost:8080/auth/realms/master/protocol/openid-connect/certs",
             json={"keys": [{"kid": "the_key_id", "keys": [self.rsa_key_public_pem]}]},
         )
-        state = json.dumps({"d": self.env.cr.dbname, "p": self.provider_rec.id})
-        self.url_open(f"/auth_oauth/signin?state={state}&code=the-code", allow_redirects=False)
+        state = json.dumps({"d": self.env.cr.dbname, "p": self.provider_rec.id, keys.PKCE_ATTEMPT: attempt})
+        self.url_open(f"/auth_oauth/signin?{urlencode({'state': state, 'code': 'the-code'})}", allow_redirects=False)
         session = self._session()
         self.assertEqual(session.uid, user.id)
         self.assertEqual(session[keys.ACCESS_TOKEN], "kc-access")

@@ -668,3 +668,22 @@ Refines D-027's first two consequences. Nothing else in D-027 changes.
 - **Loans decided in Odoo keep Odoo's own approval chain** (Approvals); only loans in the lending service use My tasks.
 - **Until the engine serves requests** (its slice 2), My tasks says "not available yet".
 
+
+## D-032 · An application link leads to onboarding, never straight to a loan (8 December 2026)
+
+**Decision.** What a customer fills in on the application link starts **onboarding**, as for a walk-in:
+
+- **On submission** the opportunity moves to the first stage ready for onboarding (Qualified), and the review to-do says *Onboard client*. **Onboard client** opens the onboarding steps (the client form), filled from what the customer entered.
+- **Already a client?** Matched by ID number, then phone, then email, at submission and at Onboard client. The opportunity is linked to that client and goes on from where the client's onboarding stands. It is never onboarded twice, and the chatter says so.
+- **A loan application waits for onboarding.** With the lending service on, *New loan application* appears only once the client is in the lending service. It checks, live, that the client is `ACTIVE` (contract draft.10: opened in Kapu Core). Until then the opportunity shows **Continue onboarding**, and its application status is **Onboarding**. **Onboarded** (and its time, for the lead generator's turnaround) means onboarding is finished.
+- **Smart buttons both ways.** The opportunity has Applications, Onboarding and Contact. The client has Opportunities, Onboarding (in the lending service or only in Odoo) and Applications.
+
+**Why.** Lending lends only to an active client (`client_not_active`). Staff should see the next step, not find out from a refusal.
+
+## D-033 · Contract draft.10: active clients are read from Kapu Core (8 December 2026)
+
+**Decision.** `Requirements/kapu-lending.v1.yaml` and the stub are draft.10.
+
+- An `ACTIVE` client's names and masked IDs come live from the core. The clients list shows a note when the page says `coreUnavailable`, and names Odoo's own client on those rows.
+- The onboarding screen shows `coreClientId`. A 503 `dependency_unavailable` names Kapu Core among the services that may not have answered.
+- Odoo still stores none of it (D-007).
