@@ -121,7 +121,6 @@ class ResPartner(models.Model):
             return onboarding.verifications()
         return getattr(onboarding, command)()
 
-    @api.model
     def _mfi_lending_state(self):
         """The client's state in the lending service, read live; None if it can't be read
         (the service then refuses an application itself, with client_not_active)."""
@@ -133,6 +132,7 @@ class ResPartner(models.Model):
         except LendingError:
             return None
 
+    @api.model
     def mfi_lending_list(self, state=None, cursor=None, limit=50):
         """The lending service's clients, live, with the Odoo client each is linked to."""
         self._mfi_lending_check_reader()
