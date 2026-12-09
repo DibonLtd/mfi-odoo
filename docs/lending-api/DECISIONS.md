@@ -687,3 +687,19 @@ Refines D-027's first two consequences. Nothing else in D-027 changes.
 - An `ACTIVE` client's names and masked IDs come live from the core. The clients list shows a note when the page says `coreUnavailable`, and names Odoo's own client on those rows.
 - The onboarding screen shows `coreClientId`. A 503 `dependency_unavailable` names Kapu Core among the services that may not have answered.
 - Odoo still stores none of it (D-007).
+
+## D-034 · A role picked on the user form is the access role, in Keycloak too (9 December 2026)
+
+**Decision.** A person holds an access role when they have the role itself (its *Access role:* group, from the Access roles tab or a request), **or** every group the role gives, picked on the user form (Settings → Users: Microfinance → Loan Officer).
+
+The second way counts alike everywhere:
+- Odoo maps the role's realm role in Keycloak, when the user is created and whenever their groups change.
+- The Access roles tab shows the role.
+- The never-together rule applies (HB-11).
+- With approval on, the change needs an approved request.
+
+Groups every internal user has (`base.group_user`, `base.group_user_regular`) never count, so a role is never held by default. Taking a role away on the Access roles tab also removes the groups it gave, unless another kept role gives them.
+
+**Why.** Staff set roles on the user form, as in any Odoo. Before, only the Access roles tab reached Keycloak, so a user given Loan Officer on the form had no role in Keycloak.
+
+**Consequence.** A user holding never-together groups, such as Auditor with any other role, or CEO with Super Admin, is refused on the next save. Clear those first.

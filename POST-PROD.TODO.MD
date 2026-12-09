@@ -22,7 +22,7 @@ Things people must decide or configure; none of them is code. The code still to 
   | mfi_loan | 20.0.0.17.0 |
   | mfi_lending_api | 20.0.0.6.0 |
   | auth_oidc | 20.0.1.4.0 |
-  | auth_keycloak_users | 20.0.2.2.3 |
+  | auth_keycloak_users | 20.0.2.3.0 |
   | roan_access_roles | 20.0.1.2.0 |
 - [ ] Rebuild `~/odoo20/venv` on the server if it is missing packages (reportlab is needed only for `tools/docs_pdf.py`).
 
