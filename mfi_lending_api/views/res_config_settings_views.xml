@@ -12,7 +12,7 @@
                                  help="Clients are onboarded through the Kapu lending service's API. Secrets (the client secret, a static token) are set in odoo.conf as kapu_lending_client_secret and kapu_lending_static_token, never here.">
                             <field name="mfi_lending_enabled"/>
                             <div class="mt-2" invisible="not mfi_lending_enabled">
-                                <div class="row"><label for="mfi_lending_base_url" class="col-lg-4 o_light_label"/><field name="mfi_lending_base_url" placeholder="https://lending.example"/></div>
+                                <div class="row"><label for="mfi_lending_base_url" class="col-lg-4 o_light_label"/><field name="mfi_lending_base_url" placeholder="https://lending.staging.dibon.co.ke/v1"/></div>
                                 <div class="row"><label for="mfi_lending_auth_mode" class="col-lg-4 o_light_label"/><field name="mfi_lending_auth_mode"/></div>
                                 <div class="row" invisible="mfi_lending_auth_mode == 'static'"><label for="mfi_lending_token_url" class="col-lg-4 o_light_label"/><field name="mfi_lending_token_url"/></div>
                                 <div class="row" invisible="mfi_lending_auth_mode == 'static'"><label for="mfi_lending_client_id" class="col-lg-4 o_light_label"/><field name="mfi_lending_client_id"/></div>

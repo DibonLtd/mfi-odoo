@@ -160,8 +160,9 @@ class LendingRefusal(LendingError):
 
     def message(self, env):
         text = env._(REFUSAL_MESSAGES.get(self.code, UNKNOWN_REFUSAL))
-        if self.code == "not_eligible" and self.detail:
-            # The approval engine gives the rule that bars the person here, by design.
+        if self.detail and (self.code == "not_eligible" or self.code not in REFUSAL_MESSAGES):
+            # The approval engine gives the rule that bars the person here, by design; and for a
+            # reason Odoo doesn't know yet, the service's own explanation is better than none.
             text = f"{text} {self.detail}"
         if self.field:
             text = f"{text} ({field_label(env, self.field)})"

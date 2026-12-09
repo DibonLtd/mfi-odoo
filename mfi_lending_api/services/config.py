@@ -22,6 +22,13 @@ DEFAULT_READ_TIMEOUT = 15
 DEFAULT_AUDIENCE = "lending"
 
 
+def _root(url):
+    """The service's root: every path already starts with /v1, so an address given as
+    https://lending.staging.dibon.co.ke/v1 (as the platform team writes it) works too."""
+    url = (url or "").strip().rstrip("/")
+    return url[:-3] if url.endswith("/v1") else url
+
+
 def secret(name):
     """A secret from odoo.conf (``kapu_lending_<name>``) or the environment
     (``KAPU_LENDING_<NAME>``); never from the database."""
@@ -50,7 +57,7 @@ class LendingConfig:
         hosts = params.get_str(PREFIX + "upload_hosts")
         return cls(
             enabled=params.get_bool(PREFIX + "enabled"),
-            base_url=(params.get_str(PREFIX + "base_url") or "").rstrip("/"),
+            base_url=_root(params.get_str(PREFIX + "base_url")),
             auth_mode=params.get_str(PREFIX + "auth_mode") or "static",
             token_url=params.get_str(PREFIX + "token_url"),
             client_id=params.get_str(PREFIX + "client_id"),

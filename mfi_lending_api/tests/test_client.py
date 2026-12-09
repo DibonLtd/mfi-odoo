@@ -393,3 +393,22 @@ class TestLendingConfig(LendingCase):
         self.assertEqual((error.status, error.code), (500, "internal_error"))
         self.assertIn("failed", error.message(self.env))
         self.assertIn(error.trace_id, error.message(self.env))
+
+
+@tagged("post_install", "-at_install")
+class TestPlatformNotes(LendingCase):
+    """The platform team's notes: the address as they give it, and their problem details."""
+
+    def test_the_address_may_end_in_v1(self):
+        params = self.env["ir.config_parameter"].sudo()
+        for given in ("https://lending.staging.dibon.co.ke/v1", "https://lending.staging.dibon.co.ke/v1/",
+                      "https://lending.staging.dibon.co.ke"):
+            params.set_str(PREFIX + "base_url", given)
+            self.assertEqual(LendingConfig.load(self.env).base_url, "https://lending.staging.dibon.co.ke")
+
+    def test_an_unknown_reason_shows_the_services_detail(self):
+        from ..services.errors import LendingRefusal  # noqa: PLC0415
+        refusal = LendingRefusal(409, {"code": "something_new", "detail": "The branch is closed today."})
+        self.assertIn("The branch is closed today.", refusal.message(self.env))
+        known = LendingRefusal(409, {"code": "client_not_active", "detail": "internal wording"})
+        self.assertNotIn("internal wording", known.message(self.env))
