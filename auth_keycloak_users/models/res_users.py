@@ -52,24 +52,29 @@ class ResUsers(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
-        users = self._create_keycloak(vals_list)
-        users._guard_access_role_change({})
-        return users
+        return self._create_keycloak(vals_list)
+
+    def _check_new_users(self):
+        """Before anything goes to Keycloak: roles given at creation follow the same rules."""
+        self._guard_access_role_change({})
+        self._check_access_role_conflicts()
 
     def _create_keycloak(self, vals_list):
         settings = None if self.env.context.get("keycloak_skip") else Settings.load(self.env)
         if not (settings and settings.enabled):
-            return super().create(vals_list)
+            users = super().create(vals_list)
+            users._check_new_users()
+            return users
         # Keycloak's invitation replaces Odoo's own password email: one invitation, not two.
         users = super(ResUsers, self.with_context(no_reset_password=True)).create(vals_list)
+        users._check_new_users()
         users.filtered(lambda u: not u.share and not u.oauth_uid)._keycloak_create(settings)
         return users.with_env(self.env)
 
     def write(self, vals):
         watched = "group_ids" in vals or "access_role_ids" in vals
         if watched:
-            groups = self._access_role_groups()
-            before = {user.id: (user.group_ids & groups).ids for user in self}
+            before = {user.id: user._held_access_roles().ids for user in self}
         result = super().write(vals)
         if watched:
             self._guard_access_role_change(before)
@@ -215,8 +220,8 @@ class ResUsers(models.Model):
         for user in users:
             wanted = set()
             if user.active:
-                wanted = {r.key for r in managed
-                          if r.active and r.keycloak_state == "published" and r.group_id in user.all_group_ids}
+                held = user._held_access_roles(managed)
+                wanted = {r.key for r in held if r.active and r.keycloak_state == "published"}
             try:
                 current = {r["name"]: r for r in admin.user_roles(user.oauth_uid)}
                 add = []
@@ -246,17 +251,47 @@ class ResUsers(models.Model):
         for user in self:
             user.access_roles_need_approval = need
 
+    def _held_access_roles(self, roles=None):
+        """The access roles this person holds: through the role itself (its group), or by
+        having every group the role gives, picked one by one on the user form (e.g.
+        Microfinance: Loan Officer). Both count alike for Keycloak, conflicts and approval.
+        Groups every internal user has don't count, so a role is never held by default."""
+        self.ensure_one()
+        if roles is None:
+            roles = self.env["keycloak.access.role"].sudo().search([])
+        common = self.env["res.groups"]
+        for xmlid in ("base.group_user", "base.group_user_regular"):  # every new group implies the latter
+            group = self.env.ref(xmlid, raise_if_not_found=False)
+            if group:
+                common |= group | group.all_implied_ids
+        mine = self.sudo().all_group_ids
+
+        def held(role):
+            if role.group_id in mine:
+                return True
+            specific = role.sudo().implied_group_ids - common
+            return bool(specific) and specific <= mine
+        return roles.filtered(held)
+
     def _compute_access_role_ids(self):
         roles = self.env["keycloak.access.role"].sudo().search([])
         for user in self:
-            user.access_role_ids = roles.filtered(lambda r: r.group_id in user.group_ids)
+            user.access_role_ids = user._held_access_roles(roles)
 
     def _inverse_access_role_ids(self):
         roles = self.env["keycloak.access.role"].sudo().search([])
         for user in self:
-            held = user.access_role_ids
-            commands = [(4, r.group_id.id) for r in held if r.group_id not in user.group_ids]
-            commands += [(3, r.group_id.id) for r in roles - held if r.group_id in user.group_ids]
+            wanted = user.access_role_ids
+            commands = [(4, r.group_id.id) for r in wanted if r.group_id not in user.group_ids]
+            # Taking a role away also takes the groups it gives, when picked directly and not
+            # given by another role kept.
+            kept = (wanted.group_id | wanted.implied_group_ids)
+            kept |= kept.all_implied_ids
+            for role in roles - wanted:
+                if role.group_id in user.group_ids:
+                    commands.append((3, role.group_id.id))
+                for group in (role.implied_group_ids & user.group_ids) - kept:
+                    commands.append((3, group.id))
             if commands:
                 user.group_ids = commands
 
@@ -269,9 +304,8 @@ class ResUsers(models.Model):
         if self.env.context.get("keycloak_access_approved") or not self.env["ir.config_parameter"].sudo().get_bool(
                 "auth_keycloak_users.approval_required"):
             return
-        groups = self._access_role_groups()
         for user in self:
-            if (user.group_ids & groups).ids != before.get(user.id, []):
+            if user._held_access_roles().ids != before.get(user.id, []):
                 raise UserError(self.env._(
                     "Access roles change only through an approved request: use Request access change on %s.",
                     user.name))
@@ -280,9 +314,9 @@ class ResUsers(models.Model):
         """HB-11: refuse one person two roles that are never held together."""
         roles = self.env["keycloak.access.role"].sudo().search([("conflict_ids", "!=", False)])
         for user in self.sudo():
-            held = roles.filtered(lambda r: r.group_id in user.all_group_ids)
-            for role in held:
-                clash = role.conflict_ids.filtered(lambda c: c.group_id in user.all_group_ids)
+            held = user._held_access_roles()
+            for role in held & roles:
+                clash = role.conflict_ids & held
                 if clash:
                     raise ValidationError(self.env._(
                         "%(user)s can't hold both %(role)s and %(other)s: one person never holds them together.",

@@ -159,6 +159,43 @@ class TestAccessRoles(TestKeycloakUsers):
                           group_ids=[(6, 0, [self.env.ref("base.group_user").id, role.group_id.id])])
         self.assertEqual(self.realm_roles_of(user), {"credit-officer"})
 
+    def test_groups_picked_on_the_user_form_count_as_the_role(self):
+        """Settings → Users: picking the role's group (e.g. Microfinance: Loan Officer) on a
+        new user gives the Keycloak role too, as holding the access role does."""
+        role = self.officer_role()
+        user = self._user(login="formofficer@roan.example",
+                          group_ids=[(6, 0, [self.env.ref("base.group_user").id, self.odoo_rights.id])])
+        self.assertEqual(user.access_role_ids, role)
+        self.assertEqual(self.realm_roles_of(user), {"credit-officer"})
+        user.group_ids = [(3, self.odoo_rights.id)]  # unpicked on the form
+        self.assertEqual(self.realm_roles_of(user), set())
+        user.group_ids = [(4, self.odoo_rights.id)]  # picked on an existing user
+        self.assertEqual(self.realm_roles_of(user), {"credit-officer"})
+        user.access_role_ids = False  # taken away on the Access roles tab: the group goes too
+        self.assertNotIn(self.odoo_rights, user.all_group_ids)
+        self.assertEqual(self.realm_roles_of(user), set())
+
+    def test_conflicts_and_approval_apply_to_groups_picked_on_the_form(self):
+        auditing = self.env["res.groups"].create({"name": "Test: auditing in Odoo"})
+        self.officer_role()
+        self.env["keycloak.access.role"].create({
+            "name": "Test auditor", "key": "test-auditor", "implied_group_ids": [(4, auditing.id)],
+            "conflict_ids": [(4, self.env["keycloak.access.role"].search([("key", "=", "credit-officer")]).id)]})
+        user = self._user()
+        user.group_ids = [(4, self.odoo_rights.id)]
+        with self.assertRaises(ValidationError):
+            user.group_ids = [(4, auditing.id)]
+        with self.assertRaises(ValidationError):
+            self._user(login="both@roan.example", group_ids=[(6, 0, [
+                self.env.ref("base.group_user").id, self.odoo_rights.id, auditing.id])])
+        self.env["ir.config_parameter"].sudo().set_bool("auth_keycloak_users.approval_required", True)
+        with self.assertRaises(UserError):
+            user.group_ids = [(3, self.odoo_rights.id)]  # no going round the approval
+
+    def test_a_role_giving_only_everyones_groups_is_not_held_by_default(self):
+        role = self.officer_role(implied_group_ids=[(6, 0, [self.env.ref("base.group_user").id])])
+        self.assertFalse(role in self._user().access_role_ids)
+
     def test_archiving_a_role_takes_it_back(self):
         role = self.officer_role()
         user = self._user()
