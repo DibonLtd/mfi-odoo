@@ -107,7 +107,7 @@ class TestLendingApplications(LendingSetup):
         self.assertTrue(result["quote"]["instalments"])
         self.assertTrue(result["quote"]["apr"])
         call = transport.calls[-1]
-        self.assertNotIn("Idempotency-Key", call["headers"])  # a quote changes nothing
+        self.assertTrue(call["headers"]["Idempotency-Key"])  # changes nothing, but the live service asks a key on every POST
         self.assertIn(b'"amount":"10000.00"', call["body"])  # money is a string, two decimals
         self.stub(quote="amount_out_of_range")
         refused = self.desk("quote", product_id=PRODUCT, **self.loan(amount=999999))

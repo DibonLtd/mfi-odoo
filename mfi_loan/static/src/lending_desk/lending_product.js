@@ -199,12 +199,16 @@ export class MfiLendingProduct extends Component {
         this.touched();
     }
 
+    get parties() {
+        return ["BORROWER", "INSTITUTION", "THIRD_PARTY", "TAX_AUTHORITY", "PARTNER"];
+    }
+
     get fees() {
         return this.state.terms.fees || [];
     }
 
     addFee() {
-        this.state.terms.fees = [...this.fees, { name: "", label: "", appliesTo: "EVERY_LOAN", amount: { amount: "0.00", currency: "KES" }, taken: "UPFRONT", exciseDuty: true }];
+        this.state.terms.fees = [...this.fees, { name: "", label: "", appliesTo: "EVERY_LOAN", amount: { amount: "0.00", currency: "KES" }, taken: "UPFRONT", payer: "BORROWER", receiver: "INSTITUTION", exciseDuty: true }];
         this.touched();
     }
 
