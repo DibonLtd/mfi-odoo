@@ -62,6 +62,11 @@ REFUSAL_MESSAGES = {
     "terms_code_mismatch": _lt("The terms code on the copy does not match the offer: print the documents again."),
     "signer_missing": _lt("A required signer is missing on this document."),
     "offer_lapsed": _lt("The offer has lapsed: the application must be decided again."),
+    # Contract draft.21
+    "core_refused": _lt("Kapu Core refused the loan: nothing was booked. See the detail, correct it and submit again."),
+    "kid_not_acknowledged": _lt("The client must acknowledge the key information document (KID) before signing."),
+    "approval_chain_unfillable": _lt("Today's role holders can't complete this product's approval chain."),
+    "approval_mandate_missing": _lt("No approval rules (mandate) are in force for this product."),
     # The approval engine (kapu-approval.v1)
     "not_eligible": _lt("You may not decide this step."),
     "step_up_required": _lt("This step moves money: sign in again with your one-time code, then decide again."),
@@ -160,7 +165,7 @@ class LendingRefusal(LendingError):
 
     def message(self, env):
         text = env._(REFUSAL_MESSAGES.get(self.code, UNKNOWN_REFUSAL))
-        if self.detail and (self.code == "not_eligible" or self.code not in REFUSAL_MESSAGES):
+        if self.detail and (self.code in ("not_eligible", "core_refused") or self.code not in REFUSAL_MESSAGES):
             # The approval engine gives the rule that bars the person here, by design; and for a
             # reason Odoo doesn't know yet, the service's own explanation is better than none.
             text = f"{text} {self.detail}"

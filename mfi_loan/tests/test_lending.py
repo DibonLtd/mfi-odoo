@@ -12,6 +12,7 @@ from odoo.tools import BinaryBytes
 
 from odoo.addons.mfi_lending_api.services import LendingClient
 from odoo.addons.mfi_lending_api.services.config import PREFIX
+from odoo.addons.mfi_loan.services.lending import Onboarding
 from odoo.addons.mfi_lending_api.services.errors import LendingUnavailable
 from odoo.addons.mfi_lending_api.tests.common import STUB_URL, StubTransport
 
@@ -482,8 +483,8 @@ class TestLendingOnboarding(LendingSetup):
         self.env["ir.config_parameter"].sudo().set_str(PREFIX + "identity_source", "table")
         self.stub()
         self.amani.sudo().with_context(mfi_lending_sync=True).write({"mfi_id_number": "12345670"})
-        checks = client.mfi_lending_read()["verifications"]["checks"]  # a draft: the table's hint
-        self.assertEqual((checks[0]["outcome"], checks[0]["field"]), ("CORRECTION_NEEDED", "dateOfBirth"))
+        # A draft: the table gives a hint only; the service's own checks come first.
+        self.assertEqual(Onboarding(client).local_check()[:2], ("CORRECTION_NEEDED", "dateOfBirth"))
         # Never blocks: the lending service verifies after submission (date of birth included).
         self.assertEqual(client.mfi_lending_command("submit")["client"]["state"], "VERIFYING")
         after = self.stub(getClient="verifying")
@@ -517,10 +518,10 @@ class TestLendingOnboarding(LendingSetup):
         self._list(date_of_birth=date(1990, 4, 13))
         client = self._pushed()
         self.stub()
-        checks = client.mfi_lending_read()["verifications"]["checks"]
-        self.assertEqual((checks[0]["outcome"], checks[0]["field"]), ("CORRECTION_NEEDED", "dateOfBirth"))
+        onboarding = Onboarding(client)
+        self.assertEqual(onboarding.local_check()[:2], ("CORRECTION_NEEDED", "dateOfBirth"))
         self.env["mfi.verified.identity"].search([]).date_of_birth = date(1990, 4, 12)
-        self.assertEqual(client.mfi_lending_read()["verifications"]["checks"][0]["outcome"], "PASSED")
+        self.assertEqual(onboarding.local_check()[0], "PASSED")
         self.assertEqual(client.mfi_lending_command("submit")["client"]["state"], "VERIFYING")
 
     def test_a_mismatch_on_the_list_never_blocks_submit(self):

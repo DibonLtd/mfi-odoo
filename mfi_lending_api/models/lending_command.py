@@ -24,7 +24,7 @@ from ..services.errors import LendingError, LendingRefusal, LendingUnavailable
 _logger = logging.getLogger(__name__)
 
 RETENTION_DAYS = 396  # 13 months (staff-workspace §7)
-CODES = re.compile(r"^[A-Z][A-Z0-9_]*$")  # INDIVIDUAL, NATIONAL_ID: kept as sent
+CODES = re.compile(r"^[A-Z][A-Z_]*$")  # INDIVIDUAL, NATIONAL_ID: kept as sent (no digits: a KRA PIN is masked)
 
 
 def masked(value):

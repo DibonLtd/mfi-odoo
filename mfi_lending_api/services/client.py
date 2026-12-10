@@ -98,6 +98,10 @@ class LendingClient:
 
     def _call(self, method, template, path, *, body=None, content_type=JSON, query=None,
               idempotency_key=None, if_match=None):
+        if method == "POST" and not idempotency_key:
+            # validate, preview and quote change nothing and the contract asks no key, but the live
+            # service refuses a POST without one (idempotency_key_required): a fresh key is harmless.
+            idempotency_key = secrets.token_hex(16)
         url = self.cfg.base_url + path
         if query:
             url += "?" + urlencode({k: v for k, v in query.items() if v not in (None, "")})

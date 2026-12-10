@@ -154,7 +154,7 @@ class TestLendingClient(LendingCase):
         for mapping in MAPPINGS:
             response = mapping["response"]
             example = (mapping["request"].get("headers") or {}).get("X-Stub-Example", {}).get("equalTo")
-            call = OPERATIONS[operation_of(mapping)]
+            call = OPERATIONS.get(operation_of(mapping))  # draft.21 operations Odoo does not call yet: skipped
             if not example or response["status"] < 400 or call is None:
                 continue
             with self.subTest(mapping=mapping["name"]):
