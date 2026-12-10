@@ -15,10 +15,40 @@
                 <field name="state" widget="badge"/>
                 <field name="http_status" optional="show"/>
                 <field name="code"/>
+                <field name="field" optional="show"/>
                 <field name="trace_id" optional="show"/>
                 <field name="attempts" optional="hide"/>
                 <field name="idempotency_key" optional="hide"/>
             </list>
+        </field>
+    </record>
+
+    <record id="view_mfi_lending_command_form" model="ir.ui.view">
+        <field name="name">mfi.lending.command.form</field>
+        <field name="model">mfi.lending.command</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0" delete="0">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="operation"/>
+                            <field name="state" widget="badge"/>
+                            <field name="http_status"/>
+                            <field name="code"/>
+                            <field name="field"/>
+                        </group>
+                        <group>
+                            <field name="create_date" string="When"/>
+                            <field name="user_id"/>
+                            <field name="lending_ref"/>
+                            <field name="trace_id" string="Reference (trace id)"/>
+                            <field name="attempts"/>
+                        </group>
+                    </group>
+                    <label for="request_preview"/>
+                    <field name="request_preview" widget="code" options="{'mode': 'json'}" nolabel="1"/>
+                </sheet>
+            </form>
         </field>
     </record>
 
@@ -29,7 +59,7 @@
             <search>
                 <field name="operation"/>
                 <field name="lending_ref"/>
-                <field name="trace_id"/>
+                <field name="trace_id" string="Reference (trace id)"/>
                 <field name="user_id"/>
                 <filter name="problems" string="Refused or unavailable" domain="[('state', 'in', ('refused', 'unavailable', 'pending'))]"/>
                 <group>
@@ -43,9 +73,9 @@
     <record id="action_mfi_lending_command" model="ir.actions.act_window">
         <field name="name">Lending service commands</field>
         <field name="res_model">mfi.lending.command</field>
-        <field name="view_mode">list</field>
+        <field name="view_mode">list,form</field>
         <field name="help" type="html">
-            <p>Every command Odoo sent to the lending service, with its outcome and reference. No personal data is kept here.</p>
+            <p>Every command Odoo sent to the lending service, with its outcome and reference. Search by the reference an error shows (trace id). What was sent is kept with its values masked: no personal data.</p>
         </field>
     </record>
 </odoo>

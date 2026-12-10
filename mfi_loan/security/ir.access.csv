@@ -60,3 +60,4 @@ access_mfi_lending_consent,mfi.lending.consent,mfi.lending.consent,mfi_loan.grou
 access_mfi_lending_withdraw,mfi.lending.withdraw,mfi.lending.withdraw,mfi_loan.group_mfi_user,crud,
 access_mfi_lending_signed_copy,mfi.lending.signed.copy,mfi.lending.signed.copy,mfi_loan.group_mfi_user,crud,
 mfi_loan_comp_rule,Loans: own companies,mfi.loan,,crud,"[('company_id', 'in', company_ids)]"
+access_mfi_lending_command_mfi_admin,mfi.lending.command microfinance admin,mfi.lending.command,mfi_loan.group_mfi_admin,r,

@@ -12,6 +12,7 @@ Rows hold references only: no body, no name, no number, no file.
 import hashlib
 import json
 import logging
+import re
 import time
 import uuid
 from datetime import timedelta
@@ -23,6 +24,22 @@ from ..services.errors import LendingError, LendingRefusal, LendingUnavailable
 _logger = logging.getLogger(__name__)
 
 RETENTION_DAYS = 396  # 13 months (staff-workspace §7)
+CODES = re.compile(r"^[A-Z][A-Z0-9_]*$")  # INDIVIDUAL, NATIONAL_ID: kept as sent
+
+
+def masked(value):
+    """What was sent, without personal data: every field present, empty ones shown as empty,
+    values hidden but their last 3 characters (enum codes, numbers and booleans as sent)."""
+    if isinstance(value, dict):
+        return {k: masked(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [masked(v) for v in value]
+    if value is None or value == "":
+        return "(empty)"
+    if isinstance(value, (bool, int, float)) or (isinstance(value, str) and CODES.match(value)):
+        return value
+    text = str(value)
+    return "•" * max(len(text) - 3, 1) + text[-3:] if len(text) > 3 else "•" * len(text)
 IN_PROGRESS_RETRIES = (1, 2, 4)  # seconds to wait on 409 request_in_progress
 
 
@@ -55,6 +72,10 @@ class MfiLendingCommand(models.Model):
     code = fields.Char("Refusal code", readonly=True)
     trace_id = fields.Char("Trace id", readonly=True)
     attempts = fields.Integer(default=0, readonly=True)
+    request_preview = fields.Text(
+        "What was sent", readonly=True,
+        help="The request's fields, values masked: shows what was missing or empty, never personal data.")
+    field = fields.Char("Field named", readonly=True, help="The field the service named in its refusal.")
     user_id = fields.Many2one("res.users", "By", readonly=True, index=True)
 
     # ------------------------------------------------------------------
@@ -70,7 +91,11 @@ class MfiLendingCommand(models.Model):
         """
         digest = body_hash(operation, lending_ref, body)
         res_model, res_id = (record._name, record.id) if record else (False, 0)
-        row_id, key = self._open(operation, res_model, res_id, lending_ref, digest)
+        try:
+            preview = json.dumps(masked(body), ensure_ascii=False, indent=1)
+        except (TypeError, ValueError):
+            preview = False
+        row_id, key = self._open(operation, res_model, res_id, lending_ref, digest, preview)
         waits = list(IN_PROGRESS_RETRIES)
         while True:
             try:
@@ -79,7 +104,7 @@ class MfiLendingCommand(models.Model):
                 if error.code == "request_in_progress" and waits:
                     self._sleep(waits.pop(0))
                     continue
-                self._close(row_id, "refused", error.status, error.code, error.trace_id)
+                self._close(row_id, "refused", error.status, error.code, error.trace_id, field=error.field)
                 raise
             except LendingUnavailable as error:
                 self._close(row_id, "unavailable", error.status, error.code, error.trace_id)
@@ -101,7 +126,7 @@ class MfiLendingCommand(models.Model):
         return api.Environment(cr, SUPERUSER_ID, {})
 
     @api.model
-    def _open(self, operation, res_model, res_id, lending_ref, digest):
+    def _open(self, operation, res_model, res_id, lending_ref, digest, preview=False):
         """Find the key of an unfinished identical action, or make a new one; record the attempt."""
         user_id = self.env.uid
         with self.env.registry.cursor() as cr:
@@ -128,15 +153,16 @@ class MfiLendingCommand(models.Model):
                 "body_hash": digest,
                 "attempts": 1,
                 "user_id": user_id,
+                "request_preview": preview,
             })
             return row.id, row.idempotency_key
 
     @api.model
-    def _close(self, row_id, state, http_status, code, trace_id, lending_ref=None):
+    def _close(self, row_id, state, http_status, code, trace_id, lending_ref=None, field=None):
         try:
             with self.env.registry.cursor() as cr:
                 values = {"state": state, "http_status": http_status or 0,
-                          "code": code or False, "trace_id": trace_id or False}
+                          "code": code or False, "trace_id": trace_id or False, "field": field or False}
                 if lending_ref:
                     values["lending_ref"] = lending_ref
                 self._own_env(cr)[self._name].browse(row_id).write(values)

@@ -45,7 +45,7 @@
                                 invisible="not mfi_lending_client_id">
                             <div class="o_field_widget o_stat_info">
                                 <span class="o_stat_text">Onboarding</span>
-                                <span class="o_stat_value">In lending service</span>
+                                <span class="o_stat_value"><field name="mfi_lending_status" readonly="1"/></span>
                             </div>
                         </button>
                         <button name="action_mfi_lending_push" type="object" class="oe_stat_button" icon="badge"
@@ -95,6 +95,18 @@
                          invisible="not id or mfi_lending_client_id or mfi_client_type == 'business'">
                         <span>Only in Odoo: not yet in the lending service.</span>
                         <span invisible="mfi_consent_to_checks">Record the client's consent to checks before sending.</span>
+                    </div>
+                    <div class="alert alert-success o_mfi_s" role="status" invisible="mfi_lending_status not in ('VERIFIED', 'ACTIVE')">
+                        <strong>Verified</strong> by the lending service<span invisible="mfi_lending_status != 'ACTIVE'">, and active in Kapu Core: loan applications can start</span><span invisible="mfi_lending_status != 'VERIFIED'">; being opened in Kapu Core (a minute or two)</span>.
+                    </div>
+                    <div class="alert alert-info o_mfi_s" role="status" invisible="mfi_lending_status != 'VERIFYING'">
+                        The lending service is checking this client (ID, names, date of birth). Reload in a moment for the result.
+                    </div>
+                    <div class="alert alert-warning o_mfi_s" role="alert" invisible="not mfi_lending_correction">
+                        The checks ask for a correction: <field name="mfi_lending_correction" class="d-inline fw-bold" readonly="1"/>. Open Onboarding to correct it and submit again.
+                    </div>
+                    <div class="alert alert-warning o_mfi_s" role="alert" invisible="mfi_lending_status != 'HELD'">
+                        Under compliance review in the lending service.
                     </div>
                     <div class="alert alert-danger o_mfi_s" role="alert" invisible="mfi_lending_sync != 'push_failed'">
                         Not sent to the lending service. Check the details and try again; the reason was shown, and is in the lending service command log.
@@ -216,6 +228,38 @@
                                 <field name="mfi_consent_by" invisible="not mfi_consent_by"/>
                             </group>
                             <p class="text-muted">The client's state, checks and documents in the lending service are read live in the onboarding screen; Odoo keeps only the reference.</p>
+                        </page>
+                        <page string="Requests to the lending service" name="lending_requests"
+                              groups="base.group_system,mfi_loan.group_mfi_admin">
+                            <p class="text-muted">Every request Odoo sent for this client, newest first. Open one to see the fields
+                                sent (values masked) and the field a refusal named. The reference an error shows is its trace id.</p>
+                            <field name="mfi_lending_command_ids" readonly="1">
+                                <list decoration-danger="state == 'refused'" decoration-warning="state in ('pending', 'unavailable')">
+                                    <field name="create_date" string="When"/>
+                                    <field name="user_id"/>
+                                    <field name="operation"/>
+                                    <field name="state" widget="badge"/>
+                                    <field name="http_status"/>
+                                    <field name="code"/>
+                                    <field name="field"/>
+                                    <field name="trace_id" string="Reference"/>
+                                </list>
+                                <form>
+                                    <group>
+                                        <group>
+                                            <field name="operation"/>
+                                            <field name="state"/>
+                                            <field name="code"/>
+                                            <field name="field"/>
+                                        </group>
+                                        <group>
+                                            <field name="create_date" string="When"/>
+                                            <field name="trace_id" string="Reference"/>
+                                        </group>
+                                    </group>
+                                    <field name="request_preview" widget="code" options="{'mode': 'json'}"/>
+                                </form>
+                            </field>
                         </page>
                         <page string="Status" name="status">
                             <group>

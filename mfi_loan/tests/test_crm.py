@@ -179,3 +179,15 @@ class TestOnboardFirst(LendingSetup):
         page = self.env["res.partner"].mfi_lending_list()["page"]
         self.assertTrue(page["coreUnavailable"])
         self.assertEqual(page["items"][0]["state"], "ACTIVE")
+
+    def test_the_client_form_shows_its_status_and_only_active_clients_apply(self):
+        self.amani.sudo().with_context(mfi_lending_sync=True).mfi_lending_client_id = LENDING_ID
+        self.stub(getClient="verifying")
+        self.amani.invalidate_recordset(["mfi_lending_status"])
+        self.assertEqual(self.amani.mfi_lending_status, "VERIFYING")
+        with self.assertRaisesRegex(UserError, "Checks running"):
+            self.amani.with_user(self.officer).action_new_mfi_loan()
+        self.stub(getClient="active")
+        self.amani.invalidate_recordset(["mfi_lending_status"])
+        self.assertEqual(self.amani.mfi_lending_status, "ACTIVE")
+        self.assertEqual(self.amani.with_user(self.officer).action_new_mfi_loan()["res_model"], "mfi.loan")

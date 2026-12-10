@@ -366,6 +366,17 @@ class ResPartner(models.Model):
 
     def action_new_mfi_loan(self):
         self.ensure_one()
+        from .crm_lead import lending_used  # noqa: PLC0415
+        if lending_used(self.env) and self.mfi_client_type != "business":
+            # Only a verified client, active in Kapu Core, may apply (lending: client_not_active).
+            if not self.mfi_lending_client_id:
+                raise UserError(self.env._("Finish onboarding first: create the client in the lending service and "
+                                           "submit it for the checks."))
+            state = self.sudo()._mfi_lending_state()
+            if state and state != "ACTIVE":
+                raise UserError(self.env._(
+                    "Only a verified, active client can apply. In the lending service this client is %(state)s.",
+                    state=dict(self._fields["mfi_lending_status"].selection).get(state, state)))
         return {
             "type": "ir.actions.act_window",
             "res_model": "mfi.loan",

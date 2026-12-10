@@ -1,7 +1,7 @@
 """The client's link to the Kapu lending service: the push, and what the
 onboarding screen asks for. The work is in services/lending.py."""
 
-from odoo import api, models
+from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
 
 from odoo.addons.mfi_lending_api.services import LendingClient, LendingError
@@ -120,6 +120,47 @@ class ResPartner(models.Model):
         if command == "verifications":
             return onboarding.verifications()
         return getattr(onboarding, command)()
+
+    mfi_lending_status = fields.Selection(
+        [("DRAFT", "Draft"), ("VERIFYING", "Checks running"), ("VERIFIED", "Verified"), ("ACTIVE", "Active"),
+         ("HELD", "Under review"), ("LAPSED", "Lapsed"), ("unknown", "Not read")],
+        "Status in the lending service", compute="_compute_mfi_lending_status",
+        help="Read live from the lending service when the client is opened (never stored, D-007).")
+    mfi_lending_correction = fields.Char("To correct", compute="_compute_mfi_lending_status",
+                                         help="The field the lending service's checks ask to correct.")
+
+    def _compute_mfi_lending_status(self):
+        for partner in self:
+            partner.mfi_lending_status = False
+            partner.mfi_lending_correction = False
+        # One client opened on its form: a live read. Never for lists (one call per row).
+        if len(self) != 1 or not self.mfi_lending_client_id:
+            return
+        partner = self
+        try:
+            client = LendingClient.for_request(self.env)
+            state = client.get_client(partner.mfi_lending_client_id).data.get("state")
+            partner.mfi_lending_status = state or "unknown"
+            if state == "DRAFT":
+                checks = client.get_verifications(partner.mfi_lending_client_id).data or {}
+                fields_ = [c.get("field") for c in checks.get("checks") or [] if c.get("outcome") == "CORRECTION_NEEDED"]
+                if fields_:
+                    from odoo.addons.mfi_lending_api.services.errors import field_label  # noqa: PLC0415
+                    partner.mfi_lending_correction = ", ".join(field_label(self.env, f) for f in fields_ if f)
+        except LendingError:
+            partner.mfi_lending_status = "unknown"
+
+    mfi_lending_command_ids = fields.One2many(
+        "mfi.lending.command", compute="_compute_mfi_lending_command_ids", string="Requests sent",
+        help="What Odoo sent to the lending service for this client, values masked, newest first.")
+
+    def _compute_mfi_lending_command_ids(self):
+        Command = self.env["mfi.lending.command"]
+        allowed = Command.has_access("read")
+        for partner in self:
+            partner.mfi_lending_command_ids = Command.search(
+                [("res_model", "=", "res.partner"), ("res_id", "=", partner.id)], limit=50) \
+                if allowed and partner.id else Command
 
     def _mfi_lending_state(self):
         """The client's state in the lending service, read live; None if it can't be read
