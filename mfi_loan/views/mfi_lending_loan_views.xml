@@ -102,7 +102,8 @@
                                    decoration-info="consent_state == 'CODE_SENT'"/>
                             <field name="lending_guarantor_id" column_invisible="True"/>
                             <button name="action_send_consent_code" type="object" string="Ask consent" icon="oi-phone"
-                                    invisible="not lending_guarantor_id or consent_state == 'GIVEN'"/>
+                                    invisible="not lending_guarantor_id or consent_state == 'GIVEN'"
+                                    confirm="Have you explained the loan to the guarantor: whose it is, how much, what they could owe, and that they may refuse? The SMS names no one; sending records that you did."/>
                         </list>
                     </field>
                 </page>

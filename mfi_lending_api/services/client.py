@@ -312,9 +312,10 @@ class LendingClient:
     def remove_guarantor(self, application_id, guarantor_id):
         return self._call("DELETE", *self._guarantor_path(application_id, guarantor_id))
 
-    def send_guarantor_consent_code(self, application_id, guarantor_id, *, idempotency_key):
+    def send_guarantor_consent_code(self, application_id, guarantor_id, *, idempotency_key, loan_explained=True):
+        """Draft 19: the officer's word that they explained the loan first (the SMS names no one)."""
         return self._call("POST", *self._guarantor_path(application_id, guarantor_id, "/consent-code"),
-                          idempotency_key=idempotency_key)
+                          body={"loanExplained": bool(loan_explained)}, idempotency_key=idempotency_key)
 
     def confirm_guarantor_consent(self, application_id, guarantor_id, code, *, idempotency_key):
         return self._call("POST", *self._guarantor_path(application_id, guarantor_id, "/consent-code/confirm"),

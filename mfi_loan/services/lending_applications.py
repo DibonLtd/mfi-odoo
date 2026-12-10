@@ -121,7 +121,7 @@ class Applications(LendingDesk):
 
     def send_consent_code(self, application_id, guarantor_id):
         def run():
-            response = self._run("sendGuarantorConsentCode", {"guarantor": guarantor_id},
+            response = self._run("sendGuarantorConsentCode", {"guarantor": guarantor_id, "loanExplained": True},
                                  lambda key: self.client.send_guarantor_consent_code(application_id, guarantor_id,
                                                                                      idempotency_key=key),
                                  lending_ref=application_id)

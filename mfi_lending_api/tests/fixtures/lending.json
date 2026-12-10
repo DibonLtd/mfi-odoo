@@ -5111,7 +5111,7 @@
           },
           "repaymentFrequency" : {
             "allowed" : [ "DAILY", "WEEKLY" ],
-            "firstDue" : "DAY_AFTER_DISBURSEMENT"
+            "firstDue" : "ONE_PERIOD_AFTER_DISBURSEMENT"
           },
           "interestMethod" : "FLAT",
           "interestRate" : {
@@ -5364,7 +5364,7 @@
           },
           "repaymentFrequency" : {
             "allowed" : [ "DAILY", "WEEKLY" ],
-            "firstDue" : "DAY_AFTER_DISBURSEMENT"
+            "firstDue" : "ONE_PERIOD_AFTER_DISBURSEMENT"
           },
           "interestMethod" : "FLAT",
           "interestRate" : {
@@ -5431,7 +5431,7 @@
           },
           "repaymentFrequency" : {
             "allowed" : [ "DAILY", "WEEKLY" ],
-            "firstDue" : "DAY_AFTER_DISBURSEMENT"
+            "firstDue" : "ONE_PERIOD_AFTER_DISBURSEMENT"
           },
           "interestMethod" : "FLAT",
           "interestRate" : {
@@ -5555,7 +5555,7 @@
           },
           "repaymentFrequency" : {
             "allowed" : [ "DAILY", "WEEKLY" ],
-            "firstDue" : "DAY_AFTER_DISBURSEMENT"
+            "firstDue" : "ONE_PERIOD_AFTER_DISBURSEMENT"
           },
           "interestMethod" : "FLAT",
           "interestRate" : {
@@ -5796,6 +5796,80 @@
       }
     }
   }, {
+    "name" : "getProductVersion: failed",
+    "priority" : 2,
+    "request" : {
+      "method" : "GET",
+      "urlPathPattern" : "/v1/product-versions/[^/]+",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "failed"
+        }
+      }
+    },
+    "response" : {
+      "status" : 200,
+      "headers" : {
+        "Content-Type" : "application/json",
+        "ETag" : "\"1\""
+      },
+      "jsonBody" : {
+        "id" : "9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c42",
+        "productId" : "7d2f1c3a-1b2c-4d5e-8f9a-0b1c2d3e4f50",
+        "productName" : "Biashara",
+        "version" : 2,
+        "state" : "FAILED",
+        "terms" : {
+          "interestRate" : {
+            "percent" : "0.8",
+            "per" : "DAY"
+          }
+        },
+        "draftedBy" : {
+          "subject" : "2b1f0c9e-7a6d-4c5b-9e8f-1a2b3c4d5e60",
+          "name" : "Peter Kariuki"
+        },
+        "previewedAt" : "2026-12-08T08:01:00Z",
+        "hash" : "3f1d9b0c6e2a7d48b5c1e9f0a2b4c6d8e0f1a3b5c7d9e1f3a5b7c9d1e3f5a7b9",
+        "approvalRequestId" : "5d6e7f80-9a1b-4c2d-8e3f-4a5b6c7d8e9f",
+        "approvals" : [ {
+          "by" : {
+            "subject" : "4d3c2b1a-0f9e-4d8c-b7a6-5f4e3d2c1b0a",
+            "name" : "Grace Achieng"
+          },
+          "at" : "2026-12-08T10:15:00Z"
+        }, {
+          "by" : {
+            "subject" : "6f5e4d3c-2b1a-4f0e-9d8c-7b6a5f4e3d2c",
+            "name" : "Daniel Mutua"
+          },
+          "at" : "2026-12-08T11:40:00Z"
+        } ],
+        "cbkApprovalNeeded" : true,
+        "cbkLetter" : {
+          "reference" : "CBK/NDTCP/2027/0142",
+          "dated" : "2027-01-08",
+          "documentId" : "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d"
+        },
+        "effectiveFrom" : "2027-02-10",
+        "scheduledBy" : {
+          "subject" : "8c7b6a59-4d3e-4f2a-9b1c-0d9e8f7a6b5c",
+          "name" : "Ann Wambui"
+        },
+        "scheduledAt" : "2027-01-09T09:20:00Z",
+        "closesOn" : "2027-02-10",
+        "activationProblem" : {
+          "code" : "schedule_differs",
+          "detail" : "KES 10,000.00 over 30 days, daily: instalment 30 interest is 80.06 in Fineract and 80.13 in lending.",
+          "at" : "2027-02-10T03:05:00Z"
+        },
+        "actions" : [ ],
+        "createdAt" : "2026-12-08T07:40:00Z",
+        "updatedAt" : "2027-02-10T03:05:00Z",
+        "fetchedAt" : "2027-02-10T09:00:00Z"
+      }
+    }
+  }, {
     "name" : "getProductVersion: unauthenticated",
     "priority" : 2,
     "request" : {
@@ -5944,7 +6018,7 @@
           },
           "repaymentFrequency" : {
             "allowed" : [ "DAILY", "WEEKLY" ],
-            "firstDue" : "DAY_AFTER_DISBURSEMENT"
+            "firstDue" : "ONE_PERIOD_AFTER_DISBURSEMENT"
           },
           "interestMethod" : "FLAT",
           "interestRate" : {
@@ -6265,7 +6339,7 @@
           },
           "repaymentFrequency" : {
             "allowed" : [ "DAILY", "WEEKLY" ],
-            "firstDue" : "DAY_AFTER_DISBURSEMENT"
+            "firstDue" : "ONE_PERIOD_AFTER_DISBURSEMENT"
           },
           "interestMethod" : "FLAT",
           "interestRate" : {
@@ -6599,7 +6673,7 @@
           },
           "repaymentFrequency" : {
             "allowed" : [ "DAILY", "WEEKLY" ],
-            "firstDue" : "DAY_AFTER_DISBURSEMENT"
+            "firstDue" : "ONE_PERIOD_AFTER_DISBURSEMENT"
           },
           "interestMethod" : "FLAT",
           "interestRate" : {
@@ -6650,6 +6724,11 @@
           "code" : "bands_gap",
           "message" : "The bands leave 5,000.00 to 5,000.01 uncovered."
         }, {
+          "severity" : "ERROR",
+          "field" : "repaymentFrequency.allowed",
+          "code" : "term_not_supported",
+          "message" : "The core can't hold a rate per MONTH repaid WEEKLY: it is repaid MONTHLY."
+        }, {
           "severity" : "WARNING",
           "field" : "default",
           "code" : "default_after_non_performing",
@@ -6678,7 +6757,12 @@
       },
       "jsonBody" : {
         "valid" : true,
-        "findings" : [ ],
+        "findings" : [ {
+          "severity" : "WARNING",
+          "field" : "amountLimits.min.currency",
+          "code" : "core_not_checked",
+          "message" : "The core's settings couldn't be read, so the currency wasn't checked against them."
+        } ],
         "cbkApprovalNeeded" : true,
         "cbkTermsChanged" : [ "interestRate" ]
       }
@@ -6815,6 +6899,11 @@
           "field" : "fees[3].bands",
           "code" : "bands_gap",
           "message" : "The bands leave 5,000.00 to 5,000.01 uncovered."
+        }, {
+          "severity" : "ERROR",
+          "field" : "repaymentFrequency.allowed",
+          "code" : "term_not_supported",
+          "message" : "The core can't hold a rate per MONTH repaid WEEKLY: it is repaid MONTHLY."
         }, {
           "severity" : "WARNING",
           "field" : "default",
@@ -8210,6 +8299,60 @@
       }
     }
   }, {
+    "name" : "submitProductVersion: approval_chain_unfillable",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/product-versions/[^/]+/submit",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "approval_chain_unfillable"
+        }
+      }
+    },
+    "response" : {
+      "status" : 409,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:approval_chain_unfillable",
+        "title" : "Approval chain can't be filled",
+        "status" : 409,
+        "detail" : "The institution's approval chain for product versions can't be filled: Step 1 (credit committee, 2 approvals) has 1 eligible approver once the originator and the drafter are barred.",
+        "instance" : "/v1/product-versions/9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c42/submit",
+        "code" : "approval_chain_unfillable",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
+    "name" : "submitProductVersion: approval_mandate_missing",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/product-versions/[^/]+/submit",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "approval_mandate_missing"
+        }
+      }
+    },
+    "response" : {
+      "status" : 409,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:approval_mandate_missing",
+        "title" : "No approval mandate",
+        "status" : 409,
+        "detail" : "The approval engine has no mandate for product versions; an administrator must set one up: No active mandate for subject type product.version and any product.",
+        "instance" : "/v1/product-versions/9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c42/submit",
+        "code" : "approval_mandate_missing",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
     "name" : "submitProductVersion: stale_version",
     "priority" : 2,
     "request" : {
@@ -9015,6 +9158,11 @@
           "documentId" : "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d"
         },
         "effectiveFrom" : "2027-02-10",
+        "scheduledBy" : {
+          "subject" : "8c7b6a59-4d3e-4f2a-9b1c-0d9e8f7a6b5c",
+          "name" : "Ann Wambui"
+        },
+        "scheduledAt" : "2027-01-09T09:20:00Z",
         "actions" : [ ],
         "createdAt" : "2026-12-08T07:40:00Z",
         "updatedAt" : "2027-01-09T09:00:00Z",
@@ -9291,6 +9439,11 @@
           "documentId" : "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d"
         },
         "effectiveFrom" : "2027-02-10",
+        "scheduledBy" : {
+          "subject" : "8c7b6a59-4d3e-4f2a-9b1c-0d9e8f7a6b5c",
+          "name" : "Ann Wambui"
+        },
+        "scheduledAt" : "2027-01-09T09:20:00Z",
         "actions" : [ ],
         "createdAt" : "2026-12-08T07:40:00Z",
         "updatedAt" : "2027-01-09T09:00:00Z",
@@ -9381,6 +9534,11 @@
           "documentId" : "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d"
         },
         "effectiveFrom" : "2027-02-10",
+        "scheduledBy" : {
+          "subject" : "8c7b6a59-4d3e-4f2a-9b1c-0d9e8f7a6b5c",
+          "name" : "Ann Wambui"
+        },
+        "scheduledAt" : "2027-01-09T09:20:00Z",
         "actions" : [ ],
         "createdAt" : "2026-12-08T07:40:00Z",
         "updatedAt" : "2027-01-09T09:00:00Z",
@@ -9684,6 +9842,11 @@
           "documentId" : "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d"
         },
         "effectiveFrom" : "2027-02-10",
+        "scheduledBy" : {
+          "subject" : "8c7b6a59-4d3e-4f2a-9b1c-0d9e8f7a6b5c",
+          "name" : "Ann Wambui"
+        },
+        "scheduledAt" : "2027-01-09T09:20:00Z",
         "actions" : [ ],
         "createdAt" : "2026-12-08T07:40:00Z",
         "updatedAt" : "2027-01-09T09:00:00Z",
@@ -10773,6 +10936,33 @@
       }
     }
   }, {
+    "name" : "quote: not_found",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/quotes",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "not_found"
+        }
+      }
+    },
+    "response" : {
+      "status" : 404,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:not_found",
+        "title" : "Not found",
+        "status" : 404,
+        "detail" : "No client with this id.",
+        "instance" : "/v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11",
+        "code" : "not_found",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
     "name" : "quote: product_not_active",
     "priority" : 2,
     "request" : {
@@ -10797,6 +10987,34 @@
         "instance" : "/v1/applications",
         "code" : "product_not_active",
         "field" : "productId",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
+    "name" : "quote: client_not_active",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/quotes",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "client_not_active"
+        }
+      }
+    },
+    "response" : {
+      "status" : 409,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:client_not_active",
+        "title" : "Client not active",
+        "status" : 409,
+        "detail" : "Only an ACTIVE client can apply for a loan; this client is VERIFYING.",
+        "instance" : "/v1/applications",
+        "code" : "client_not_active",
+        "field" : "clientId",
         "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
       }
     }
@@ -11343,7 +11561,8 @@
             "amount" : "8280.00",
             "currency" : "KES"
           },
-          "apr" : "241116.0"
+          "apr" : "241116.0",
+          "quotedAt" : "2026-12-08T08:12:00Z"
         },
         "guarantors" : [ ],
         "collateral" : [ ],
@@ -11522,6 +11741,33 @@
         "detail" : "This person's roles do not include the permission client.create.",
         "instance" : "/v1/clients",
         "code" : "not_permitted",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
+    "name" : "createApplication: not_found",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/applications",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "not_found"
+        }
+      }
+    },
+    "response" : {
+      "status" : 404,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:not_found",
+        "title" : "Not found",
+        "status" : 404,
+        "detail" : "No client with this id.",
+        "instance" : "/v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11",
+        "code" : "not_found",
         "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
       }
     }
@@ -11779,7 +12025,8 @@
             "amount" : "8280.00",
             "currency" : "KES"
           },
-          "apr" : "241116.0"
+          "apr" : "241116.0",
+          "quotedAt" : "2026-12-08T08:12:00Z"
         },
         "guarantors" : [ ],
         "collateral" : [ ],
@@ -11880,7 +12127,8 @@
             "amount" : "8280.00",
             "currency" : "KES"
           },
-          "apr" : "241116.0"
+          "apr" : "241116.0",
+          "quotedAt" : "2026-12-08T08:12:00Z"
         },
         "guarantors" : [ ],
         "collateral" : [ ],
@@ -11981,7 +12229,8 @@
             "amount" : "8280.00",
             "currency" : "KES"
           },
-          "apr" : "241116.0"
+          "apr" : "241116.0",
+          "quotedAt" : "2026-12-08T08:12:00Z"
         },
         "guarantors" : [ {
           "id" : "8c9d0e1f-2a3b-4c4d-9e5f-6a7b8c9d0e12",
@@ -12126,7 +12375,8 @@
             "amount" : "8280.00",
             "currency" : "KES"
           },
-          "apr" : "241116.0"
+          "apr" : "241116.0",
+          "quotedAt" : "2026-12-08T08:12:00Z"
         },
         "guarantors" : [ {
           "id" : "8c9d0e1f-2a3b-4c4d-9e5f-6a7b8c9d0e12",
@@ -12207,14 +12457,28 @@
         "approvalRequestId" : "3b4c5d6e-7f80-4a1b-9c2d-3e4f5a6b7c8d",
         "decision" : {
           "outcome" : "APPROVED",
-          "at" : "2026-12-08T14:05:00Z"
+          "at" : "2026-12-08T14:05:00Z",
+          "approvers" : [ {
+            "subject" : "4d3c2b1a-0f9e-4d8c-b7a6-5f4e3d2c1b0a",
+            "name" : "Grace Achieng",
+            "at" : "2026-12-08T11:40:00Z"
+          }, {
+            "subject" : "6f5e4d3c-2b1a-4f0e-9d8c-7b6a5f4e3d2c",
+            "name" : "Daniel Mutua",
+            "at" : "2026-12-08T14:05:00Z"
+          } ]
         },
-        "offerExpiresAt" : "2026-12-15T14:05:00Z",
+        "coreLoan" : {
+          "state" : "CREATED",
+          "coreLoanId" : "41",
+          "at" : "2026-12-08T14:06:00Z"
+        },
+        "offerExpiresAt" : "2026-12-15T21:00:00Z",
         "createdBy" : {
           "subject" : "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b",
           "name" : "Faith Njeri"
         },
-        "actions" : [ "record_signed_document" ],
+        "actions" : [ "record_signed_document", "withdraw" ],
         "createdAt" : "2026-12-08T08:12:00Z",
         "updatedAt" : "2026-12-08T14:05:00Z",
         "fetchedAt" : "2026-12-08T14:10:00Z"
@@ -12329,6 +12593,33 @@
       }
     }
   }, {
+    "name" : "getApplication: dependency_unavailable",
+    "priority" : 2,
+    "request" : {
+      "method" : "GET",
+      "urlPathPattern" : "/v1/applications/[^/]+",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "dependency_unavailable"
+        }
+      }
+    },
+    "response" : {
+      "status" : 503,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:dependency_unavailable",
+        "title" : "A service lending needs is unavailable",
+        "status" : 503,
+        "detail" : "The identity service could not be reached or could not send the code. Retry shortly with the same Idempotency-Key.",
+        "instance" : "/v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification",
+        "code" : "dependency_unavailable",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
     "name" : "getApplication: default",
     "priority" : 5,
     "request" : {
@@ -12379,7 +12670,8 @@
             "amount" : "8280.00",
             "currency" : "KES"
           },
-          "apr" : "241116.0"
+          "apr" : "241116.0",
+          "quotedAt" : "2026-12-08T08:12:00Z"
         },
         "guarantors" : [ ],
         "collateral" : [ ],
@@ -12507,7 +12799,8 @@
             "amount" : "8280.00",
             "currency" : "KES"
           },
-          "apr" : "241116.0"
+          "apr" : "241116.0",
+          "quotedAt" : "2026-12-08T08:12:00Z"
         },
         "guarantors" : [ ],
         "collateral" : [ ],
@@ -12965,7 +13258,8 @@
             "amount" : "8280.00",
             "currency" : "KES"
           },
-          "apr" : "241116.0"
+          "apr" : "241116.0",
+          "quotedAt" : "2026-12-08T08:12:00Z"
         },
         "guarantors" : [ ],
         "collateral" : [ ],
@@ -16829,9 +17123,36 @@
         "type" : "urn:kapu:problem:wrong_state",
         "title" : "Not allowed in this state",
         "status" : 409,
-        "detail" : "This command is not allowed while the client is VERIFYING.",
-        "instance" : "/v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/submit",
+        "detail" : "This command is not allowed while the application is IN_APPROVAL.",
+        "instance" : "/v1/applications/2e4f6a8b-0c1d-4e2f-9a3b-4c5d6e7f8a90/submit",
         "code" : "wrong_state",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
+    "name" : "completeApplicationDocumentUpload: offer_lapsed",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/applications/[^/]+/documents/[^/]+/complete",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "offer_lapsed"
+        }
+      }
+    },
+    "response" : {
+      "status" : 409,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:offer_lapsed",
+        "title" : "Offer lapsed",
+        "status" : 409,
+        "detail" : "The offer was not signed in time; a new application is needed.",
+        "instance" : "/v1/applications/2e4f6a8b-0c1d-4e2f-9a3b-4c5d6e7f8a90/offer/signed-documents",
+        "code" : "offer_lapsed",
         "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
       }
     }
@@ -17019,7 +17340,8 @@
             "amount" : "8280.00",
             "currency" : "KES"
           },
-          "apr" : "241116.0"
+          "apr" : "241116.0",
+          "quotedAt" : "2026-12-08T08:12:00Z"
         },
         "guarantors" : [ {
           "id" : "8c9d0e1f-2a3b-4c4d-9e5f-6a7b8c9d0e12",
@@ -17270,13 +17592,42 @@
         "code" : "security_insufficient",
         "field" : "collateral",
         "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736",
-        "limit" : {
-          "kind" : "SECURITY",
-          "amount" : {
-            "amount" : "12700.00",
-            "currency" : "KES"
-          }
+        "counted" : {
+          "amount" : "11000.00",
+          "currency" : "KES"
+        },
+        "needed" : {
+          "amount" : "12700.00",
+          "currency" : "KES"
         }
+      }
+    }
+  }, {
+    "name" : "submitApplication: core_refused",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/applications/[^/]+/submit",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "core_refused"
+        }
+      }
+    },
+    "response" : {
+      "status" : 409,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:core_refused",
+        "title" : "The core refused the terms",
+        "status" : 409,
+        "detail" : "The core banking system refused these terms (version_closed); change the draft or ask an administrator.",
+        "instance" : "/v1/applications/2e4f6a8b-0c1d-4e2f-9a3b-4c5d6e7f8a90/submit",
+        "code" : "core_refused",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736",
+        "reason" : "version_closed"
       }
     }
   }, {
@@ -17465,7 +17816,8 @@
             "amount" : "8280.00",
             "currency" : "KES"
           },
-          "apr" : "241116.0"
+          "apr" : "241116.0",
+          "quotedAt" : "2026-12-08T08:12:00Z"
         },
         "guarantors" : [ {
           "id" : "8c9d0e1f-2a3b-4c4d-9e5f-6a7b8c9d0e12",
@@ -17950,11 +18302,26 @@
       },
       "jsonBody" : {
         "applicationId" : "2e4f6a8b-0c1d-4e2f-9a3b-4c5d6e7f8a90",
+        "state" : "APPROVED",
         "reference" : "APP-2E4F6A8B",
         "termsHash" : "c7d9e1f3a5b7c9d1e3f5a7b93f1d9b0c6e2a7d48b5c1e9f0a2b4c6d8e0f1a3b5",
         "termsCode" : "C7D9-E1F3",
-        "expiresAt" : "2026-12-15T14:05:00Z",
+        "expiresAt" : "2026-12-15T21:00:00Z",
         "documents" : [ {
+          "kind" : "KID_ACKNOWLEDGEMENT",
+          "signers" : [ {
+            "role" : "BORROWER",
+            "name" : "Amani Otieno"
+          } ],
+          "terms" : {
+            "versionId" : "9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c41"
+          },
+          "signedCopy" : {
+            "documentId" : "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a",
+            "state" : "RECEIVED",
+            "signedOn" : "2026-12-09"
+          }
+        }, {
           "kind" : "LOAN_AGREEMENT",
           "signers" : [ {
             "role" : "BORROWER",
@@ -17966,47 +18333,178 @@
             "role" : "LEGAL_REPRESENTATIVE"
           } ],
           "terms" : {
-            "principal" : {
-              "amount" : "10000.00",
-              "currency" : "KES"
+            "institution" : "Roan Capital (illustrative)",
+            "borrower" : "Amani Otieno",
+            "loanOfficer" : "Faith Njeri",
+            "loan" : {
+              "amount" : {
+                "amount" : "10000.00",
+                "currency" : "KES"
+              },
+              "term" : {
+                "length" : 30,
+                "unit" : "DAY"
+              },
+              "repaymentFrequency" : "DAILY"
             },
-            "interest" : {
-              "amount" : "2700.00",
-              "currency" : "KES"
+            "interestRate" : {
+              "percent" : "0.9",
+              "per" : "DAY"
             },
-            "term" : {
-              "length" : 30,
-              "unit" : "DAY"
-            },
-            "repaymentFrequency" : "DAILY",
-            "instalment" : {
-              "amount" : "423.33",
-              "currency" : "KES"
-            },
-            "totalRepayable" : {
-              "amount" : "12700.00",
-              "currency" : "KES"
-            },
-            "netPayout" : {
-              "amount" : "8280.00",
-              "currency" : "KES"
-            },
-            "apr" : "241116.0",
-            "firstDueDate" : "2026-12-08"
-          }
-        }, {
-          "kind" : "KID_ACKNOWLEDGEMENT",
-          "signers" : [ {
-            "role" : "BORROWER",
-            "name" : "Amani Otieno"
-          } ],
-          "terms" : {
-            "versionId" : "9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c41"
-          },
-          "signedCopy" : {
-            "documentId" : "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a",
-            "state" : "STORED",
-            "signedOn" : "2026-12-09"
+            "purpose" : "Stock for the grocery",
+            "coolingOffDays" : 3,
+            "datesFrom" : "2026-12-08",
+            "quote" : {
+              "productId" : "7d2f1c3a-1b2c-4d5e-8f9a-0b1c2d3e4f50",
+              "versionId" : "9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c41",
+              "loan" : {
+                "amount" : {
+                  "amount" : "10000.00",
+                  "currency" : "KES"
+                },
+                "term" : {
+                  "length" : 30,
+                  "unit" : "DAY"
+                },
+                "repaymentFrequency" : "DAILY"
+              },
+              "instalmentCount" : 30,
+              "instalments" : [ {
+                "number" : 1,
+                "dueDate" : "2026-12-09",
+                "principal" : {
+                  "amount" : "333.33",
+                  "currency" : "KES"
+                },
+                "interest" : {
+                  "amount" : "90.00",
+                  "currency" : "KES"
+                },
+                "fees" : {
+                  "amount" : "0.00",
+                  "currency" : "KES"
+                },
+                "total" : {
+                  "amount" : "423.33",
+                  "currency" : "KES"
+                }
+              }, {
+                "number" : 2,
+                "dueDate" : "2026-12-10",
+                "principal" : {
+                  "amount" : "333.33",
+                  "currency" : "KES"
+                },
+                "interest" : {
+                  "amount" : "90.00",
+                  "currency" : "KES"
+                },
+                "fees" : {
+                  "amount" : "0.00",
+                  "currency" : "KES"
+                },
+                "total" : {
+                  "amount" : "423.33",
+                  "currency" : "KES"
+                }
+              }, {
+                "number" : 30,
+                "dueDate" : "2027-01-07",
+                "principal" : {
+                  "amount" : "333.43",
+                  "currency" : "KES"
+                },
+                "interest" : {
+                  "amount" : "90.00",
+                  "currency" : "KES"
+                },
+                "fees" : {
+                  "amount" : "0.00",
+                  "currency" : "KES"
+                },
+                "total" : {
+                  "amount" : "423.43",
+                  "currency" : "KES"
+                }
+              } ],
+              "charges" : [ {
+                "name" : "application",
+                "label" : "Application fee",
+                "amount" : {
+                  "amount" : "500.00",
+                  "currency" : "KES"
+                },
+                "exciseDuty" : {
+                  "amount" : "100.00",
+                  "currency" : "KES"
+                },
+                "taken" : "DEDUCTED_AT_DISBURSEMENT",
+                "receiver" : "INSTITUTION",
+                "insideApr" : true
+              }, {
+                "name" : "remittance",
+                "label" : "Remittance",
+                "amount" : {
+                  "amount" : "120.00",
+                  "currency" : "KES"
+                },
+                "exciseDuty" : {
+                  "amount" : "0.00",
+                  "currency" : "KES"
+                },
+                "taken" : "DEDUCTED_AT_DISBURSEMENT",
+                "receiver" : "INSTITUTION",
+                "insideApr" : true
+              } ],
+              "thirdPartyCosts" : [ {
+                "name" : "chattels_mortgage",
+                "label" : "Chattels mortgage registration",
+                "amount" : {
+                  "amount" : "1000.00",
+                  "currency" : "KES"
+                },
+                "exciseDuty" : {
+                  "amount" : "0.00",
+                  "currency" : "KES"
+                },
+                "taken" : "DEDUCTED_AT_DISBURSEMENT",
+                "receiver" : "THIRD_PARTY",
+                "insideApr" : false
+              } ],
+              "totals" : {
+                "interest" : {
+                  "amount" : "2700.00",
+                  "currency" : "KES"
+                },
+                "charges" : {
+                  "amount" : "620.00",
+                  "currency" : "KES"
+                },
+                "exciseDuty" : {
+                  "amount" : "100.00",
+                  "currency" : "KES"
+                },
+                "thirdPartyCosts" : {
+                  "amount" : "1000.00",
+                  "currency" : "KES"
+                },
+                "totalRepayable" : {
+                  "amount" : "12700.00",
+                  "currency" : "KES"
+                },
+                "totalCostOfCredit" : {
+                  "amount" : "3420.00",
+                  "currency" : "KES"
+                },
+                "netPayout" : {
+                  "amount" : "8280.00",
+                  "currency" : "KES"
+                }
+              },
+              "apr" : "241116.0",
+              "scheduleFrom" : "FINERACT",
+              "fetchedAt" : "2026-12-09T09:00:00Z"
+            }
           }
         }, {
           "kind" : "CHATTELS_MORTGAGE",
@@ -18021,14 +18519,21 @@
           } ],
           "terms" : {
             "items" : [ {
+              "id" : "1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b",
+              "type" : "CHATTELS",
               "description" : "Double-door display fridge",
               "quantity" : 1,
               "estimatedValue" : {
                 "amount" : "28000.00",
                 "currency" : "KES"
               },
+              "countedValue" : {
+                "amount" : "14000.00",
+                "currency" : "KES"
+              },
               "keptAt" : "The grocery, Mwiki Road",
-              "owner" : "BORROWER"
+              "owner" : "BORROWER",
+              "ownerName" : "Amani Otieno"
             } ]
           }
         }, {
@@ -18045,6 +18550,7 @@
             "role" : "LEGAL_REPRESENTATIVE"
           } ],
           "terms" : {
+            "guarantor" : "Zawadi Kamau",
             "borrower" : "Amani Otieno",
             "principal" : {
               "amount" : "10000.00",
@@ -18053,8 +18559,7 @@
             "limit" : {
               "amount" : "12700.00",
               "currency" : "KES"
-            },
-            "rights" : "Called on only after recovery from the borrower without going to court is exhausted, and after 14 days' notice of the default (reg 42)"
+            }
           }
         } ],
         "fetchedAt" : "2026-12-09T09:00:00Z"
@@ -18196,6 +18701,33 @@
       }
     }
   }, {
+    "name" : "getOffer: dependency_unavailable",
+    "priority" : 2,
+    "request" : {
+      "method" : "GET",
+      "urlPathPattern" : "/v1/applications/[^/]+/offer",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "dependency_unavailable"
+        }
+      }
+    },
+    "response" : {
+      "status" : 503,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:dependency_unavailable",
+        "title" : "A service lending needs is unavailable",
+        "status" : 503,
+        "detail" : "The identity service could not be reached or could not send the code. Retry shortly with the same Idempotency-Key.",
+        "instance" : "/v1/clients/0b7e5a52-6f0c-4d8e-9c1a-3f2b7d9e4a11/phone-verification",
+        "code" : "dependency_unavailable",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
     "name" : "getOffer: default",
     "priority" : 5,
     "request" : {
@@ -18209,11 +18741,26 @@
       },
       "jsonBody" : {
         "applicationId" : "2e4f6a8b-0c1d-4e2f-9a3b-4c5d6e7f8a90",
+        "state" : "APPROVED",
         "reference" : "APP-2E4F6A8B",
         "termsHash" : "c7d9e1f3a5b7c9d1e3f5a7b93f1d9b0c6e2a7d48b5c1e9f0a2b4c6d8e0f1a3b5",
         "termsCode" : "C7D9-E1F3",
-        "expiresAt" : "2026-12-15T14:05:00Z",
+        "expiresAt" : "2026-12-15T21:00:00Z",
         "documents" : [ {
+          "kind" : "KID_ACKNOWLEDGEMENT",
+          "signers" : [ {
+            "role" : "BORROWER",
+            "name" : "Amani Otieno"
+          } ],
+          "terms" : {
+            "versionId" : "9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c41"
+          },
+          "signedCopy" : {
+            "documentId" : "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a",
+            "state" : "RECEIVED",
+            "signedOn" : "2026-12-09"
+          }
+        }, {
           "kind" : "LOAN_AGREEMENT",
           "signers" : [ {
             "role" : "BORROWER",
@@ -18225,47 +18772,178 @@
             "role" : "LEGAL_REPRESENTATIVE"
           } ],
           "terms" : {
-            "principal" : {
-              "amount" : "10000.00",
-              "currency" : "KES"
+            "institution" : "Roan Capital (illustrative)",
+            "borrower" : "Amani Otieno",
+            "loanOfficer" : "Faith Njeri",
+            "loan" : {
+              "amount" : {
+                "amount" : "10000.00",
+                "currency" : "KES"
+              },
+              "term" : {
+                "length" : 30,
+                "unit" : "DAY"
+              },
+              "repaymentFrequency" : "DAILY"
             },
-            "interest" : {
-              "amount" : "2700.00",
-              "currency" : "KES"
+            "interestRate" : {
+              "percent" : "0.9",
+              "per" : "DAY"
             },
-            "term" : {
-              "length" : 30,
-              "unit" : "DAY"
-            },
-            "repaymentFrequency" : "DAILY",
-            "instalment" : {
-              "amount" : "423.33",
-              "currency" : "KES"
-            },
-            "totalRepayable" : {
-              "amount" : "12700.00",
-              "currency" : "KES"
-            },
-            "netPayout" : {
-              "amount" : "8280.00",
-              "currency" : "KES"
-            },
-            "apr" : "241116.0",
-            "firstDueDate" : "2026-12-08"
-          }
-        }, {
-          "kind" : "KID_ACKNOWLEDGEMENT",
-          "signers" : [ {
-            "role" : "BORROWER",
-            "name" : "Amani Otieno"
-          } ],
-          "terms" : {
-            "versionId" : "9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c41"
-          },
-          "signedCopy" : {
-            "documentId" : "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a",
-            "state" : "STORED",
-            "signedOn" : "2026-12-09"
+            "purpose" : "Stock for the grocery",
+            "coolingOffDays" : 3,
+            "datesFrom" : "2026-12-08",
+            "quote" : {
+              "productId" : "7d2f1c3a-1b2c-4d5e-8f9a-0b1c2d3e4f50",
+              "versionId" : "9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c41",
+              "loan" : {
+                "amount" : {
+                  "amount" : "10000.00",
+                  "currency" : "KES"
+                },
+                "term" : {
+                  "length" : 30,
+                  "unit" : "DAY"
+                },
+                "repaymentFrequency" : "DAILY"
+              },
+              "instalmentCount" : 30,
+              "instalments" : [ {
+                "number" : 1,
+                "dueDate" : "2026-12-09",
+                "principal" : {
+                  "amount" : "333.33",
+                  "currency" : "KES"
+                },
+                "interest" : {
+                  "amount" : "90.00",
+                  "currency" : "KES"
+                },
+                "fees" : {
+                  "amount" : "0.00",
+                  "currency" : "KES"
+                },
+                "total" : {
+                  "amount" : "423.33",
+                  "currency" : "KES"
+                }
+              }, {
+                "number" : 2,
+                "dueDate" : "2026-12-10",
+                "principal" : {
+                  "amount" : "333.33",
+                  "currency" : "KES"
+                },
+                "interest" : {
+                  "amount" : "90.00",
+                  "currency" : "KES"
+                },
+                "fees" : {
+                  "amount" : "0.00",
+                  "currency" : "KES"
+                },
+                "total" : {
+                  "amount" : "423.33",
+                  "currency" : "KES"
+                }
+              }, {
+                "number" : 30,
+                "dueDate" : "2027-01-07",
+                "principal" : {
+                  "amount" : "333.43",
+                  "currency" : "KES"
+                },
+                "interest" : {
+                  "amount" : "90.00",
+                  "currency" : "KES"
+                },
+                "fees" : {
+                  "amount" : "0.00",
+                  "currency" : "KES"
+                },
+                "total" : {
+                  "amount" : "423.43",
+                  "currency" : "KES"
+                }
+              } ],
+              "charges" : [ {
+                "name" : "application",
+                "label" : "Application fee",
+                "amount" : {
+                  "amount" : "500.00",
+                  "currency" : "KES"
+                },
+                "exciseDuty" : {
+                  "amount" : "100.00",
+                  "currency" : "KES"
+                },
+                "taken" : "DEDUCTED_AT_DISBURSEMENT",
+                "receiver" : "INSTITUTION",
+                "insideApr" : true
+              }, {
+                "name" : "remittance",
+                "label" : "Remittance",
+                "amount" : {
+                  "amount" : "120.00",
+                  "currency" : "KES"
+                },
+                "exciseDuty" : {
+                  "amount" : "0.00",
+                  "currency" : "KES"
+                },
+                "taken" : "DEDUCTED_AT_DISBURSEMENT",
+                "receiver" : "INSTITUTION",
+                "insideApr" : true
+              } ],
+              "thirdPartyCosts" : [ {
+                "name" : "chattels_mortgage",
+                "label" : "Chattels mortgage registration",
+                "amount" : {
+                  "amount" : "1000.00",
+                  "currency" : "KES"
+                },
+                "exciseDuty" : {
+                  "amount" : "0.00",
+                  "currency" : "KES"
+                },
+                "taken" : "DEDUCTED_AT_DISBURSEMENT",
+                "receiver" : "THIRD_PARTY",
+                "insideApr" : false
+              } ],
+              "totals" : {
+                "interest" : {
+                  "amount" : "2700.00",
+                  "currency" : "KES"
+                },
+                "charges" : {
+                  "amount" : "620.00",
+                  "currency" : "KES"
+                },
+                "exciseDuty" : {
+                  "amount" : "100.00",
+                  "currency" : "KES"
+                },
+                "thirdPartyCosts" : {
+                  "amount" : "1000.00",
+                  "currency" : "KES"
+                },
+                "totalRepayable" : {
+                  "amount" : "12700.00",
+                  "currency" : "KES"
+                },
+                "totalCostOfCredit" : {
+                  "amount" : "3420.00",
+                  "currency" : "KES"
+                },
+                "netPayout" : {
+                  "amount" : "8280.00",
+                  "currency" : "KES"
+                }
+              },
+              "apr" : "241116.0",
+              "scheduleFrom" : "FINERACT",
+              "fetchedAt" : "2026-12-09T09:00:00Z"
+            }
           }
         }, {
           "kind" : "CHATTELS_MORTGAGE",
@@ -18280,14 +18958,21 @@
           } ],
           "terms" : {
             "items" : [ {
+              "id" : "1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b",
+              "type" : "CHATTELS",
               "description" : "Double-door display fridge",
               "quantity" : 1,
               "estimatedValue" : {
                 "amount" : "28000.00",
                 "currency" : "KES"
               },
+              "countedValue" : {
+                "amount" : "14000.00",
+                "currency" : "KES"
+              },
               "keptAt" : "The grocery, Mwiki Road",
-              "owner" : "BORROWER"
+              "owner" : "BORROWER",
+              "ownerName" : "Amani Otieno"
             } ]
           }
         }, {
@@ -18304,6 +18989,7 @@
             "role" : "LEGAL_REPRESENTATIVE"
           } ],
           "terms" : {
+            "guarantor" : "Zawadi Kamau",
             "borrower" : "Amani Otieno",
             "principal" : {
               "amount" : "10000.00",
@@ -18312,8 +18998,7 @@
             "limit" : {
               "amount" : "12700.00",
               "currency" : "KES"
-            },
-            "rights" : "Called on only after recovery from the borrower without going to court is exhausted, and after 14 days' notice of the default (reg 42)"
+            }
           }
         } ],
         "fetchedAt" : "2026-12-09T09:00:00Z"
@@ -18561,6 +19246,33 @@
       }
     }
   }, {
+    "name" : "recordSignedDocument: kid_not_acknowledged",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/applications/[^/]+/offer/signed-documents",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "kid_not_acknowledged"
+        }
+      }
+    },
+    "response" : {
+      "status" : 409,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:kid_not_acknowledged",
+        "title" : "KID not acknowledged",
+        "status" : 409,
+        "detail" : "Record the borrower's signed KID acknowledgement before the loan agreement.",
+        "instance" : "/v1/applications/2e4f6a8b-0c1d-4e2f-9a3b-4c5d6e7f8a90/offer/signed-documents",
+        "code" : "kid_not_acknowledged",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
     "name" : "recordSignedDocument: wrong_state",
     "priority" : 2,
     "request" : {
@@ -18713,6 +19425,136 @@
         "documentId" : "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b",
         "uploadUrl" : "https://vault.example.invalid/uploads/5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b?token=example",
         "uploadExpiresAt" : "2026-12-09T09:30:00Z"
+      }
+    }
+  }, {
+    "name" : "revealOfferIds: unauthenticated",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/applications/[^/]+/offer/reveal",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "unauthenticated"
+        }
+      }
+    },
+    "response" : {
+      "status" : 401,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:unauthenticated",
+        "title" : "Not signed in",
+        "status" : 401,
+        "detail" : "The token is missing, expired, or not a staff-realm token for lending.",
+        "instance" : "/v1/clients",
+        "code" : "unauthenticated",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
+    "name" : "revealOfferIds: not_permitted",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/applications/[^/]+/offer/reveal",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "not_permitted"
+        }
+      }
+    },
+    "response" : {
+      "status" : 403,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:not_permitted",
+        "title" : "Not permitted",
+        "status" : 403,
+        "detail" : "This person's roles do not include the permission client.create.",
+        "instance" : "/v1/clients",
+        "code" : "not_permitted",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
+    "name" : "revealOfferIds: internal_error",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/applications/[^/]+/offer/reveal",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "internal_error"
+        }
+      }
+    },
+    "response" : {
+      "status" : 500,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:internal_error",
+        "title" : "Something went wrong",
+        "status" : 500,
+        "detail" : "The service failed. Retry later; quote the traceId if it persists.",
+        "instance" : "/v1/clients",
+        "code" : "internal_error",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
+    "name" : "revealOfferIds: not_implemented",
+    "priority" : 2,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/applications/[^/]+/offer/reveal",
+      "headers" : {
+        "X-Stub-Example" : {
+          "equalTo" : "not_implemented"
+        }
+      }
+    },
+    "response" : {
+      "status" : 501,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:not_implemented",
+        "title" : "Not built yet",
+        "status" : 501,
+        "detail" : "Revealing ID numbers needs step-up (loa3), which Keycloak doesn't offer yet; print them from Odoo's records meanwhile.",
+        "instance" : "/v1/applications/2e4f6a8b-0c1d-4e2f-9a3b-4c5d6e7f8a90/offer/reveal",
+        "code" : "not_implemented",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
+      }
+    }
+  }, {
+    "name" : "revealOfferIds: default",
+    "priority" : 5,
+    "request" : {
+      "method" : "POST",
+      "urlPathPattern" : "/v1/applications/[^/]+/offer/reveal"
+    },
+    "response" : {
+      "status" : 501,
+      "headers" : {
+        "Content-Type" : "application/problem+json"
+      },
+      "jsonBody" : {
+        "type" : "urn:kapu:problem:not_implemented",
+        "title" : "Not built yet",
+        "status" : 501,
+        "detail" : "Revealing ID numbers needs step-up (loa3), which Keycloak doesn't offer yet; print them from Odoo's records meanwhile.",
+        "instance" : "/v1/applications/2e4f6a8b-0c1d-4e2f-9a3b-4c5d6e7f8a90/offer/reveal",
+        "code" : "not_implemented",
+        "traceId" : "4bf92f3577b34da6a3ce929d0e0e4736"
       }
     }
   } ]

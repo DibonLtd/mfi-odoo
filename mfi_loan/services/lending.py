@@ -322,17 +322,18 @@ class Onboarding:
         self._documents_seen(documents.get("items") or [])
         result = {"ok": True, "client": client.data, "documents": documents}
         state = client.data.get("state")
-        if self.identity_from_table:
-            # Checked here on every read, so a mismatch shows (and is corrected) before submit.
-            if state not in ("LAPSED", "HELD"):
-                result["verifications"] = identity_table.verifications(
-                    self.partner, self.client_id, state, outcome=self.local_check()[:2])
-        elif state not in ("DRAFT", "LAPSED"):
-            result.update(self.verifications())
-        elif state == "DRAFT" and self.listed_identity:
+        if state != "LAPSED":
+            # The lending service verifies once submitted (ID, names, date of birth...). A client sent
+            # back for a correction is a DRAFT again, with the service's checks naming the field.
+            checks = self.verifications()
+            if checks.get("ok") or state != "DRAFT":
+                result.update(checks)
+        if state == "DRAFT" and not (result.get("verifications") or {}).get("checks") \
+                and (self.listed_identity or self.identity_from_table):
+            # Before submit, a hint from the list or staging table only: it never blocks.
             # A listed person is checked against the list before submit.
             result["verifications"] = identity_table.verifications(
-                self.partner, self.client_id, state, outcome=self.listed_identity._check(self.partner))
+                self.partner, self.client_id, state, outcome=self.local_check()[:2])
         return result
 
     @property
@@ -371,13 +372,6 @@ class Onboarding:
         }[reason]
 
     def verifications(self):
-        if self.identity_from_table:
-            try:
-                state = self.client.get_client(self.client_id).data.get("state")
-            except LendingError as error:
-                return failure(self.env, error)
-            return {"ok": True, "verifications": identity_table.verifications(
-                self.partner, self.client_id, state, outcome=self.local_check()[:2])}
         try:
             return {"ok": True, "verifications": self.client.get_verifications(self.client_id).data}
         except LendingRefusal as error:
@@ -604,13 +598,8 @@ class Onboarding:
         return self._command(run, step=True)
 
     def submit(self):
-        if rules.allowed(self.env, "lending.push"):
-            refusal = self.table_refusal()
-            if refusal:
-                # The service would block the case for good: correct the client first.
-                return local_failure(self.env._("Not submitted. %(reason)s Correct it, then submit again.",
-                                                reason=refusal))
-
+        # The lending service verifies after submission (ID, names, date of birth): Odoo never
+        # blocks on its own lists, which only fill in details and give a hint before submit.
         def run():
             client_id = self.client_id
             current = self.client.get_client(client_id)
@@ -618,7 +607,12 @@ class Onboarding:
                                  lambda key: self.client.submit_client(client_id, idempotency_key=key,
                                                                        if_match=current.etag))
             rules.audit(self.env, "client.submitted", self.partner, {"lending_id": client_id})
-            return {"client": response.data}
+            result = {"client": response.data}
+            # The status at once: the checks run on submission; the screen shows what they found.
+            checks = self.verifications()
+            if checks.get("ok"):
+                result["verifications"] = checks["verifications"]
+            return result
         return self._command(run, step=True)
 
 

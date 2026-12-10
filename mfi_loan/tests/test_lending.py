@@ -477,23 +477,19 @@ class TestLendingOnboarding(LendingSetup):
             with self.subTest(number=number, first=first):
                 self.assertEqual(identity_table.check(partner)[:2], expected)
 
-    def test_identity_from_table_on_the_screen(self):
+    def test_identity_from_table_is_a_hint_the_service_verifies(self):
         client = self._pushed()
         self.env["ir.config_parameter"].sudo().set_str(PREFIX + "identity_source", "table")
-        transport = self.stub()
-        result = client.mfi_lending_read()  # Amani, born 12 Apr 1990, ID ends in 9: register down
-        self.assertEqual(result["verifications"]["checks"][0]["outcome"], "REGISTER_UNAVAILABLE")
+        self.stub()
         self.amani.sudo().with_context(mfi_lending_sync=True).write({"mfi_id_number": "12345670"})
-        verifications = client.mfi_lending_command("verifications")["verifications"]
-        self.assertEqual((verifications["checks"][0]["outcome"], verifications["checks"][0]["field"]),
-                         ("CORRECTION_NEEDED", "dateOfBirth"))
-        self.assertEqual(verifications["nextStep"], "CORRECT_FIELD")
-        refused = client.mfi_lending_command("submit")
-        self.assertEqual(refused["error"]["kind"], "local")
-        self.assertIn("date of birth", refused["error"]["message"])
-        self.amani.sudo().with_context(mfi_lending_sync=True).write({"mfi_date_of_birth": date(1990, 1, 15)})
+        checks = client.mfi_lending_read()["verifications"]["checks"]  # a draft: the table's hint
+        self.assertEqual((checks[0]["outcome"], checks[0]["field"]), ("CORRECTION_NEEDED", "dateOfBirth"))
+        # Never blocks: the lending service verifies after submission (date of birth included).
         self.assertEqual(client.mfi_lending_command("submit")["client"]["state"], "VERIFYING")
-        self.assertFalse([c for c in transport.calls if "verifications" in c["url"]])
+        after = self.stub(getClient="verifying")
+        result = client.mfi_lending_read()  # submitted: the service's own checks
+        self.assertTrue([c for c in after.calls if c["url"].endswith("/verifications")])
+        self.assertTrue(result["verifications"])
 
     # ------------------------------------------------------------------
     # Verified identities, keyed in by hand
@@ -523,10 +519,14 @@ class TestLendingOnboarding(LendingSetup):
         self.stub()
         checks = client.mfi_lending_read()["verifications"]["checks"]
         self.assertEqual((checks[0]["outcome"], checks[0]["field"]), ("CORRECTION_NEEDED", "dateOfBirth"))
-        refused = client.mfi_lending_command("submit")
-        self.assertIn("date of birth", refused["error"]["message"])
         self.env["mfi.verified.identity"].search([]).date_of_birth = date(1990, 4, 12)
         self.assertEqual(client.mfi_lending_read()["verifications"]["checks"][0]["outcome"], "PASSED")
+        self.assertEqual(client.mfi_lending_command("submit")["client"]["state"], "VERIFYING")
+
+    def test_a_mismatch_on_the_list_never_blocks_submit(self):
+        self._list(date_of_birth=date(1990, 4, 13))
+        client = self._pushed()
+        self.stub()
         self.assertEqual(client.mfi_lending_command("submit")["client"]["state"], "VERIFYING")
 
     def test_screen_commands_need_an_onboarding_role(self):
