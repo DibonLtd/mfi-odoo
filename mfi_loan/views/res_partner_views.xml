@@ -30,6 +30,8 @@
                             class="btn-secondary" invisible="not id or mfi_lending_client_id or mfi_client_type == 'business'"
                             groups="mfi_loan.group_mfi_admin,mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_credit_manager,mfi_loan.group_mfi_loan_officer"
                             confirm="Create this client in the Kapu lending service? Their details and documents are sent; afterwards they change only through the onboarding screen."/>
+                    <button name="action_mfi_lending_check_status" type="object" string="Check status" icon="oi-refresh"
+                            invisible="not mfi_lending_client_id"/>
                     <button name="action_new_mfi_loan" type="object" string="New application" class="oe_highlight"
                             invisible="not id or mfi_blacklisted"
                             groups="mfi_loan.group_mfi_admin,mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_credit_manager,mfi_loan.group_mfi_loan_officer"/>
@@ -63,8 +65,20 @@
                         </button>
                     </div>
                     <widget name="web_ribbon" title="Blacklisted" bg_color="text-bg-danger" invisible="not mfi_blacklisted"/>
+                    <widget name="web_ribbon" title="Draft" bg_color="text-bg-secondary"
+                            invisible="mfi_blacklisted or mfi_lending_status != 'DRAFT'"/>
+                    <widget name="web_ribbon" title="Verifying" bg_color="text-bg-info"
+                            invisible="mfi_blacklisted or mfi_lending_status != 'VERIFYING'"/>
+                    <widget name="web_ribbon" title="Verified" bg_color="text-bg-success"
+                            invisible="mfi_blacklisted or mfi_lending_status != 'VERIFIED'"/>
+                    <widget name="web_ribbon" title="Active" bg_color="text-bg-success"
+                            invisible="mfi_blacklisted or mfi_lending_status != 'ACTIVE'"/>
+                    <widget name="web_ribbon" title="Held" bg_color="text-bg-warning"
+                            invisible="mfi_blacklisted or mfi_lending_status != 'HELD'"/>
+                    <widget name="web_ribbon" title="Lapsed" bg_color="text-bg-dark"
+                            invisible="mfi_blacklisted or mfi_lending_status != 'LAPSED'"/>
                     <widget name="web_ribbon" title="In lending service" bg_color="text-bg-info"
-                            invisible="mfi_blacklisted or mfi_lending_sync != 'in_backend'"/>
+                            invisible="mfi_blacklisted or mfi_lending_sync != 'in_backend' or mfi_lending_status not in (False, 'unknown')"/>
                     <field name="mfi_lending_client_id" invisible="1"/>
                     <field name="is_mfi_client" invisible="1"/>
                     <field name="is_company" invisible="1"/>
@@ -283,6 +297,14 @@
         <field name="priority">100</field>
         <field name="arch" type="xml">
             <list string="Clients" decoration-danger="mfi_blacklisted">
+                <header>
+                    <button name="action_mfi_lending_check_status" type="object" string="Check lending status"
+                            display="always"/>
+                </header>
+                <field name="mfi_lending_seen_state" optional="show" widget="badge"
+                       decoration-success="mfi_lending_seen_state in ('VERIFIED', 'ACTIVE')"
+                       decoration-info="mfi_lending_seen_state == 'VERIFYING'"
+                       decoration-warning="mfi_lending_seen_state in ('DRAFT', 'HELD')"/>
                 <field name="mfi_client_no"/>
                 <field name="name"/>
                 <field name="mfi_client_type" optional="show"/>

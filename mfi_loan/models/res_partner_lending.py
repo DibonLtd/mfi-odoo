@@ -150,6 +150,69 @@ class ResPartner(models.Model):
         except LendingError:
             partner.mfi_lending_status = "unknown"
 
+    # The last state seen by Check status or the scheduled job: for lists, filters and the
+    # chatter. The form always reads it live (mfi_lending_status).
+    mfi_lending_seen_state = fields.Selection(
+        [("DRAFT", "Draft"), ("VERIFYING", "Checks running"), ("VERIFIED", "Verified"), ("ACTIVE", "Active"),
+         ("HELD", "Under review"), ("LAPSED", "Lapsed")], "Lending status", readonly=True, copy=False, index=True,
+        help="As last read from the lending service (Check status, or the scheduled check).")
+    mfi_lending_seen_at = fields.Datetime("Status read at", readonly=True, copy=False)
+
+    def action_mfi_lending_check_status(self):
+        """Read each client's state in the lending service now; note changes in the chatter
+        (Verified, a correction asked, active in Kapu Core)."""
+        # A list header button: called on the selected records, or none (then: every open one).
+        clients = self or self.search(self._mfi_lending_open_domain(), limit=200)
+        changed = clients._mfi_lending_check()
+        message = self.env._("%(n)s clients checked; %(c)s changed.", n=len(clients), c=changed)
+        return {"type": "ir.actions.client", "tag": "display_notification",
+                "params": {"type": "success", "message": message,
+                           "next": {"type": "ir.actions.client", "tag": "soft_reload"}}}
+
+    @api.model
+    def _mfi_lending_open_domain(self):
+        return [("mfi_lending_client_id", "!=", False), "|", ("mfi_lending_seen_state", "=", False),
+                ("mfi_lending_seen_state", "not in", ("ACTIVE", "LAPSED"))]
+
+    def _mfi_lending_check(self):
+        """Returns how many changed. Never raises: a client that can't be read is skipped."""
+        labels = dict(self._fields["mfi_lending_seen_state"].selection)
+        client = LendingClient.for_request(self.env)
+        changed = 0
+        for partner in self.sudo().filtered("mfi_lending_client_id"):
+            try:
+                state = client.get_client(partner.mfi_lending_client_id).data.get("state")
+                fix = []
+                if state == "DRAFT":
+                    checks = client.get_verifications(partner.mfi_lending_client_id).data or {}
+                    fix = [c.get("field") for c in checks.get("checks") or [] if c.get("outcome") == "CORRECTION_NEEDED"]
+            except LendingError:
+                continue
+            if state not in labels:
+                continue
+            before = partner.mfi_lending_seen_state
+            partner.write({"mfi_lending_seen_state": state, "mfi_lending_seen_at": fields.Datetime.now()})
+            if state != before:
+                changed += 1
+                note = self.env._("Lending service: %s.", labels[state])
+                if state in ("VERIFIED", "ACTIVE"):
+                    note = self.env._("Verified by the lending service (%s).", labels[state])
+                if fix:
+                    from odoo.addons.mfi_lending_api.services.errors import field_label  # noqa: PLC0415
+                    note += " " + self.env._("To correct: %s.", ", ".join(field_label(self.env, f) for f in fix if f))
+                partner.message_post(body=note)
+        return changed
+
+    @api.model
+    def _cron_mfi_lending_check_status(self):
+        """Every 15 minutes, clients not yet active. Only with a service account: with token
+        exchange (production) each call is made as the signed-in person, and a job has none
+        (as the applications' refresh, D-011); staff use Check status instead."""
+        mode = self.env["ir.config_parameter"].sudo().get_str("mfi_lending_api.auth_mode") or "static"
+        if mode == "token_exchange":
+            return
+        self.search(self._mfi_lending_open_domain(), limit=200)._mfi_lending_check()
+
     mfi_lending_command_ids = fields.One2many(
         "mfi.lending.command", compute="_compute_mfi_lending_command_ids", string="Requests sent",
         help="What Odoo sent to the lending service for this client, values masked, newest first.")

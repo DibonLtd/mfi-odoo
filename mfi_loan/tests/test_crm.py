@@ -191,3 +191,14 @@ class TestOnboardFirst(LendingSetup):
         self.amani.invalidate_recordset(["mfi_lending_status"])
         self.assertEqual(self.amani.mfi_lending_status, "ACTIVE")
         self.assertEqual(self.amani.with_user(self.officer).action_new_mfi_loan()["res_model"], "mfi.loan")
+
+    def test_check_status_on_demand_and_by_the_scheduled_job(self):
+        self.amani.sudo().with_context(mfi_lending_sync=True).mfi_lending_client_id = LENDING_ID
+        self.stub(getClient="verifying")
+        self.amani.with_user(self.officer).action_mfi_lending_check_status()
+        self.assertEqual(self.amani.mfi_lending_seen_state, "VERIFYING")
+        self.stub(getClient="active")
+        self.env["res.partner"]._cron_mfi_lending_check_status()  # static mode: the job runs
+        self.assertEqual(self.amani.mfi_lending_seen_state, "ACTIVE")
+        self.assertTrue(self.amani.message_ids.filtered(lambda m: "Verified by the lending service" in (m.body or "")))
+        self.assertNotIn(self.amani, self.env["res.partner"].search(self.env["res.partner"]._mfi_lending_open_domain()))
