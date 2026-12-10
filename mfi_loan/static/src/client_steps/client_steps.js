@@ -40,11 +40,19 @@ const ACCEPTED_FILES = "image/jpeg,image/png,application/pdf";
 
 const states = new WeakMap();
 
+/** A client being onboarded: new, or saved but not yet in the lending service (its push
+ * failed, or it was left half way): the steps resume where it stands. */
+function onboarding(record) {
+    const data = record.data;
+    return record.isNew || (data.is_mfi_client && data.mfi_client_type !== "business" && !data.mfi_lending_client_id);
+}
+
 function stateOf(record) {
     if (!states.has(record)) {
+        const resume = onboarding(record);
         states.set(record, proxy({
-            active: record.isNew, // the steps are for a client being onboarded now
-            guided: record.isNew,
+            active: resume, // the steps are for a client being onboarded now
+            guided: resume,
             step: "identity",
             busy: false,
             error: null,
