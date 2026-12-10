@@ -19,7 +19,7 @@ Things people must decide or configure; none of them is code. The code still to 
 
   | Module | Version |
   |---|---|
-  | mfi_loan | 20.0.0.21.0 |
+  | mfi_loan | 20.0.0.22.0 |
   | mfi_lending_api | 20.0.0.8.0 |
   | auth_oidc | 20.0.1.4.0 |
   | auth_keycloak_users | 20.0.2.3.1 |
