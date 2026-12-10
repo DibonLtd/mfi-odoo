@@ -18,10 +18,9 @@ class TestRoanRoles(TransactionCase):
 
     def test_never_held_together_and_approver(self):
         ref = self.env.ref
-        self.assertIn(ref("roan_access_roles.role_ceo"), ref("roan_access_roles.role_super_admin").conflict_ids)
-        self.assertIn(ref("roan_access_roles.role_credit_manager"),
-                      ref("roan_access_roles.role_finance_cashier").conflict_ids)
-        self.assertEqual(len(ref("roan_access_roles.role_auditor").conflict_ids), 7)
+        # No role conflicts for now (10 Dec 2026): any roles may be held together
+        roles = self.env["keycloak.access.role"].search([("key", "in", ["super-admin", "ceo", "finance-cashier", "auditor"])])
+        self.assertFalse(roles.conflict_ids)
         self.assertEqual(self.env["ir.config_parameter"].sudo().get_int("auth_keycloak_users.approver_role_id"),
                          ref("roan_access_roles.role_ceo").id)
 

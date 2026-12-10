@@ -66,15 +66,7 @@
         <field name="implied_group_ids" eval="[(4, ref('mfi_loan.group_mfi_admin'))]"/>
         <field name="permission_keys"></field>
     </record>
-    <record id="role_super_admin" model="keycloak.access.role">
-        <field name="conflict_ids" eval="[(4, ref('role_ceo'))]"/>
-    </record>
-    <record id="role_finance_cashier" model="keycloak.access.role">
-        <field name="conflict_ids" eval="[(4, ref('role_credit_manager')), (4, ref('role_head_office')), (4, ref('role_ceo'))]"/>
-    </record>
-    <record id="role_auditor" model="keycloak.access.role">
-        <field name="conflict_ids" eval="[(4, ref('role_loan_officer')), (4, ref('role_credit_manager')), (4, ref('role_head_office')), (4, ref('role_ceo')), (4, ref('role_finance_cashier')), (4, ref('role_collections_officer')), (4, ref('role_super_admin'))]"/>
-    </record>
+    <!-- No role conflicts for now: anyone may hold any roles together (Roan, 10 Dec 2026). -->
     <!-- The CEO approves access changes (roan-capital.md §7, with four staff). -->
     <function model="ir.config_parameter" name="set_int"
               eval="('auth_keycloak_users.approver_role_id', ref('role_ceo'))"/>

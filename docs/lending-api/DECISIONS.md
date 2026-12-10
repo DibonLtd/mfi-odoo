@@ -552,15 +552,15 @@ Refines D-027's first two consequences. Nothing else in D-027 changes.
    | `loan-officer` | Loan Officer | `client.read`, `create`, `update`, `phone`, `documents`, `submit` | — |
    | `credit-manager` | Credit Manager | the same (it may originate) | `finance-cashier` |
    | `head-office` | Head Office | `client.read` | `finance-cashier` |
-   | `ceo` | Chief Executive Officer | `client.read` | `finance-cashier`, `super-admin` |
+   | `ceo` | Chief Executive Officer | `client.read` | `finance-cashier` |
    | `finance-cashier` | Finance / Cashier | `client.read` | `credit-manager`, `head-office`, `ceo` |
    | `collections-officer` | Collections Officer | `client.read` | — |
    | `auditor` | Auditor | `client.read` | every other role |
-   | `super-admin` | Super Admin | none | `ceo` |
+   | `super-admin` | Super Admin | none | none |
 
    The conflicts come from the same section's "never folded":
    - Whoever prepares a payout never approved the loan, so `finance-cashier` is never held with a loan approver.
-   - The user administrator never grants roles. The CEO approves them, so `super-admin` is never held with `ceo`.
+   - The user administrator may also be the CEO (Roan, 10 December 2026; before, `super-admin` was never held with `ceo`). The CEO still approves role changes, and approving one's own request stays refused.
    - The auditor is outside the staff and changes nothing, so it is held alone.
 
    `client.reveal` is in no role until step-up exists (lending plan question 3). The lending permissions attach the first time they are loaded from Keycloak (`permission_keys`). From then on, each role's own list is the only one.
@@ -578,7 +578,7 @@ Refines D-027's first two consequences. Nothing else in D-027 changes.
 
 - **When the approval engine exists,** `action_submit` files an `access.role.change` there instead, and the engine's approval calls `_apply`. The requests, their effective dates and the guard stay. The engine's nightly comparison then has an approval behind every mapping Odoo made.
 - **Changes to the role definitions** (a role's groups or permissions, HB-12) are not yet requests. They are logged in Odoo, and only Settings administrators can make them. The approval engine's rule 11 covers them later.
-- **With three or four staff,** one person holds several roles (§7, FS-982). The conflicts above still apply. The approval engine's own rule against deciding one's own request is the one this follows now.
+- **With three or four staff,** one person holds several roles (§7, FS-982). The conflicts above are switched off for now (Roan, 10 Dec 2026): any roles may be held together; the "Never held with" field stays, so they can be set again under Access roles. The approval engine's own rule against deciding one's own request is the one this follows now.
 
 ## D-029 · The lending service's Keycloak client is `lending`, no longer `lending-service`
 
