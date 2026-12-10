@@ -100,6 +100,11 @@ class MfiProduct(models.Model):
             "term": {"allowed": [{"length": days, "unit": "DAY"} for days in sorted(set(TERMS.values()))]},
             "repaymentFrequency": {"allowed": ["DAILY"]},
             "interestRate": {"percent": f"{self.daily_rate * 100:g}", "per": "DAY"},
+            "defaultInterest": {"rate": {"percent": f"{self.penalty_rate * 100:g}", "per": "DAY"}},
+            # Usual values for the required terms; staff change them on the draft before submitting.
+            "defaultPeriod": {"daysPastDue": 30},
+            "holidayRule": "NEXT_WORKING_DAY",
+            "roundingDecimals": 2,
         }
         result = Products(self.env).new_version(product_name=self.name, terms=terms)
         if not result.get("ok"):

@@ -107,12 +107,12 @@
                         <!-- The commercial core, as fields -->
                         <fieldset t-if="this.state.tab === 'terms'" t-att-disabled="!this.can('update')" class="row g-3">
                             <div class="col-md-3"><label class="form-label small">Minimum amount (KES)</label>
-                                <input type="number" class="form-control" t-att-value="this.value('amountLimits.min.amount')" t-on-change="(ev) => this.edit('amountLimits.min', ev, 'money')"/>
+                                <input type="number" class="form-control" t-att-class="{ 'is-invalid': this.bad('amountLimits.min.amount') }" t-att-value="this.value('amountLimits.min.amount')" t-on-change="(ev) => this.edit('amountLimits.min', ev, 'money')"/>
                                 <t t-call="mfi_loan.LendingProductFindings"><t t-set="prefix" t-value="'amountLimits'"/></t></div>
                             <div class="col-md-3"><label class="form-label small">Maximum amount (KES)</label>
-                                <input type="number" class="form-control" t-att-value="this.value('amountLimits.max.amount')" t-on-change="(ev) => this.edit('amountLimits.max', ev, 'money')"/></div>
+                                <input type="number" class="form-control" t-att-class="{ 'is-invalid': this.bad('amountLimits.max.amount') }" t-att-value="this.value('amountLimits.max.amount')" t-on-change="(ev) => this.edit('amountLimits.max', ev, 'money')"/></div>
                             <div class="col-md-6"><label class="form-label small">Terms offered (e.g. 30 DAY, 2 MONTH)</label>
-                                <input class="form-control" t-att-value="this.termsText" t-on-change="(ev) => this.editTerms(ev)"/>
+                                <input class="form-control" t-att-class="{ 'is-invalid': this.bad('term.allowed') }" t-att-value="this.termsText" t-on-change="(ev) => this.editTerms(ev)"/>
                                 <t t-call="mfi_loan.LendingProductFindings"><t t-set="prefix" t-value="'term'"/></t></div>
                             <div class="col-md-6"><label class="form-label small d-block">Repayment frequency</label>
                                 <div t-foreach="this.frequencies" t-as="f" t-key="f" class="form-check form-check-inline">
@@ -121,56 +121,56 @@
                                 </div>
                                 <t t-call="mfi_loan.LendingProductFindings"><t t-set="prefix" t-value="'repaymentFrequency'"/></t></div>
                             <div class="col-md-3"><label class="form-label small">Interest rate (%)</label>
-                                <input class="form-control" t-att-value="this.value('interestRate.percent')" t-on-change="(ev) => this.edit('interestRate.percent', ev)"/>
+                                <input class="form-control" t-att-class="{ 'is-invalid': this.bad('interestRate.percent') }" t-att-value="this.value('interestRate.percent')" t-on-change="(ev) => this.edit('interestRate.percent', ev)"/>
                                 <t t-call="mfi_loan.LendingProductFindings"><t t-set="prefix" t-value="'interestRate'"/></t></div>
                             <div class="col-md-3"><label class="form-label small">Per</label>
-                                <select class="form-select" t-on-change="(ev) => this.edit('interestRate.per', ev)">
+                                <select class="form-select" t-att-class="{ 'is-invalid': this.bad('interestRate.per') }" t-on-change="(ev) => this.edit('interestRate.per', ev)">
                                     <option value=""/>
                                     <option t-foreach="this.periods" t-as="p" t-key="p" t-att-value="p" t-att-selected="this.value('interestRate.per') === p" t-out="p"/>
                                 </select></div>
                             <div class="col-md-4"><label class="form-label small">Interest method</label>
-                                <select class="form-select" t-on-change="(ev) => this.edit('interestMethod', ev)">
+                                <select class="form-select" t-att-class="{ 'is-invalid': this.bad('interestMethod') }" t-on-change="(ev) => this.edit('interestMethod', ev)">
                                     <option value=""/>
                                     <option t-foreach="['FLAT', 'REDUCING_EQUAL_INSTALMENTS', 'REDUCING_EQUAL_PRINCIPAL']" t-as="m" t-key="m" t-att-value="m" t-att-selected="this.value('interestMethod') === m" t-out="m"/>
                                 </select></div>
                             <div class="col-md-4"><label class="form-label small">Rate type</label>
-                                <select class="form-select" t-on-change="(ev) => this.edit('rateType', ev)">
+                                <select class="form-select" t-att-class="{ 'is-invalid': this.bad('rateType') }" t-on-change="(ev) => this.edit('rateType', ev)">
                                     <option value=""/>
                                     <option t-foreach="['FIXED', 'VARIABLE']" t-as="m" t-key="m" t-att-value="m" t-att-selected="this.value('rateType') === m" t-out="m"/>
                                 </select></div>
                             <div class="col-md-4"><label class="form-label small">Interest basis</label>
-                                <select class="form-select" t-on-change="(ev) => this.edit('interestBasis', ev)">
+                                <select class="form-select" t-att-class="{ 'is-invalid': this.bad('interestBasis') }" t-on-change="(ev) => this.edit('interestBasis', ev)">
                                     <option value=""/>
                                     <option t-foreach="['ACTUAL_365', 'THIRTY_360']" t-as="m" t-key="m" t-att-value="m" t-att-selected="this.value('interestBasis') === m" t-out="m"/>
                                 </select></div>
                             <div class="col-md-3"><label class="form-label small">Excise duty on fees (%)</label>
-                                <input class="form-control" t-att-value="this.value('exciseDutyPercent')" t-on-change="(ev) => this.edit('exciseDutyPercent', ev)"/></div>
+                                <input class="form-control" t-att-class="{ 'is-invalid': this.bad('exciseDutyPercent') }" t-att-value="this.value('exciseDutyPercent')" t-on-change="(ev) => this.edit('exciseDutyPercent', ev)"/></div>
                             <div class="col-md-3"><label class="form-label small">Grace (days)</label>
-                                <input type="number" class="form-control" t-att-value="this.value('grace.days')" t-on-change="(ev) => this.edit('grace.days', ev, 'int')"/></div>
+                                <input type="number" class="form-control" t-att-class="{ 'is-invalid': this.bad('grace.days') }" t-att-value="this.value('grace.days')" t-on-change="(ev) => this.edit('grace.days', ev, 'int')"/></div>
                             <div class="col-md-3"><label class="form-label small">Default interest (%)</label>
-                                <input class="form-control" t-att-value="this.value('defaultInterest.rate.percent')" t-on-change="(ev) => this.edit('defaultInterest.rate.percent', ev)"/>
+                                <input class="form-control" t-att-class="{ 'is-invalid': this.bad('defaultInterest.rate.percent') }" t-att-value="this.value('defaultInterest.rate.percent')" t-on-change="(ev) => this.edit('defaultInterest.rate.percent', ev)"/>
                                 <t t-call="mfi_loan.LendingProductFindings"><t t-set="prefix" t-value="'defaultInterest'"/></t></div>
                             <div class="col-md-3"><label class="form-label small">Default interest per</label>
-                                <select class="form-select" t-on-change="(ev) => this.edit('defaultInterest.rate.per', ev)">
+                                <select class="form-select" t-att-class="{ 'is-invalid': this.bad('defaultInterest.rate.per') }" t-on-change="(ev) => this.edit('defaultInterest.rate.per', ev)">
                                     <option value=""/>
                                     <option t-foreach="this.periods" t-as="p" t-key="p" t-att-value="p" t-att-selected="this.value('defaultInterest.rate.per') === p" t-out="p"/>
                                 </select></div>
                             <div class="col-md-3"><label class="form-label small">… from day past due</label>
-                                <input type="number" class="form-control" t-att-value="this.value('defaultInterest.fromDayPastDue')" t-on-change="(ev) => this.edit('defaultInterest.fromDayPastDue', ev, 'int')"/></div>
+                                <input type="number" class="form-control" t-att-class="{ 'is-invalid': this.bad('defaultInterest.fromDayPastDue') }" t-att-value="this.value('defaultInterest.fromDayPastDue')" t-on-change="(ev) => this.edit('defaultInterest.fromDayPastDue', ev, 'int')"/></div>
                             <div class="col-md-3"><label class="form-label small">Non-performing after (days past due)</label>
-                                <input type="number" class="form-control" t-att-value="this.value('defaultPeriod.daysPastDue')" t-on-change="(ev) => this.edit('defaultPeriod.daysPastDue', ev, 'int')"/>
+                                <input type="number" class="form-control" t-att-class="{ 'is-invalid': this.bad('defaultPeriod.daysPastDue') }" t-att-value="this.value('defaultPeriod.daysPastDue')" t-on-change="(ev) => this.edit('defaultPeriod.daysPastDue', ev, 'int')"/>
                                 <t t-call="mfi_loan.LendingProductFindings"><t t-set="prefix" t-value="'defaultPeriod'"/></t></div>
                             <div class="col-md-3"><label class="form-label small">Due date on a Sunday or holiday</label>
-                                <select class="form-select" t-on-change="(ev) => this.edit('holidayRule', ev)">
+                                <select class="form-select" t-att-class="{ 'is-invalid': this.bad('holidayRule') }" t-on-change="(ev) => this.edit('holidayRule', ev)">
                                     <option value=""/>
                                     <option t-foreach="['NEXT_WORKING_DAY', 'PREVIOUS_WORKING_DAY', 'NONE']" t-as="m" t-key="m" t-att-value="m" t-att-selected="this.value('holidayRule') === m" t-out="m"/>
                                 </select>
                                 <t t-call="mfi_loan.LendingProductFindings"><t t-set="prefix" t-value="'holidayRule'"/></t></div>
                             <div class="col-md-3"><label class="form-label small">Rounding (decimals, 0–6)</label>
-                                <input type="number" min="0" max="6" class="form-control" t-att-value="this.value('roundingDecimals')" t-on-change="(ev) => this.edit('roundingDecimals', ev, 'int')"/>
+                                <input type="number" min="0" max="6" class="form-control" t-att-class="{ 'is-invalid': this.bad('roundingDecimals') }" t-att-value="this.value('roundingDecimals')" t-on-change="(ev) => this.edit('roundingDecimals', ev, 'int')"/>
                                 <t t-call="mfi_loan.LendingProductFindings"><t t-set="prefix" t-value="'roundingDecimals'"/></t></div>
                             <div class="col-md-3"><label class="form-label small">Loans at once</label>
-                                <input type="number" class="form-control" t-att-value="this.value('loansAtOnce')" t-on-change="(ev) => this.edit('loansAtOnce', ev, 'int')"/></div>
+                                <input type="number" class="form-control" t-att-class="{ 'is-invalid': this.bad('loansAtOnce') }" t-att-value="this.value('loansAtOnce')" t-on-change="(ev) => this.edit('loansAtOnce', ev, 'int')"/></div>
                             <div class="col-md-9"><label class="form-label small">Purposes (comma separated)</label>
                                 <input class="form-control" t-att-value="this.purposesText" t-on-change="(ev) => this.editPurposes(ev)"/></div>
 
@@ -188,7 +188,7 @@
                                             <td><select class="form-select form-select-sm" t-on-change="(ev) => this.editFee(fee_index, 'taken', ev)">
                                                 <option t-foreach="['UPFRONT', 'DEDUCTED_AT_DISBURSEMENT', 'IN_SCHEDULE']" t-as="m" t-key="m" t-att-value="m" t-att-selected="fee.taken === m" t-out="m"/>
                                             </select></td>
-                                            <td t-foreach="['payer', 'receiver']" t-as="side" t-key="side"><select class="form-select form-select-sm" t-on-change="(ev) => this.editFee(fee_index, side, ev)">
+                                            <td t-foreach="['payer', 'receiver']" t-as="side" t-key="side"><select class="form-select form-select-sm" t-att-class="{ 'is-invalid': !fee[side] }" t-on-change="(ev) => this.editFee(fee_index, side, ev)">
                                                 <option value=""/>
                                                 <option t-foreach="this.parties" t-as="m" t-key="m" t-att-value="m" t-att-selected="fee[side] === m" t-out="m"/>
                                             </select></td>

@@ -45,7 +45,7 @@ REFUSAL_MESSAGES = {
     "code_too_soon": _lt("Wait a moment before sending another code."),
     "too_many_codes": _lt("No more codes can be sent to this client today. Try again on the next working day."),
     "outside_working_hours": _lt("Codes are sent and checked from 08:00 to 20:00, Monday to Saturday, not on public holidays."),
-    "dependency_unavailable": _lt("A service the lending service relies on (identity, messaging or Kapu Core) did not answer. Nothing was done: try again shortly."),
+    "dependency_unavailable": _lt("A service the lending service relies on (identity, messaging, approvals or Kapu Core) did not answer. Nothing was done: try again shortly."),
     # Products and applications, contract draft.9
     "client_not_active": _lt("The client is not active in the lending service yet: finish onboarding first."),
     "application_already_open": _lt("This client already has an application open. Continue that one."),
@@ -165,7 +165,7 @@ class LendingRefusal(LendingError):
 
     def message(self, env):
         text = env._(REFUSAL_MESSAGES.get(self.code, UNKNOWN_REFUSAL))
-        if self.detail and (self.code in ("not_eligible", "core_refused") or self.code not in REFUSAL_MESSAGES):
+        if self.detail and (self.code in ("not_eligible", "core_refused", "dependency_unavailable") or self.code not in REFUSAL_MESSAGES):
             # The approval engine gives the rule that bars the person here, by design; and for a
             # reason Odoo doesn't know yet, the service's own explanation is better than none.
             text = f"{text} {self.detail}"

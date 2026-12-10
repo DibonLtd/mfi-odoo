@@ -31,6 +31,12 @@ export function rate(value) {
     return value && value.percent ? `${value.percent}% / ${String(value.per || "").toLowerCase()}` : "";
 }
 
+// Terms validate always asks for (contract ProductTerms "Required", and FS-1233 periods).
+const REQUIRED = [
+    "amountLimits.min.amount", "amountLimits.max.amount", "term.allowed", "interestRate.percent", "interestRate.per",
+    "defaultPeriod.daysPastDue", "holidayRule", "roundingDecimals",
+];
+
 function get(object, path) {
     return path.split(".").reduce((node, key) => (node == null ? undefined : node[key]), object);
 }
@@ -128,6 +134,9 @@ export class MfiLendingProduct extends Component {
             this.state.terms = JSON.parse(JSON.stringify(result.version.terms || {}));
             this.state.termsJson = JSON.stringify(this.state.terms, null, 2);
             this.state.dirty = false;
+            if (result.version.actions?.includes("update")) {
+                this.fillDefaults();
+            }
             this.state.findings = null;
             this.state.preview = null;
             this.state.kid = null;
@@ -245,6 +254,47 @@ export class MfiLendingProduct extends Component {
             this.state.jsonError = _t("Not valid JSON yet.");
         }
         this.state.dirty = true;
+    }
+
+    /** A draft's empty required terms start from usual values, editable before saving. */
+    fillDefaults() {
+        const terms = this.state.terms;
+        const empty = (path) => get(terms, path) == null || get(terms, path) === "";
+        const defaults = {
+            "holidayRule": "NEXT_WORKING_DAY",
+            "roundingDecimals": 2,
+            "defaultPeriod.daysPastDue": 30,
+        };
+        if (get(terms, "defaultInterest.rate.percent")) {
+            defaults["defaultInterest.rate.per"] = get(terms, "interestRate.per") || "DAY";
+        }
+        let filled = false;
+        for (const [path, value] of Object.entries(defaults)) {
+            if (empty(path)) {
+                set(terms, path, value);
+                filled = true;
+            }
+        }
+        for (const fee of terms.fees || []) {
+            if (!fee.payer) { fee.payer = "BORROWER"; filled = true; }
+            if (!fee.receiver) { fee.receiver = "INSTITUTION"; filled = true; }
+        }
+        if (filled) {
+            this.touched();  // Save turns active: the defaults are kept only once saved
+        }
+    }
+
+    /** Red when the contract requires the term and it is empty, or Validate found an error on it. */
+    bad(path) {
+        const empty = (v) => v == null || v === "" || (Array.isArray(v) && !v.length);
+        if (REQUIRED.includes(path) && empty(get(this.state.terms, path))) {
+            return true;
+        }
+        if (path === "defaultInterest.rate.per" && get(this.state.terms, "defaultInterest.rate.percent")
+            && empty(get(this.state.terms, path))) {
+            return true;  // a rate always names its period (FS-1233)
+        }
+        return (this.state.findings || []).some((f) => f.severity === "ERROR" && f.field === path);
     }
 
     findingsFor(prefix) {
