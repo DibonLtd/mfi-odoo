@@ -301,7 +301,8 @@ class ResUsers(models.Model):
     def _guard_access_role_change(self, before):
         """With approval on, a person's access roles change only through an approved
         request (keycloak.access.request); ``before`` is {user id: role groups held}."""
-        if self.env.context.get("keycloak_access_approved") or not self.env["ir.config_parameter"].sudo().get_bool(
+        if not self.env.registry.ready or self.env.context.get("keycloak_access_approved") \
+                or not self.env["ir.config_parameter"].sudo().get_bool(
                 "auth_keycloak_users.approval_required"):
             return
         for user in self:
@@ -311,7 +312,10 @@ class ResUsers(models.Model):
                     user.name))
 
     def _check_access_role_conflicts(self):
-        """HB-11: refuse one person two roles that are never held together."""
+        """HB-11: refuse one person two roles that are never held together. Not while modules
+        load: an upgrade must never fail on people's existing roles (fix them in the app)."""
+        if not self.env.registry.ready:
+            return
         roles = self.env["keycloak.access.role"].sudo().search([("conflict_ids", "!=", False)])
         for user in self.sudo():
             held = user._held_access_roles()
