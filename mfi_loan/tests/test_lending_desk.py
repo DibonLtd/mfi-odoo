@@ -197,7 +197,7 @@ class TestLendingInOdooModels(LendingSetup):
 
     def test_loan_type_starts_a_lending_product(self):
         transport = self.stub()
-        loan_type = self.env["mfi.product"].create({"name": "Kilimo", "category": "chattels", "daily_rate": 0.009})
+        loan_type = self.env["mfi.product"].create({"name": "Kilimo", "daily_rate": 0.009})
         action = loan_type.with_user(self.cm1).action_mfi_lending_create()
         self.assertEqual(action["tag"], "mfi_loan.lending_product")
         self.assertTrue(loan_type.mfi_lending_product_id)

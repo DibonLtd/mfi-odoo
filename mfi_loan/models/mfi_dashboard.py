@@ -298,17 +298,15 @@ class MfiDashboard(models.TransientModel):
         """What the How it works page shows, read live so it matches this database:
         loans in each state, the loan types and the fee table."""
         from .mfi_loan import STATES
-        from .mfi_product import CATEGORIES
 
         Loan = self.env["mfi.loan"]
         counts = {state: count for state, count in Loan._read_group([], ["state"], ["__count"])}
-        categories = dict(CATEGORIES)
         company = self.env.company
         products = [{
             "id": p.id,
             "name": p.name,
             "category": p.category,
-            "category_label": categories.get(p.category, ""),
+            "category_label": p.category_id.name or "",
             "rate": p.daily_rate,
             "penalty": p.penalty_rate,
             "min_days": p.min_interest_days,

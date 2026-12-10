@@ -61,3 +61,5 @@ access_mfi_lending_withdraw,mfi.lending.withdraw,mfi.lending.withdraw,mfi_loan.g
 access_mfi_lending_signed_copy,mfi.lending.signed.copy,mfi.lending.signed.copy,mfi_loan.group_mfi_user,crud,
 mfi_loan_comp_rule,Loans: own companies,mfi.loan,,crud,"[('company_id', 'in', company_ids)]"
 access_mfi_lending_command_mfi_admin,mfi.lending.command microfinance admin,mfi.lending.command,mfi_loan.group_mfi_admin,r,
+access_mfi_loan_category_user,mfi.loan.category user,mfi.loan.category,mfi_loan.group_mfi_user,r,
+access_mfi_loan_category_admin,mfi.loan.category admin,mfi.loan.category,mfi_loan.group_mfi_admin,crud,

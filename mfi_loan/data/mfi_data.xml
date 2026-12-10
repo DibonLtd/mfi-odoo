@@ -18,17 +18,17 @@
         <!-- Products, from the Roan Capital portal's settings -->
         <record id="product_chattels" model="mfi.product">
             <field name="name">Chattels Mortgage Loan</field>
-            <field name="category">chattels</field>
+            <field name="category_id" ref="loan_category_chattels"/>
             <field name="sequence">10</field>
         </record>
         <record id="product_logbook" model="mfi.product">
             <field name="name">Logbook Loan</field>
-            <field name="category">logbook</field>
+            <field name="category_id" ref="loan_category_logbook"/>
             <field name="sequence">20</field>
         </record>
         <record id="product_title_deed" model="mfi.product">
             <field name="name">Title Deed Loan</field>
-            <field name="category">title_deed</field>
+            <field name="category_id" ref="loan_category_title_deed"/>
             <field name="sequence">30</field>
         </record>
 

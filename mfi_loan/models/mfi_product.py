@@ -6,6 +6,24 @@ CATEGORIES = [
     ("logbook", "Logbook (vehicle)"),
     ("title_deed", "Title deed (land)"),
 ]
+# What secures a loan category: drives the collateral details and documents a loan asks for.
+SECURITIES = CATEGORIES + [("none", "No collateral details")]
+
+
+class MfiLoanCategory(models.Model):
+    _name = "mfi.loan.category"
+    _description = "Loan category"
+    _order = "sequence, id"
+
+    name = fields.Char(required=True, translate=True)
+    sequence = fields.Integer(default=10)
+    active = fields.Boolean(default=True)
+    security = fields.Selection(
+        SECURITIES, required=True, default="none",
+        help="What secures loans of this category: chattels, a vehicle's logbook or a land title deed "
+        "ask for their details and documents on the loan; the others ask none.")
+
+    _name_unique = models.Constraint("unique(name)", "A loan category with this name already exists.")
 
 
 class MfiProduct(models.Model):
@@ -16,7 +34,10 @@ class MfiProduct(models.Model):
     name = fields.Char(required=True)
     sequence = fields.Integer(default=10)
     active = fields.Boolean(default=True)
-    category = fields.Selection(CATEGORIES, required=True)
+    category_id = fields.Many2one("mfi.loan.category", "Loan category", required=True, ondelete="restrict",
+                                  default=lambda self: self.env.ref("mfi_loan.loan_category_chattels",
+                                                                    raise_if_not_found=False))
+    category = fields.Selection(related="category_id.security", store=True, string="Security")
     daily_rate = fields.Float(
         digits=(6, 4), required=True, default=0.01,
         help="Interest per day as a fraction of the principal: 0.01 is 1% a day. "

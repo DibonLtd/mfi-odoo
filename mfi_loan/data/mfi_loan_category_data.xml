@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Loan categories, prepopulated: staff add their own under Configuration > Loan categories. -->
+    <data noupdate="1">
+        <record id="loan_category_chattels" model="mfi.loan.category">
+            <field name="name">Chattels</field>
+            <field name="security">chattels</field>
+            <field name="sequence">10</field>
+        </record>
+        <record id="loan_category_logbook" model="mfi.loan.category">
+            <field name="name">Vehicles</field>
+            <field name="security">logbook</field>
+            <field name="sequence">20</field>
+        </record>
+        <record id="loan_category_title_deed" model="mfi.loan.category">
+            <field name="name">Land</field>
+            <field name="security">title_deed</field>
+            <field name="sequence">30</field>
+        </record>
+        <record id="loan_category_deposits" model="mfi.loan.category">
+            <field name="name">Deposits</field>
+            <field name="security">none</field>
+            <field name="sequence">40</field>
+        </record>
+        <record id="loan_category_goods_finance" model="mfi.loan.category">
+            <field name="name">Goods Finance</field>
+            <field name="security">none</field>
+            <field name="sequence">50</field>
+        </record>
+        <record id="loan_category_receivables" model="mfi.loan.category">
+            <field name="name">Receivables</field>
+            <field name="security">none</field>
+            <field name="sequence">60</field>
+        </record>
+        <record id="loan_category_salary" model="mfi.loan.category">
+            <field name="name">Salary</field>
+            <field name="security">none</field>
+            <field name="sequence">70</field>
+        </record>
+    </data>
+</odoo>

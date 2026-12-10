@@ -7,7 +7,7 @@
             <list string="Loan types" editable="bottom">
                 <field name="sequence" widget="handle"/>
                 <field name="name"/>
-                <field name="category"/>
+                <field name="category_id" options="{'no_quick_create': True}"/>
                 <field name="daily_rate"/>
                 <field name="penalty_rate"/>
                 <field name="min_interest_days"/>
@@ -16,6 +16,26 @@
                 <field name="active" widget="boolean_toggle"/>
             </list>
         </field>
+    </record>
+
+    <record id="mfi_loan_category_view_list" model="ir.ui.view">
+        <field name="name">mfi.loan.category.list</field>
+        <field name="model">mfi.loan.category</field>
+        <field name="arch" type="xml">
+            <list string="Loan categories" editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="security"/>
+                <field name="active" widget="boolean_toggle"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_mfi_loan_category" model="ir.actions.act_window">
+        <field name="name">Loan categories</field>
+        <field name="res_model">mfi.loan.category</field>
+        <field name="view_mode">list</field>
+        <field name="context">{'active_test': False}</field>
     </record>
 
     <record id="action_mfi_product" model="ir.actions.act_window">

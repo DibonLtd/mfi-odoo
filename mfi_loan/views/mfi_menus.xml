@@ -58,6 +58,7 @@
     <menuitem id="menu_mfi_settings" name="Settings" parent="menu_mfi_config" action="action_mfi_settings" sequence="5"
               groups="base.group_system"/>
     <menuitem id="menu_mfi_products" name="Loan types" parent="menu_mfi_config" action="action_mfi_product" sequence="10"/>
+    <menuitem id="menu_mfi_loan_categories" name="Loan categories" parent="menu_mfi_config" action="action_mfi_loan_category" sequence="11"/>
     <menuitem id="menu_mfi_fees" name="Fees" parent="menu_mfi_config" action="action_mfi_fee" sequence="20"/>
     <menuitem id="menu_mfi_guides" name="Page guides" parent="menu_mfi_config" action="action_mfi_guide" sequence="25"/>
     <menuitem id="menu_mfi_users" name="Users &amp; roles" parent="menu_mfi_config" action="base.action_res_users"

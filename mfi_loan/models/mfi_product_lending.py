@@ -80,7 +80,7 @@ class MfiProduct(models.Model):
             if loan_type:
                 linked += 1
             else:
-                loan_type = self.sudo().create({"name": summary["name"], "category": "chattels"})
+                loan_type = self.sudo().create({"name": summary["name"]})
                 added += 1
             loan_type._note_summary(summary)
         return {"type": "ir.actions.client", "tag": "display_notification", "params": {
