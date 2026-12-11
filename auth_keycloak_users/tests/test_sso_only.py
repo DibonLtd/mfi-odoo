@@ -63,13 +63,34 @@ class TestSsoOnly(HttpCase):
     def test_login_page_shows_only_keycloak(self):
         self._sso_only()
         self.env["ir.config_parameter"].sudo().set_int(PREFIX + "provider_id", self.provider.id)
-        page = self.url_open("/web/login").text
+        # Where Odoo's page still shows (an error to read), it holds the Keycloak button alone.
+        page = self.url_open("/web/login?oauth_error=2").text
         self.assertIn("Sign in with Keycloak", page)
         for hidden in ('name="login"', 'name="password"', "/web/signup", "/web/reset_password",
                        "Sign in with Odoo.com", "passkey_login_link"):
             self.assertNotIn(hidden, page)
         full = self.url_open("/web/login?login_form=1").text  # the administrators' way in
         self.assertIn('name="password"', full)
+
+    def test_login_goes_straight_to_keycloak(self):
+        """No page with one button: /web/login goes to Keycloak's sign-in page, with the PKCE and nonce
+        of this attempt and the page asked for. Off, or for the administrators' way in, Odoo's page."""
+        self.env["ir.config_parameter"].sudo().set_int(PREFIX + "provider_id", self.provider.id)
+        response = self.url_open("/web/login", allow_redirects=False)
+        self.assertEqual(response.status_code, 200)  # Keycloak sign-in only off: Odoo's page, as before
+        self._sso_only()
+        response = self.url_open("/web/login?redirect=/odoo/action-mfi", allow_redirects=False)
+        self.assertEqual(response.status_code, 303)
+        location = urlsplit(response.headers["Location"])
+        self.assertEqual(f"{location.scheme}://{location.netloc}{location.path}",
+                         "https://sso.example.invalid/realms/staff/protocol/openid-connect/auth")
+        query = dict(parse_qsl(location.query))
+        self.assertEqual(query["client_id"], "odoo")
+        self.assertEqual(query["code_challenge_method"], "S256")
+        self.assertTrue(query["nonce"])
+        self.assertIn("action-mfi", query["state"])  # auth_oauth keeps it, URL-quoted, in the state
+        for stays in ("/web/login?login_form=1", "/web/login?oauth_error=2"):
+            self.assertEqual(self.url_open(stays, allow_redirects=False).status_code, 200, stays)
 
 
 @tagged("post_install", "-at_install")
