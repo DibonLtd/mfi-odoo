@@ -112,6 +112,35 @@ class TestKeycloakSignOut(HttpCase):
         query = dict(parse_qsl(urlsplit(response.headers["Location"]).query))
         self.assertTrue(query["post_logout_redirect_uri"].endswith("/web/login"))
 
+    def test_sign_out_from_odoo_20_menu_reaches_keycloak(self):
+        """Odoo 20's Log out is a fetch() that follows redirects and then moves the page. A cross-site
+        redirect to Keycloak fails that fetch (no CORS), so the fetch must end on Odoo's own page, and the
+        page's own navigation go on to Keycloak's end-session address."""
+        session = self.authenticate("staff-sso", PASSWORD)
+        session[keys.PROVIDER] = self.provider.id
+        session[keys.ID_TOKEN] = "the.id.token"
+        session_store().save(session)
+        fetch = {"Sec-Fetch-Mode": "same-origin"}
+        navigate = {"Sec-Fetch-Mode": "navigate"}
+        response = self.url_open("/web/session/logout", data={"csrf_token": self.csrf_token()},
+                                 headers=fetch, allow_redirects=False)
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(urlsplit(response.headers["Location"]).path, "/auth_keycloak_users/signed_out")
+        # The fetch follows it and ends there, on Odoo's own page: no redirect to another site.
+        response = self.url_open("/auth_keycloak_users/signed_out", headers=fetch, allow_redirects=False)
+        self.assertEqual(response.status_code, 204)
+        # The page then goes there itself, and on to Keycloak, with the ID token as the hint.
+        response = self.url_open("/auth_keycloak_users/signed_out", headers=navigate, allow_redirects=False)
+        self.assertEqual(response.status_code, 303)
+        location = urlsplit(response.headers["Location"])
+        self.assertEqual(f"{location.scheme}://{location.netloc}{location.path}",
+                         "https://sso.example.invalid/realms/staff/protocol/openid-connect/logout")
+        self.assertEqual(dict(parse_qsl(location.query))["id_token_hint"], "the.id.token")
+        # The address is used once: coming back lands on Odoo's login page.
+        response = self.url_open("/auth_keycloak_users/signed_out", headers=navigate, allow_redirects=False)
+        self.assertEqual(response.status_code, 303)
+        self.assertIn("/web/login", response.headers["Location"])
+
     def test_password_session_signs_out_as_before(self):
         self.authenticate("admin", "admin")
         response = self.url_open("/web/session/logout", data={"csrf_token": self.csrf_token()},
