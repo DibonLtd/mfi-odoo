@@ -297,8 +297,11 @@ def _refusal(response):
     detail = (body.get("errorMessage") or body.get("error_description") or body.get("error")
               if isinstance(body, dict) else None)
     if response.status_code == 401:
-        return ("Keycloak's admin API refused the admin client's token. The token must carry the admin API's "
-                "audience: check the admin client in Settings and, if the realm uses one, its Token scope.")
+        # Keycloak 26.8.2 and later (CVE-2026-19688): the admin API takes only tokens carrying the built-in
+        # client scope kc-admin-api and the audience it adds, whatever roles the admin client holds.
+        return ("Keycloak's admin API refused the admin client's token. From Keycloak 26.8.2 the token must carry "
+                "the built-in client scope kc-admin-api: add it to the admin client in Keycloak (Client scopes, "
+                "Default), or as Optional and enter kc-admin-api as its Token scope in Settings.")
     if response.status_code == 403:
         return "Keycloak refused: the admin client needs the realm-management role manage-users."
     return f"Keycloak answered {response.status_code}" + (f": {detail}" if detail else ".")
