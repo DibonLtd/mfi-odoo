@@ -94,6 +94,7 @@ Tick **Role changes need a second person's approval** in **Settings → Users**,
 
   **If Odoo sends an address Keycloak doesn't know, Keycloak refuses the whole sign-out**: it shows "Invalid redirect uri", and the Keycloak session stays. That's why the return is off until you say it's registered.
 - **People already signed in before this version** have no ID token in their session. Keycloak asks them "Do you want to log out?" once.
+- **How it works in Odoo 20.** The user menu's **Log out** sends a background request (a `fetch`) and only moves the page once it ends. A redirect straight to Keycloak fails that request, because Keycloak's sign-out page is another site and allows no such calls: the click did nothing and the Keycloak session stayed. So the request now ends on Odoo's own page, `/auth_keycloak_users/signed_out`, and the browser then goes there itself and on to Keycloak. The Keycloak address, with the ID token, waits in the signed-out session, never in a URL.
 
 ## Keycloak, before switching on
 
@@ -101,7 +102,8 @@ By default Odoo uses the sign-in provider's own client (`odoo`), with the secret
 
 1. **Settings → Capability config.** Tick **Service accounts roles** and save.
 2. **Service accounts roles tab.** Assign role → filter by clients → `realm-management` → **`manage-users`**.
-3. **Realm email (SMTP).** It must be set up (Realm settings → Email), or the invitation can't be sent.
+3. **Client scopes tab.** Add client scope → **`kc-admin-api`** → **Default**. From Keycloak 26.8.2 (the fix for CVE-2026-19688), the admin API refuses any token without this built-in scope and the audience it adds, whatever roles the client holds: every call gets 401. As **Default**, every token of the admin client carries it and **Token scope** in Settings stays empty. As **Optional**, enter `kc-admin-api` as **Token scope**.
+4. **Realm email (SMTP).** It must be set up (Realm settings → Email), or the invitation can't be sent.
 
 **For access roles,** the admin client also needs `realm-management` → **`manage-realm`**, to create and update realm roles. Without it, publishing a role fails with 403.
 
@@ -110,7 +112,7 @@ By default Odoo uses the sign-in provider's own client (`odoo`), with the secret
 - Give it `manage-users`. It has only `view-users` and `query-users` now, which can't create a user or send an email.
 - Enter it as **Admin client** in Settings.
 - Put its secret in `odoo.conf` as `keycloak_admin_client_secret`, or in the environment as `KEYCLOAK_ADMIN_CLIENT_SECRET`.
-- The admin API 401 in setup log §2 is still open for that client. If the realm needs the `kc-admin-api` scope, enter it as **Token scope**.
+- Give it the `kc-admin-api` client scope too, as in step 3 above. That is the admin API 401 in setup log §2: from Keycloak 26.8.2 a client without the scope gets 401 on every call.
 
 ## Odoo
 
