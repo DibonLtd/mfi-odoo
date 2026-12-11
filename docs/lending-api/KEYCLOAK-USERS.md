@@ -77,7 +77,8 @@ Tick **Role changes need a second person's approval** in **Settings → Users**,
 
 ### Keycloak sign-in only
 
-- **The login page shows only the Keycloak button** (the provider chosen above). The email and password form, the passkey button, "Don't have an account?", "Reset password" and the Odoo.com button are hidden.
+- **Odoo's login page is skipped: staff go straight to Keycloak's sign-in page.** A visit to `/web/login` (or any page that needs a sign-in) goes to the Keycloak provider chosen above, and back to the page asked for after signing in. One sign-in page, not a page with one button and then another.
+- **Odoo's page still shows where there is something to read**: a sign-in error (`?oauth_error=`). It holds the Keycloak button alone: the email and password form, the passkey button, "Don't have an account?", "Reset password" and the Odoo.com button are hidden.
 - **Odoo refuses a password or passkey from anyone except administrators** (Settings access). The server refuses it, not just the page.
 - **Administrators sign in with their password at `/web/login?login_form=1`.**
 - **API keys keep working.** These are the lending service's Helpdesk calls and `tools/sso_setup.py`.
