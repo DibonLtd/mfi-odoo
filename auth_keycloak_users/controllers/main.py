@@ -1,4 +1,7 @@
-"""The login page with "Keycloak sign-in only" on: the Keycloak button alone.
+"""The login page with "Keycloak sign-in only" on: nobody stops on Odoo's own page. A visit to
+/web/login goes straight to Keycloak's sign-in page (KeycloakOnlyLogin.web_login), so staff see one
+sign-in page, not a page with one button and then another. Odoo's page still shows, with the Keycloak
+button alone, where there is something to read: a sign-in error (?oauth_error=, ?error=).
 
 The email and password form, the passkey button, sign-up, reset and any other
 provider (Odoo.com) are hidden; only the provider chosen in Settings shows.
@@ -31,6 +34,27 @@ class KeycloakOnlyLogin(OpenIDLogin):
         shown = [p for p in choices["providers"] if p["id"] == keycloak_id] or choices["providers"]
         return dict(choices, providers=shown, hide_password=bool(shown), hide_passkey=True,
                     signup_enabled=False, reset_password_enabled=False)
+
+    @route()
+    def web_login(self, *args, **kw):
+        response = super().web_login(*args, **kw)
+        url = self._straight_to_keycloak(kw, response)
+        return request.redirect(url, 303, local=False) if url else response
+
+    def _straight_to_keycloak(self, kw, response):
+        """The Keycloak provider's sign-in address, when Odoo's login page would only show its button.
+        None for the administrators' way in (?login_form=1), a posted form, an error to show, someone
+        already signed in, Keycloak sign-in only off, or anything but exactly one provider shown. The
+        address is the one the page's button would carry (auth_oidc: this attempt's PKCE and nonce, and
+        the page asked for afterwards in its state)."""
+        if not getattr(response, "is_qweb", False) or request.httprequest.method != "GET":
+            return None
+        if kw.get("login_form") or kw.get("error") or kw.get("oauth_error") or request.session.uid:
+            return None
+        if not request.env["ir.config_parameter"].sudo().get_bool(SSO_ONLY_PARAM):
+            return None
+        providers = response.qcontext.get("providers") or []
+        return providers[0].get("auth_link") if len(providers) == 1 else None
 
 
 class KeycloakSignOut(Session):
