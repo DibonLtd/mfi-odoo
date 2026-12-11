@@ -17,6 +17,9 @@ from odoo.addons.web.controllers.session import Session
 
 from ..services.keycloak_admin import PREFIX, SSO_ONLY_PARAM, TOKEN_RE
 
+SIGNED_OUT = "/auth_keycloak_users/signed_out"
+PENDING_LOGOUT = "auth_keycloak_users.logout_url"  # Keycloak's end-session address, between the two steps
+
 
 class KeycloakOnlyLogin(OpenIDLogin):
     def _login_page_choices(self, kw, providers):
@@ -51,7 +54,26 @@ class KeycloakSignOut(Session):
         if request.env["ir.config_parameter"].sudo().get_bool(PREFIX + "logout_return"):
             back_to = request.httprequest.url_root + "web/login"
         url = provider_id and keycloak_logout_url(request.env, provider_id, id_token, back_to)
-        return request.redirect(url, 303, local=False) if url else response
+        if not url:
+            return response
+        if request.httprequest.headers.get("Sec-Fetch-Mode") in (None, "navigate"):
+            return request.redirect(url, 303, local=False)
+        # Odoo 20's "Log out" is a fetch() that follows redirects and then moves the page to where it
+        # ended (web/static/src/webclient/user_menu/user_menu_items.js, post(..., "url")). Keycloak's
+        # end-session page sends no CORS headers, so a redirect there fails the fetch: the click does
+        # nothing, and the Keycloak session stays. So the fetch ends on our own page (SIGNED_OUT), and
+        # the browser's navigation to it goes on to Keycloak. The address, with the ID token, is kept in
+        # the (new, signed-out) session: never in an Odoo URL.
+        request.session[PENDING_LOGOUT] = url
+        return request.redirect(SIGNED_OUT, 303)
+
+    @route(SIGNED_OUT, type="http", auth="none", methods=["GET"])
+    def keycloak_signed_out(self):
+        """The fetch's end (204), then the page's: on to Keycloak's end-session address."""
+        if request.httprequest.headers.get("Sec-Fetch-Mode") not in (None, "navigate"):
+            return request.make_response("", status=204)
+        url = request.session.pop(PENDING_LOGOUT, None)
+        return request.redirect(url, 303, local=False) if url else request.redirect("/web/login", 303)
 
 
 def keycloak_logout_url(env, provider_id, id_token, back_to):
