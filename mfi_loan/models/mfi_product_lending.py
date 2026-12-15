@@ -159,11 +159,14 @@ class MfiProduct(models.Model):
             result = Products(self.env).product(loan_type.mfi_lending_product_id)
             if not result.get("ok"):
                 raise UserError(result["error"]["message"])
-            product = result["product"]
-            in_progress = next((v for v in product.get("versions") or []
-                                if v.get("state") in ("DRAFT", "SUBMITTED", "APPROVED", "SCHEDULED")), None)
-            loan_type._note_summary(dict(product, versionInProgress=in_progress))
+            loan_type._note_product(result["product"])
         return True
+
+    def _note_product(self, product):
+        """A product as read (getProduct): its current version and the one in progress, as the copy."""
+        in_progress = next((v for v in product.get("versions") or []
+                            if v.get("state") in ("DRAFT", "SUBMITTED", "APPROVED", "SCHEDULED")), None)
+        self._note_summary(dict(product, versionInProgress=in_progress))
 
     def action_mfi_lending_versions(self, version_id=None):
         """The Product versions screen: versions, terms, validate, preview, approval, activation."""

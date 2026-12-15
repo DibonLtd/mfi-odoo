@@ -327,3 +327,16 @@ class TestMenuGuide(TransactionCase):
         self.assertEqual(rows["Loans › All loans"]["roles"], ["All staff"])
         self.assertIn("Recovery › Collections › Late loans", rows)
         self.assertTrue(all(r["help"] for r in rows.values()), [p for p, r in rows.items() if not r["help"]])
+
+    def test_opening_a_product_refreshes_its_state(self):
+        loan_type = self.env["mfi.product"].create({
+            "name": "Trade", "mfi_lending_product_id": "p-trade", "mfi_lending_in_progress": "v1 SUBMITTED"})
+        self.assertEqual(loan_type.mfi_lending_status, "SUBMITTED")
+        product = {"id": "p-trade", "name": "Trade",
+                   "currentVersion": {"id": "v-1", "version": 1, "state": "ACTIVE"},
+                   "versions": [{"id": "v-1", "version": 1, "state": "ACTIVE"}]}
+        from odoo.addons.mfi_loan.services.lending_products import Products
+        with patch.object(Products, "product", lambda self, product_id: {"ok": True, "product": product}):
+            self.env["mfi.lending.desk"].products("product", {"product_id": "p-trade"})
+        self.assertEqual(loan_type.mfi_lending_status, "ACTIVE")
+        self.assertFalse(loan_type.mfi_lending_in_progress)

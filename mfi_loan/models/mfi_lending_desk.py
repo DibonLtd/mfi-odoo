@@ -40,7 +40,13 @@ class MfiLendingDesk(models.AbstractModel):
         params = dict(params or {})
         if "data" in params:
             params["content"] = decode(params.pop("data"))
-        return getattr(Products(self.env), command)(**params)
+        result = getattr(Products(self.env), command)(**params)
+        if command == "product" and result.get("ok") and result.get("product", {}).get("id"):
+            # Opening a product keeps its loan type's copy (state in the Loan types list) current.
+            loan_type = self.env["mfi.product"].sudo().with_context(active_test=False).search(
+                [("mfi_lending_product_id", "=", result["product"]["id"])], limit=1)
+            loan_type._note_product(result["product"])
+        return result
 
     @api.model
     def applications(self, command, params=None):
