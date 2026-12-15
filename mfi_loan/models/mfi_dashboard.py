@@ -4,6 +4,9 @@ from datetime import timedelta
 from dateutil.relativedelta import relativedelta
 
 from odoo import api, fields, models
+from odoo.tools.translate import LazyTranslate
+
+_lt = LazyTranslate(__name__)
 
 from .mfi_loan import BUCKETS, HEALTH
 from .rules import r2
@@ -25,6 +28,38 @@ def _trend(now, before):
     if not before:
         return None
     return r2((now - before) / abs(before) * 100)
+
+
+# One line per menu for How it works' "Who sees which menu" (keyed by the menu's xml id).
+MENU_HELP = {
+    "menu_mfi_dashboard": _lt("Today's figures: loans out, arrears, collections."),
+    "menu_mfi_approval_tasks": _lt("Requests waiting for your decision in the approval engine: loans and product versions."),
+    "menu_mfi_my_tasks": _lt("Loan applications waiting for your approval."),
+    "menu_mfi_payouts": _lt("Approved loans waiting to be paid out."),
+    "menu_mfi_clients": _lt("Every client: details, documents, loans."),
+    "menu_mfi_client_new": _lt("Start onboarding a new client, step by step."),
+    "menu_mfi_lending_clients": _lt("Clients as the lending service holds them, with their state."),
+    "menu_mfi_verified_identities": _lt("People whose ID details were checked by hand, used to fill in and check clients."),
+    "menu_mfi_loans": _lt("Every loan, from draft to repaid."),
+    "menu_mfi_loans_applications": _lt("Applications sent in through the CRM link, waiting for a first look."),
+    "menu_mfi_payments": _lt("Payments received from clients."),
+    "menu_mfi_payments_unmatched": _lt("Payments that could not be matched to a loan."),
+    "menu_mfi_collections_due": _lt("Instalments due today."),
+    "menu_mfi_collections_late": _lt("Loans past due, oldest first."),
+    "menu_mfi_collections_promises": _lt("Promises to pay and whether they were kept."),
+    "menu_mfi_collections_collected": _lt("What was collected."),
+    "menu_mfi_arrears": _lt("Loans in arrears, with the amounts behind."),
+    "menu_mfi_income": _lt("Income from interest and fees (profit and loss)."),
+    "menu_mfi_aged": _lt("Portfolio at risk: what is owed, by how late."),
+    "menu_mfi_audit": _lt("Who did what, and when."),
+    "menu_mfi_products": _lt("The loan types offered, and their versions in the lending service."),
+    "menu_mfi_loan_categories": _lt("Kinds of loan (chattels, vehicles, land, salary…) and what secures them."),
+    "menu_mfi_fees": _lt("Fees charged on loans."),
+    "menu_mfi_settings": _lt("Microfinance settings, including the lending service connection."),
+    "menu_mfi_users": _lt("Staff, their roles and access."),
+    "menu_mfi_guides": _lt("The help shown at the top of each page."),
+    "menu_mfi_how_it_works": _lt("This page: how a loan works, who does what."),
+}
 
 
 class MfiDashboard(models.TransientModel):
@@ -333,4 +368,37 @@ class MfiDashboard(models.TransientModel):
             "products": products,
             "fees": fees,
             "sample": {"id": sample.id, "name": sample.name, "client": sample.partner_id.name} if sample else False,
+            "menus": self._mfi_menu_guide(),
         }
+
+    def _mfi_menu_guide(self):
+        """Who sees which menu: each Microfinance menu with a line on what it holds and the groups
+        that see it, read from the menus' own groups (a menu without groups is seen by whoever sees its
+        parent). ``yours`` marks the menus the current user sees."""
+        root = self.env.ref("mfi_loan.menu_mfi_root", raise_if_not_found=False)
+        if not root:
+            return []
+        Menu = self.env["ir.ui.menu"].sudo()
+        data = self.env["ir.model.data"].sudo().search([("model", "=", "ir.ui.menu"), ("module", "=", "mfi_loan")])
+        xmlids = {d.res_id: d.name for d in data}
+        mine = self.env.user.all_group_ids
+        everyone = self.env.ref("mfi_loan.group_mfi_user")
+
+        def walk(menu, path, groups):
+            rows = []
+            for child in Menu.search([("parent_id", "=", menu.id)], order="sequence, id"):
+                seen_by = child.group_ids or groups
+                if child.group_ids and groups and groups != everyone:
+                    seen_by = child.group_ids & groups or child.group_ids
+                if child.action:
+                    rows.append({
+                        "id": child.id,
+                        "path": " › ".join(path + [child.name]),
+                        "help": str(MENU_HELP.get(xmlids.get(child.id), "")),
+                        "roles": ["All staff"] if seen_by == everyone else sorted(seen_by.mapped("name")),
+                        "yours": bool(seen_by & mine),
+                    })
+                rows += walk(child, path + [child.name], seen_by)
+            return rows
+
+        return walk(root, [], root.group_ids)

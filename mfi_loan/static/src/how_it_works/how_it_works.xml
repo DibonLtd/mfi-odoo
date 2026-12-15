@@ -153,6 +153,28 @@
                             </ul>
                         </article>
                     </div>
+
+                    <div class="o_mfi_how_menus mt-4" t-if="this.state.data?.menus?.length">
+                        <h3>Who sees which menu</h3>
+                        <p class="text-muted small">
+                            Read live from the menus. Highlighted rows are the ones you see
+                            (<t t-out="this.myMenuCount"/> of <t t-out="this.state.data.menus.length"/>).
+                        </p>
+                        <table class="table table-sm align-middle">
+                            <thead><tr><th>Menu</th><th>What it holds</th><th>Who sees it</th></tr></thead>
+                            <tbody>
+                                <tr t-foreach="this.state.data.menus" t-as="menu" t-key="menu.id"
+                                    t-att-class="{ 'table-success': menu.yours }">
+                                    <td class="text-nowrap fw-semibold" t-out="menu.path"/>
+                                    <td class="small" t-out="menu.help"/>
+                                    <td class="small">
+                                        <span t-foreach="menu.roles" t-as="role" t-key="role"
+                                              class="badge text-bg-light border me-1" t-out="role"/>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </section>
 
                 <!-- 3. Pricing =========================================== -->
@@ -166,7 +188,7 @@
                     </div>
 
                     <div t-if="!d.products.length" class="alert alert-info">
-                        No loan types yet. Add one in Administration › Loan types and it appears here.
+                        No loan types yet. Add one in Configuration › Products › Loan types and it appears here.
                     </div>
                     <div t-else="" class="o_mfi_how_calc">
                         <t t-set="q" t-value="this.quote"/>

@@ -2,7 +2,7 @@
 <!--
     Green "What to do here" guides for each Microfinance page: plain language,
     two to four steps, buttons to the next page. noupdate: managers may edit the
-    texts (Administration › Page guides) without an update overwriting them.
+    texts (Configuration › System › Page guides) without an update overwriting them.
     A guide tied to a menu action wins over one tied only to the model.
 -->
 <odoo noupdate="1">

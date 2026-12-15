@@ -314,3 +314,16 @@ class TestOfferedLoanTypes(TransactionCase):
             loan_type = Product.create({"name": f"T {expected} {product}", "mfi_lending_product_id": product,
                                         "mfi_lending_version_state": state, "mfi_lending_in_progress": in_progress})
             self.assertEqual(loan_type.mfi_lending_status, expected, (product, state, in_progress))
+
+
+@tagged("post_install", "-at_install")
+class TestMenuGuide(TransactionCase):
+
+    def test_every_menu_is_listed_with_who_sees_it(self):
+        rows = {r["path"]: r for r in self.env["mfi.dashboard"]._mfi_menu_guide()}
+        disburse = rows["My tasks › Loans to disburse"]
+        self.assertTrue(disburse["help"])
+        self.assertIn(self.env.ref("mfi_loan.group_mfi_finance").name, disburse["roles"])
+        self.assertEqual(rows["Loans › All loans"]["roles"], ["All staff"])
+        self.assertIn("Recovery › Collections › Late loans", rows)
+        self.assertTrue(all(r["help"] for r in rows.values()), [p for p, r in rows.items() if not r["help"]])

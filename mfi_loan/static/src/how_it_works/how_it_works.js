@@ -249,6 +249,10 @@ export class MfiHowItWorks extends Component {
         return n === 1 ? "loan" : "loans";
     }
 
+    get myMenuCount() {
+        return (this.state.data?.menus || []).filter((m) => m.yours).length;
+    }
+
     get current() {
         return this.journey[this.state.step];
     }

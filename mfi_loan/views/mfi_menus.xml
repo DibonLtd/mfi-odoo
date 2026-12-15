@@ -1,47 +1,60 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The portal's navigation: Overview, Clients, Lending, Recovery, Insights, Administration. -->
+<!-- The navigation: Dashboard, My tasks, Clients, Loans, Recovery, Insights, Configuration, How it works.
+     Who sees each menu is its groups; How it works lists them per role, read live from these records
+     (mfi.dashboard.mfi_menu_guide). Keep the ids: links and bookmarks point at them. -->
 <odoo>
     <menuitem id="menu_mfi_root" name="Microfinance" sequence="40" groups="mfi_loan.group_mfi_user"
               action="action_mfi_dashboard_live"/>
 
     <menuitem id="menu_mfi_dashboard" name="Dashboard" parent="menu_mfi_root" action="action_mfi_dashboard_live" sequence="1"/>
-    <menuitem id="menu_mfi_how_it_works" name="How it works" parent="menu_mfi_root" action="action_mfi_how_it_works" sequence="2"/>
 
+    <!-- My tasks: what waits for me, whatever my role -->
+    <menuitem id="menu_mfi_tasks" name="My tasks" parent="menu_mfi_root" sequence="5"/>
+    <menuitem id="menu_mfi_approval_tasks" name="To decide (approval engine)" parent="menu_mfi_tasks"
+              action="action_mfi_approval_tasks" sequence="10" groups="mfi_loan.group_mfi_user"/>
+    <menuitem id="menu_mfi_my_tasks" name="Loans awaiting my approval" parent="menu_mfi_tasks"
+              action="action_mfi_loan_my_tasks" sequence="20"
+              groups="mfi_loan.group_mfi_credit_manager,mfi_loan.group_mfi_ceo,mfi_loan.group_mfi_admin"/>
+    <menuitem id="menu_mfi_payouts" name="Loans to disburse" parent="menu_mfi_tasks" action="action_mfi_loan_to_disburse"
+              sequence="30"
+              groups="mfi_loan.group_mfi_finance,mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_admin,mfi_loan.group_mfi_ceo,mfi_loan.group_mfi_auditor"/>
+
+    <!-- Clients -->
     <menuitem id="menu_mfi_clients_root" name="Clients" parent="menu_mfi_root" sequence="10"/>
     <menuitem id="menu_mfi_clients" name="Clients" parent="menu_mfi_clients_root" action="action_mfi_client" sequence="10"/>
     <menuitem id="menu_mfi_client_new" name="Onboard client" parent="menu_mfi_clients_root" action="action_mfi_client_new"
               sequence="20"
               groups="mfi_loan.group_mfi_admin,mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_credit_manager,mfi_loan.group_mfi_loan_officer"/>
-
-    <menuitem id="menu_mfi_lending_clients" name="Lending service clients" parent="menu_mfi_clients_root"
-              action="action_mfi_lending_clients" sequence="30"/>
-
-    <menuitem id="menu_mfi_verified_identities" name="Verified identities" parent="menu_mfi_clients_root"
-              action="action_mfi_verified_identity" sequence="40"
+    <menuitem id="menu_mfi_clients_lending" name="Lending service" parent="menu_mfi_clients_root" sequence="30"/>
+    <menuitem id="menu_mfi_lending_clients" name="Lending service clients" parent="menu_mfi_clients_lending"
+              action="action_mfi_lending_clients" sequence="10"/>
+    <menuitem id="menu_mfi_verified_identities" name="Verified identities" parent="menu_mfi_clients_lending"
+              action="action_mfi_verified_identity" sequence="20"
               groups="mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_admin"/>
-    <menuitem id="menu_mfi_lending" name="Lending" parent="menu_mfi_root" sequence="20"/>
-    <menuitem id="menu_mfi_loans" name="All loans" parent="menu_mfi_lending" action="action_mfi_loan" sequence="10"/>
-    <menuitem id="menu_mfi_approval_tasks" name="My tasks (approval engine)" parent="menu_mfi_lending"
-              action="action_mfi_approval_tasks" sequence="16" groups="mfi_loan.group_mfi_user"/>
-    <menuitem id="menu_mfi_my_tasks" name="Approvals" parent="menu_mfi_lending" action="action_mfi_loan_my_tasks"
-              sequence="20" groups="mfi_loan.group_mfi_credit_manager,mfi_loan.group_mfi_ceo,mfi_loan.group_mfi_admin"/>
-    <menuitem id="menu_mfi_payouts" name="Disbursements" parent="menu_mfi_lending" action="action_mfi_loan_to_disburse"
-              sequence="30"
-              groups="mfi_loan.group_mfi_finance,mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_admin,mfi_loan.group_mfi_ceo,mfi_loan.group_mfi_auditor"/>
 
+    <!-- Loans -->
+    <menuitem id="menu_mfi_lending" name="Loans" parent="menu_mfi_root" sequence="20"/>
+    <menuitem id="menu_mfi_loans" name="All loans" parent="menu_mfi_lending" action="action_mfi_loan" sequence="10"/>
+    <menuitem id="menu_mfi_loans_applications" name="Applications to review" parent="menu_mfi_lending"
+              action="action_mfi_applications_to_review" sequence="20" groups="sales_team.group_sale_salesman"/>
+
+    <!-- Recovery -->
     <menuitem id="menu_mfi_recovery" name="Recovery" parent="menu_mfi_root" sequence="30"/>
     <menuitem id="menu_mfi_payments" name="Repayments" parent="menu_mfi_recovery" action="action_mfi_payment" sequence="10"/>
     <menuitem id="menu_mfi_payments_unmatched" name="Unmatched payments" parent="menu_mfi_recovery"
               action="action_mfi_payment_unmatched" sequence="20"/>
-    <menuitem id="menu_mfi_collections_late" name="Collections: late loans" parent="menu_mfi_recovery"
-              action="action_mfi_collections_late" sequence="30"/>
-    <menuitem id="menu_mfi_collections_promises" name="Collections: promises to pay" parent="menu_mfi_recovery"
-              action="action_mfi_collections_promises" sequence="40"/>
-    <menuitem id="menu_mfi_collections_due" name="Collections: due today" parent="menu_mfi_recovery"
-              action="action_mfi_collections_due_today" sequence="50"/>
-    <menuitem id="menu_mfi_collections_collected" name="Collections: collected" parent="menu_mfi_recovery"
-              action="action_mfi_collections_collected" sequence="60"/>
+    <menuitem id="menu_mfi_collections" name="Collections" parent="menu_mfi_recovery" sequence="30"/>
+    <menuitem id="menu_mfi_collections_due" name="Due today" parent="menu_mfi_collections"
+              action="action_mfi_collections_due_today" sequence="10"/>
+    <menuitem id="menu_mfi_collections_late" name="Late loans" parent="menu_mfi_collections"
+              action="action_mfi_collections_late" sequence="20"/>
+    <menuitem id="menu_mfi_collections_promises" name="Promises to pay" parent="menu_mfi_collections"
+              action="action_mfi_collections_promises" sequence="30"/>
+    <menuitem id="menu_mfi_collections_collected" name="Collected" parent="menu_mfi_collections"
+              action="action_mfi_collections_collected" sequence="40"/>
+    <menuitem id="menu_mfi_arrears" name="Arrears" parent="menu_mfi_collections" action="action_mfi_loan_arrears" sequence="50"/>
 
+    <!-- Insights: reports -->
     <menuitem id="menu_mfi_insights" name="Insights" parent="menu_mfi_root" sequence="40"/>
     <menuitem id="menu_mfi_income" name="Income (profit and loss)" parent="menu_mfi_insights"
               action="account_reports.action_account_report_pl" sequence="10"
@@ -49,18 +62,24 @@
     <menuitem id="menu_mfi_aged" name="Aged receivables (PAR)" parent="menu_mfi_insights"
               action="account_reports.action_account_report_ar" sequence="15"
               groups="mfi_loan.group_mfi_admin,mfi_loan.group_mfi_ceo,mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_finance,mfi_loan.group_mfi_auditor"/>
-    <menuitem id="menu_mfi_arrears" name="Arrears" parent="menu_mfi_insights" action="action_mfi_loan_arrears" sequence="20"/>
     <menuitem id="menu_mfi_audit" name="Audit log" parent="menu_mfi_insights" action="action_mfi_audit_log" sequence="30"
               groups="mfi_loan.group_mfi_admin,mfi_loan.group_mfi_ceo,mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_auditor"/>
 
-    <menuitem id="menu_mfi_config" name="Administration" parent="menu_mfi_root" sequence="90"
+    <!-- Configuration: administrators -->
+    <menuitem id="menu_mfi_config" name="Configuration" parent="menu_mfi_root" sequence="90"
               groups="mfi_loan.group_mfi_admin"/>
-    <menuitem id="menu_mfi_settings" name="Settings" parent="menu_mfi_config" action="action_mfi_settings" sequence="5"
+    <menuitem id="menu_mfi_config_products" name="Products" parent="menu_mfi_config" sequence="10"/>
+    <menuitem id="menu_mfi_products" name="Loan types" parent="menu_mfi_config_products" action="action_mfi_product" sequence="10"/>
+    <menuitem id="menu_mfi_loan_categories" name="Loan categories" parent="menu_mfi_config_products"
+              action="action_mfi_loan_category" sequence="20"/>
+    <menuitem id="menu_mfi_fees" name="Fees" parent="menu_mfi_config_products" action="action_mfi_fee" sequence="30"/>
+    <menuitem id="menu_mfi_config_system" name="System" parent="menu_mfi_config" sequence="20"/>
+    <menuitem id="menu_mfi_settings" name="Settings" parent="menu_mfi_config_system" action="action_mfi_settings" sequence="10"
               groups="base.group_system"/>
-    <menuitem id="menu_mfi_products" name="Loan types" parent="menu_mfi_config" action="action_mfi_product" sequence="10"/>
-    <menuitem id="menu_mfi_loan_categories" name="Loan categories" parent="menu_mfi_config" action="action_mfi_loan_category" sequence="11"/>
-    <menuitem id="menu_mfi_fees" name="Fees" parent="menu_mfi_config" action="action_mfi_fee" sequence="20"/>
-    <menuitem id="menu_mfi_guides" name="Page guides" parent="menu_mfi_config" action="action_mfi_guide" sequence="25"/>
-    <menuitem id="menu_mfi_users" name="Users &amp; roles" parent="menu_mfi_config" action="base.action_res_users"
-              sequence="30" groups="base.group_erp_manager"/>
+    <menuitem id="menu_mfi_users" name="Users &amp; roles" parent="menu_mfi_config_system" action="base.action_res_users"
+              sequence="20" groups="base.group_erp_manager"/>
+    <menuitem id="menu_mfi_guides" name="Page guides" parent="menu_mfi_config_system" action="action_mfi_guide" sequence="30"/>
+
+    <!-- Help, for everyone -->
+    <menuitem id="menu_mfi_how_it_works" name="How it works" parent="menu_mfi_root" action="action_mfi_how_it_works" sequence="95"/>
 </odoo>

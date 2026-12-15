@@ -136,7 +136,7 @@ UAT = [
        "Details filled from the list.")]),
     ("H. Products (lending service)",
      "The lending service serves products. Credit manager signed in.",
-     [("H1", "Load products", "Administration → Loan types → Load products from the lending service.",
+     [("H1", "Load products", "Configuration → Products → Loan types → Load products from the lending service.",
        "Each product linked or added, with version, state and rate."),
       ("H2", "New version", "Loan type → Versions → New version.", "A draft, copied from the current terms."),
       ("H3", "Edit and save terms", "Change the rate and a fee → Save.", "Saved; the change shows after Refresh."),
@@ -160,7 +160,7 @@ UAT = [
       ("I8", "Withdraw", "On a draft: Withdraw with a reason.", "State Withdrawn; reason in chatter.")]),
     ("J. My tasks (approval engine)",
      "Settings → Kapu lending: Approval engine address set. Committee member signed in.",
-     [("J1", "To decide", "Lending → My tasks (approval engine).", "Requests waiting for me, with amount and step."),
+     [("J1", "To decide", "My tasks → To decide (approval engine).", "Requests waiting for me, with amount and step."),
       ("J2", "A request", "Open one.", "Its chain, decisions so far, history; a link to the loan or product."),
       ("J3", "Approve", "Approve.", "Decision recorded; the request moves on or closes."),
       ("J4", "Return / decline needs a reason", "Return without a comment.", "Refused: say why."),
@@ -219,7 +219,7 @@ def build_guide(out):
         Paragraph("Products", H2),
         Paragraph("For the credit manager and head office.", SMALL),
         Paragraph("Link the loan types", H3),
-        Paragraph("Microfinance → Administration → <b>Loan types</b> → <b>Load products from the lending service</b>. "
+        Paragraph("Microfinance → Configuration → Products → <b>Loan types</b> → <b>Load products from the lending service</b>. "
                   "Each product appears as a loan type, with its version, state and rate.", BODY),
         Paragraph("Start a new product", H3),
         Paragraph("On a loan type, click <b>Create in lending service</b>. Its limits and daily rate become the first "
@@ -266,7 +266,7 @@ def build_guide(out):
         Paragraph("My tasks (approval engine)", H2),
         Paragraph("For anyone who approves: committee members, head office, the CEO, finance.", SMALL),
         steps([
-            "Microfinance → Lending → <b>My tasks (approval engine)</b>. <b>To decide</b> lists what waits for you; "
+            "Microfinance → <b>My tasks</b> → <b>To decide (approval engine)</b>. <b>To decide</b> lists what waits for you; "
             "<b>I submitted</b>, what you asked for.",
             "Open a request: its approval chain (who decides at each step), the decisions so far, and its history. "
             "<b>Open … in Odoo</b> takes you to the loan or product.",

@@ -59,7 +59,7 @@
                 <page string="Lending service" name="mfi_lending">
                     <div class="alert alert-light" role="status" invisible="mfi_lending_product_linked or mfi_lending_application_id">
                         <strong>Not linked yet.</strong> This loan type isn't linked to a lending service product, so the loan is
-                        decided in Odoo as before. To decide it in the lending service: Microfinance → Administration → Loan types →
+                        decided in Odoo as before. To decide it in the lending service: Microfinance → Configuration → Products → Loan types →
                         <em>Load products from the lending service</em> (it answers once the lending service serves products).
                     </div>
                     <div class="alert alert-info" role="status"
@@ -213,6 +213,8 @@
         <field name="tag">mfi_loan.approval_tasks</field>
     </record>
 
+    <!-- noupdate: an upgrade never rewrites a scheduled job, which fails while the job is running -->
+    <data noupdate="1">
     <record id="ir_cron_mfi_lending_check_status" model="ir.cron">
         <field name="name">Lending service: check clients' status (verified, active)</field>
         <field name="model_id" ref="base.model_res_partner"/>
@@ -232,4 +234,5 @@
         <field name="interval_type">minutes</field>
         <field name="active" eval="True"/>
     </record>
+    </data>
 </odoo>
