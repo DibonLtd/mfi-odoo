@@ -32,7 +32,9 @@ class MfiLoan(models.Model):
             "responsible_id": role.id,
             "page": pages or 1, "posX": 0.06, "posY": 0.82, "width": 0.25, "height": 0.06,
         })
-        request = self.env["sign.request"].create({
+        # Officers act on the loan, not in the Sign app: the request is made for them (the button is
+        # only on loans they can act on).
+        request = self.env["sign.request"].sudo().create({
             "template_id": template.id,
             "reference": f"Loan agreement - {self.name}",
             "reference_doc": f"{self._name},{self.id}",
