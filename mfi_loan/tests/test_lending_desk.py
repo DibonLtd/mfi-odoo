@@ -354,7 +354,14 @@ class TestLendingInOdooModels(LendingSetup):
             "mfi_loan.report_mfi_offer_agreement", loan.ids)[0].decode()
         self.assertIn(offer["termsCode"], html)
         self.assertIn(offer["reference"], html)
-        self.assertIn("Repayment schedule", html)
+        self.assertIn("Repayment schedule", html)  # the loan agreement
+        kinds = [d["kind"] for d in offer["documents"]]
+        if "KID_ACKNOWLEDGEMENT" in kinds:
+            self.assertIn("Key information document", html)
+            self.assertTrue(offer.get("kid"))  # read from the product version
+        if "CHATTELS_MORTGAGE" in kinds:
+            self.assertIn("Chattels mortgage", html)
+        self.assertEqual(html.count("<h2>Guarantee</h2>"), kinds.count("GUARANTEE"))
         self.assertNotIn(self.amani.mfi_id_number or "no-id", html)
 
     def test_offer_signed_copy_and_withdraw(self):

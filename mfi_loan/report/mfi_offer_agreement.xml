@@ -3,29 +3,118 @@
     <!-- After approval in the lending service: the loan agreement on the approved terms (the offer).
          The facts are the service's; the wording is Odoo's (counsel to approve it). -->
     <record id="action_report_mfi_offer_agreement" model="ir.actions.report">
-        <field name="name">Loan agreement (approved terms)</field>
+        <field name="name">Offer documents (approved terms)</field>
         <field name="model">mfi.loan</field>
         <field name="report_type">qweb-pdf</field>
         <field name="report_name">mfi_loan.report_mfi_offer_agreement</field>
-        <field name="print_report_name">'Loan agreement - %s' % object.name</field>
+        <field name="print_report_name">'Offer documents - %s' % object.name</field>
     </record>
+
+    <template id="offer_signatures">
+        <!-- The signers the offer lists for this document -->
+        <t t-set="roles" t-value="{'BORROWER': 'Borrower', 'GUARANTOR': 'Guarantor', 'LOAN_OFFICER': 'Loan officer',
+                                   'LEGAL_REPRESENTATIVE': 'Advocate / witness'}"/>
+        <div class="row mt-5" style="page-break-inside: avoid;">
+            <div class="col-4 mb-4" t-foreach="doc['signers']" t-as="signer">
+                <t t-out="roles.get(signer.get('role'), signer.get('role'))"/><br/>
+                <t t-out="signer.get('name') or 'Name: ____________________'"/><br/><br/>
+                Signature: ____________________<br/>Date: ________
+            </div>
+        </div>
+    </template>
+
+    <template id="offer_kid">
+        <t t-set="kid" t-value="doc['kid']"/>
+        <h2>Key information document: acknowledgement</h2>
+        <p>Before signing the loan agreement, the borrower was given the key information about this loan:</p>
+        <table class="table table-sm">
+            <tr t-foreach="kid['rows']" t-as="row"><th style="width: 35%" t-out="row[0]"/><td t-out="row[1]"/></tr>
+        </table>
+        <t t-if="kid['charges']">
+            <h4>Fees</h4>
+            <table class="table table-sm">
+                <thead><tr><th>Fee</th><th>How much</th><th>How it is paid</th></tr></thead>
+                <tbody><tr t-foreach="kid['charges']" t-as="fee">
+                    <td t-out="fee['label']"/><td t-out="fee['how_much']"/>
+                    <td t-out="taken.get(fee['taken'], fee['taken'])"/>
+                </tr></tbody>
+            </table>
+        </t>
+        <t t-if="kid['example_totals']">
+            <h4>Example</h4>
+            <p>Borrowing <t t-out="kid['example_amount']" t-options="{'widget': 'monetary', 'display_currency': currency}"/>:
+                total repayable <t t-out="kid['example_totals'].get('totalRepayable', 0)" t-options="{'widget': 'monetary', 'display_currency': currency}"/>,
+                total cost of credit <t t-out="kid['example_totals'].get('totalCostOfCredit', 0)" t-options="{'widget': 'monetary', 'display_currency': currency}"/><t t-if="kid['example_apr']">, APR <t t-out="kid['example_apr']"/>%</t>.</p>
+        </t>
+        <p class="mt-4">I confirm I received and understood this key information before signing the loan agreement.</p>
+        <t t-call="mfi_loan.offer_signatures"/>
+    </template>
+
+    <template id="offer_chattels">
+        <h2>Chattels mortgage</h2>
+        <p>The items below are pledged as security for loan <strong t-out="loan.name"/> to
+            <strong t-out="a['terms'].get('institution') or loan.company_id.name"/>, until the loan is repaid in full.</p>
+        <table class="table table-sm">
+            <thead><tr><th>Item</th><th>Qty</th><th>Owner</th><th>Kept at</th>
+                <th class="text-end">Estimated value</th><th class="text-end">Counted value</th></tr></thead>
+            <tbody><tr t-foreach="doc['items']" t-as="item">
+                <td><t t-out="item.get('description')"/> <span class="text-muted small" t-out="item.get('type')"/></td>
+                <td t-out="item.get('quantity')"/>
+                <td t-out="item.get('ownerName') or item.get('owner')"/>
+                <td t-out="item.get('keptAt')"/>
+                <td class="text-end" t-out="item['estimated']" t-options="{'widget': 'monetary', 'display_currency': currency}"/>
+                <td class="text-end" t-out="item['counted']" t-options="{'widget': 'monetary', 'display_currency': currency}"/>
+            </tr></tbody>
+        </table>
+        <p>The owner keeps the items where stated, in good order, and will not sell, move or pledge them again without
+            the lender's written consent while the loan is outstanding.</p>
+        <t t-call="mfi_loan.offer_signatures"/>
+    </template>
+
+    <template id="offer_guarantee">
+        <h2>Guarantee</h2>
+        <p>I, <strong t-out="doc['terms'].get('guarantor')"/>, guarantee the repayment of loan <strong t-out="loan.name"/>
+            of <strong t-out="doc['principal']" t-options="{'widget': 'monetary', 'display_currency': currency}"/> made to
+            <strong t-out="doc['terms'].get('borrower') or loan.partner_id.name"/> by
+            <strong t-out="a['terms'].get('institution') or loan.company_id.name"/>.</p>
+        <p>If the borrower does not pay, I will pay what is owed on demand, up to
+            <strong t-out="doc['limit']" t-options="{'widget': 'monetary', 'display_currency': currency}"/>.</p>
+        <p t-if="doc.get('guarantor_line') and doc['guarantor_line'].relationship">
+            Relationship to the borrower: <t t-out="doc['guarantor_line'].relationship"/></p>
+        <t t-call="mfi_loan.offer_signatures"/>
+    </template>
 
     <template id="report_mfi_offer_agreement">
         <t t-call="web.html_container">
             <t t-foreach="docs" t-as="loan">
                 <t t-set="a" t-value="loan._mfi_offer_agreement()"/>
                 <t t-set="currency" t-value="loan.currency_id"/>
+                <t t-set="taken" t-value="{'UPFRONT': 'Paid before payout', 'DEDUCTED_AT_DISBURSEMENT': 'Deducted from the payout', 'IN_SCHEDULE': 'In the instalments'}"/>
                 <t t-call="web.basic_layout">
                     <div class="header small border-bottom">
                         <strong t-out="loan.company_id.name"/>
                         <span class="float-end">Reference <t t-out="a['offer'].get('reference')"/> ·
                             Terms code <t t-out="a['offer'].get('termsCode')"/></span>
                     </div>
-                    <div class="page">
-                        <div class="text-end small d-none">
-                            Reference <strong t-out="a['offer'].get('reference')"/> ·
-                            Terms code <strong t-out="a['offer'].get('termsCode')"/>
+                    <t t-foreach="loan._mfi_offer_documents()" t-as="doc">
+                        <div class="page" t-attf-style="{{ 'page-break-before: always;' if not doc_first else '' }}">
+                            <t t-if="doc['kind'] == 'KID_ACKNOWLEDGEMENT'"><t t-call="mfi_loan.offer_kid"/></t>
+                            <t t-elif="doc['kind'] == 'LOAN_AGREEMENT'"><t t-call="mfi_loan.offer_loan_agreement"/></t>
+                            <t t-elif="doc['kind'] == 'CHATTELS_MORTGAGE'"><t t-call="mfi_loan.offer_chattels"/></t>
+                            <t t-elif="doc['kind'] == 'GUARANTEE'"><t t-call="mfi_loan.offer_guarantee"/></t>
                         </div>
+                    </t>
+                    <div class="footer small text-center">
+                        Reference <t t-out="a['offer'].get('reference')"/> · Terms code <t t-out="a['offer'].get('termsCode')"/>
+                        · Page <span class="page"/> of <span class="topage"/>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <template id="offer_loan_agreement">
+
                         <h2>Loan agreement <span t-field="loan.name"/></h2>
                         <p>
                             Between <strong t-out="a['terms'].get('institution') or loan.company_id.name"/> (the lender)
@@ -63,8 +152,7 @@
                                 <tbody>
                                     <tr t-foreach="a['charges']" t-as="fee">
                                         <td t-out="fee.get('label') or fee.get('name')"/>
-                                        <td t-out="{'UPFRONT': 'Paid before payout', 'DEDUCTED_AT_DISBURSEMENT': 'Deducted from the payout',
-                                                   'IN_SCHEDULE': 'In the instalments'}.get(fee.get('taken'), fee.get('taken'))"/>
+                                        <td t-out="taken.get(fee.get('taken'), fee.get('taken'))"/>
                                         <td class="text-end" t-out="fee['amount']" t-options="{'widget': 'monetary', 'display_currency': currency}"/>
                                         <td class="text-end" t-out="fee['excise']" t-options="{'widget': 'monetary', 'display_currency': currency}"/>
                                     </tr>
@@ -102,18 +190,7 @@
                         </p>
                         <p class="small">This offer is valid until <t t-out="(a['offer'].get('expiresAt') or '')[:10]"/>.</p>
 
-                        <div class="row mt-5" style="page-break-inside: avoid;">
-                            <div class="col-4">Borrower<br/><br/>____________________<br/>Date: ________</div>
-                            <div class="col-4">Loan officer<br/><br/>____________________<br/>Date: ________</div>
-                            <div class="col-4">For the lender<br/><br/>____________________<br/>Date: ________</div>
-                        </div>
-                    </div>
-                    <div class="footer small text-center">
-                        Reference <t t-out="a['offer'].get('reference')"/> · Terms code <t t-out="a['offer'].get('termsCode')"/>
-                        · Page <span class="page"/> of <span class="topage"/>
-                    </div>
-                </t>
-            </t>
-        </t>
+                        <t t-call="mfi_loan.offer_signatures"/>
+
     </template>
 </odoo>

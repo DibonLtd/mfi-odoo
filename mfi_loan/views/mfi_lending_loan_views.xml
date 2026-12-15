@@ -38,7 +38,7 @@
                         invisible="not mfi_lending_can_submit"/>
                 <button name="action_mfi_lending_send_documents" type="object" string="Send documents"
                         invisible="not mfi_lending_application_id or mfi_lending_state != 'DRAFT'"/>
-                <button name="action_mfi_offer_agreement" type="object" string="Download agreement" icon="fa-download"
+                <button name="action_mfi_offer_agreement" type="object" string="Download offer documents" icon="fa-download"
                         invisible="not mfi_lending_can_sign"/>
                 <button name="action_mfi_lending_offer" type="object" string="Record signed copy" class="oe_highlight"
                         invisible="not mfi_lending_can_sign"/>

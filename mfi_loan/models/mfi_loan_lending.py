@@ -23,6 +23,7 @@ from odoo.exceptions import UserError, ValidationError
 
 from ..services.lending import DOCUMENT_TYPES
 from ..services.lending_applications import Applications
+from ..services.lending_products import Products
 from .rules import TERMS
 
 APPLICATION_STATES = [
@@ -449,12 +450,19 @@ class MfiLoan(models.Model):
                 "target": "new", "context": {"default_loan_id": self.id}}
 
     def action_mfi_offer_agreement(self):
-        """After approval: the loan agreement on the approved terms (the offer), to print, sign by
-        hand and record with Record signed copy. Its terms code and reference are on every page."""
+        """After approval: the offer's documents on the approved terms, in one file to print, sign by
+        hand and record with Record signed copy: the KID acknowledgement, the loan agreement, the
+        chattels mortgage when items are pledged, and a guarantee per guarantor. The terms code and
+        reference are on every page."""
         self.ensure_one()
         offer = _raise(self._mfi_desk().offer(self.mfi_lending_application_id))["offer"]
-        if not self._mfi_offer_document(offer, "LOAN_AGREEMENT"):
-            raise UserError(self.env._("The offer has no loan agreement to print yet. Press Refresh and try again."))
+        if not offer.get("documents"):
+            raise UserError(self.env._("The offer has no documents to print yet. Press Refresh and try again."))
+        kid_document = self._mfi_offer_document(offer, "KID_ACKNOWLEDGEMENT")
+        version_id = ((kid_document or {}).get("terms") or {}).get("versionId")
+        if version_id:
+            # The KID itself is the product version's (GET /v1/product-versions/{id}/kid)
+            offer["kid"] = _raise(Products(self.env).kid(version_id))["kid"]
         self.sudo().with_context(mfi_lending_sync=True).mfi_offer_json = json.dumps(offer)
         return self.env.ref("mfi_loan.action_report_mfi_offer_agreement").report_action(self)
 
@@ -483,6 +491,60 @@ class MfiLoan(models.Model):
                                  interest=_amount(i.get("interest")), fees=_amount(i.get("fees")))
                             for i in quote.get("instalments") or []],
         }
+
+    def _mfi_offer_documents(self):
+        """For the report: each offer document in the offer's order, with what its page shows."""
+        offer = json.loads(self.mfi_offer_json or "{}")
+        guarantors = {g.lending_guarantor_id: g for g in self.guarantor_line_ids if g.lending_guarantor_id}
+        documents = []
+        for document in offer.get("documents") or []:
+            terms = document.get("terms") or {}
+            kind = document.get("kind")
+            entry = {"kind": kind, "terms": terms, "signers": document.get("signers") or [],
+                     "signed": bool(document.get("signedCopy"))}
+            if kind == "KID_ACKNOWLEDGEMENT":
+                entry["kid"] = self._mfi_kid_view(offer.get("kid") or {})
+            elif kind == "CHATTELS_MORTGAGE":
+                entry["items"] = [dict(i, estimated=_amount(i.get("estimatedValue")), counted=_amount(i.get("countedValue")))
+                                  for i in terms.get("items") or []]
+            elif kind == "GUARANTEE":
+                entry.update(principal=_amount(terms.get("principal")), limit=_amount(terms.get("limit")),
+                             guarantor_line=guarantors.get(document.get("guarantorId")))
+            documents.append(entry)
+        return documents
+
+    @staticmethod
+    def _mfi_kid_view(kid):
+        """The KID's content, ready to print."""
+        def rate(r):
+            return "%s%% per %s" % (r.get("percent"), (r.get("per") or "").lower()) if r else ""
+        limits = kid.get("amountLimits") or {}
+        example = kid.get("example") or {}
+        rows = [
+            ("Lender", kid.get("institution")),
+            ("Loan product", kid.get("productName")),
+            ("Amounts", "%s to %s" % (_amount(limits.get("min")), _amount(limits.get("max"))) if limits else None),
+            ("Terms", ", ".join("%s %ss" % (t.get("length"), (t.get("unit") or "").lower()) for t in kid.get("terms") or [])),
+            ("Interest rate", (rate(kid.get("lowestRate")) + " to " if kid.get("lowestRate") else "") + rate(kid.get("interestRate") or {})),
+            ("How interest is worked out", kid.get("interestMethod")),
+            ("Rate type", kid.get("rateType")),
+            ("Default interest", kid.get("defaultInterest")),
+            ("Cap on charges", kid.get("cap")),
+            ("Order payments are applied", kid.get("repaymentOrder")),
+            ("Repaying early", kid.get("earlyRepayment")),
+            ("When a loan is non-performing", kid.get("nonPerforming")),
+            ("Credit reference bureau", kid.get("bureau")),
+            ("How we collect", kid.get("collectionConduct")),
+            ("Complaints", kid.get("complaints")),
+        ]
+        charges = [{"label": c.get("label") or c.get("name"), "taken": c.get("taken"),
+                    "how_much": ("%s%% of the amount borrowed" % c["percentOfPrincipal"]) if c.get("percentOfPrincipal")
+                    else ("By amount borrowed" if c.get("bands") else "%.2f" % _amount(c.get("amount")))}
+                   for c in kid.get("charges") or []]
+        totals = {k: _amount(v) for k, v in (example.get("totals") or {}).items()}
+        return {"rows": [(label, value) for label, value in rows if value], "charges": charges,
+                "example_amount": _amount((example.get("loan") or {}).get("amount")), "example_totals": totals,
+                "example_apr": example.get("apr")}
 
     def action_mfi_lending_offer(self):
         self.ensure_one()
