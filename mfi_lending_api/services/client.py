@@ -112,7 +112,7 @@ class LendingClient:
         from odoo.http import request  # noqa: PLC0415
         from odoo.http.session import SessionExpiredException, logout  # noqa: PLC0415
 
-        if not request or not getattr(request, "session", None) or not request.session.uid:
+        if not request or getattr(request, "session", None) is None or not request.session.uid:
             return
         _logger.info("lending sign-in refused: ending the Odoo session of uid %s", request.session.uid)
         logout(request.session, keep_db=True)
