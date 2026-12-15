@@ -208,6 +208,61 @@ export class MfiLendingProduct extends Component {
         this.touched();
     }
 
+    get covers() {
+        return [["PRINCIPAL", "Principal"], ["PRINCIPAL_AND_INTEREST", "Principal and interest"]];
+    }
+
+    get collateralTypes() {
+        return [["CHATTELS", "Chattels"], ["VEHICLE", "Vehicle"], ["LAND", "Land"], ["DEPOSITS", "Deposits"],
+            ["GOODS_FINANCED", "Goods financed"], ["RECEIVABLES", "Receivables"], ["SALARY", "Salary"]];
+    }
+
+    get documentTypes() {
+        return [["MPESA_STATEMENT", "M-Pesa statement"], ["BANK_STATEMENT", "Bank statement"],
+            ["LOGBOOK", "Logbook"], ["TITLE_DEED", "Title deed"], ["VALUATION_REPORT", "Valuation report"],
+            ["COLLATERAL_PHOTO", "Collateral photo"], ["KRA_PIN_CERTIFICATE", "KRA PIN certificate"],
+            ["ID_DOCUMENT", "ID document"], ["CLIENT_PHOTO", "Client photo"]];
+    }
+
+    editBool(path, ev) {
+        set(this.state.terms, path, ev.target.checked);
+        this.touched();
+    }
+
+    hasIn(path, value) {
+        return (get(this.state.terms, path) || []).includes(value);
+    }
+
+    toggleIn(path, value) {
+        const list = [...(get(this.state.terms, path) || [])];
+        const at = list.indexOf(value);
+        at >= 0 ? list.splice(at, 1) : list.push(value);
+        set(this.state.terms, path, list);
+        this.touched();
+    }
+
+    listText(path) {
+        return (get(this.state.terms, path) || []).join(", ");
+    }
+
+    editList(path, ev) {
+        set(this.state.terms, path, ev.target.value.split(",").map((s) => s.trim()).filter(Boolean));
+        this.touched();
+    }
+
+    get otherDocumentsText() {
+        const known = this.documentTypes.map((m) => m[0]);
+        return (this.state.terms.documents || []).filter((d) => !known.includes(d)).join(", ");
+    }
+
+    editOtherDocuments(ev) {
+        const known = this.documentTypes.map((m) => m[0]);
+        const kept = (this.state.terms.documents || []).filter((d) => known.includes(d));
+        const others = ev.target.value.split(",").map((s) => s.trim().toUpperCase().replace(/\s+/g, "_")).filter(Boolean);
+        this.state.terms.documents = [...kept, ...others];
+        this.touched();
+    }
+
     get parties() {
         return ["BORROWER", "INSTITUTION", "THIRD_PARTY", "TAX_AUTHORITY", "PARTNER"];
     }

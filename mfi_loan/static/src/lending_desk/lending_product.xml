@@ -199,6 +199,64 @@
                                 </table>
                                 <t t-call="mfi_loan.LendingProductFindings"><t t-set="prefix" t-value="'fees'"/></t>
                             </div>
+                            <!-- Guarantors -->
+                            <div class="col-12"><strong>Guarantors</strong>
+                                <t t-call="mfi_loan.LendingProductFindings"><t t-set="prefix" t-value="'guarantors'"/></t></div>
+                            <div class="col-md-2"><label class="form-label small">Minimum guarantors</label>
+                                <input type="number" min="0" class="form-control" t-att-value="this.value('guarantors.minimum')" t-on-change="(ev) => this.edit('guarantors.minimum', ev, 'int')"/></div>
+                            <div class="col-md-3"><label class="form-label small">Loans one person may guarantee at once</label>
+                                <input type="number" min="0" class="form-control" t-att-value="this.value('guarantors.guaranteesAtOnce')" t-on-change="(ev) => this.edit('guarantors.guaranteesAtOnce', ev, 'int')"/></div>
+                            <div class="col-md-3"><label class="form-label small">Guarantee covers</label>
+                                <select class="form-select" t-on-change="(ev) => this.edit('guarantors.limit', ev)">
+                                    <option value=""/>
+                                    <option t-foreach="this.covers" t-as="m" t-key="m[0]" t-att-value="m[0]" t-att-selected="this.value('guarantors.limit') === m[0]" t-out="m[1]"/>
+                                </select></div>
+                            <div class="col-md-4 d-flex flex-column justify-content-end">
+                                <div class="form-check"><input type="checkbox" class="form-check-input" id="g_several" t-att-checked="this.value('guarantors.severalAllowed') === true" t-on-change="(ev) => this.editBool('guarantors.severalAllowed', ev)"/>
+                                    <label class="form-check-label small" for="g_several">Several guarantors allowed</label></div>
+                                <div class="form-check"><input type="checkbox" class="form-check-input" id="g_borrower" t-att-checked="this.value('guarantors.mayBeBorrower') === true" t-on-change="(ev) => this.editBool('guarantors.mayBeBorrower', ev)"/>
+                                    <label class="form-check-label small" for="g_borrower">A guarantor may also be a borrower</label></div>
+                            </div>
+
+                            <!-- Collateral -->
+                            <div class="col-12 mt-3"><strong>Collateral</strong>
+                                <t t-call="mfi_loan.LendingProductFindings"><t t-set="prefix" t-value="'collateral'"/></t></div>
+                            <div class="col-md-3 d-flex align-items-end">
+                                <div class="form-check"><input type="checkbox" class="form-check-input" id="c_required" t-att-checked="this.value('collateral.required') === true" t-on-change="(ev) => this.editBool('collateral.required', ev)"/>
+                                    <label class="form-check-label" for="c_required">Collateral required</label></div></div>
+                            <div class="col-md-9"><label class="form-label small d-block">Types accepted</label>
+                                <div t-foreach="this.collateralTypes" t-as="m" t-key="m[0]" class="form-check form-check-inline">
+                                    <input type="checkbox" class="form-check-input" t-att-id="'ct_' + m[0]" t-att-checked="this.hasIn('collateral.types', m[0])" t-on-change="() => this.toggleIn('collateral.types', m[0])"/>
+                                    <label class="form-check-label" t-att-for="'ct_' + m[0]" t-out="m[1]"/>
+                                </div></div>
+                            <div class="col-md-3"><label class="form-label small">Share of the valuation counted (e.g. 0.5)</label>
+                                <input class="form-control" t-att-value="this.value('collateral.countedShare')" t-on-change="(ev) => this.edit('collateral.countedShare', ev)"/></div>
+                            <div class="col-md-3"><label class="form-label small">Must cover</label>
+                                <select class="form-select" t-on-change="(ev) => this.edit('collateral.mustCover', ev)">
+                                    <option value=""/>
+                                    <option t-foreach="this.covers" t-as="m" t-key="m[0]" t-att-value="m[0]" t-att-selected="this.value('collateral.mustCover') === m[0]" t-out="m[1]"/>
+                                </select></div>
+                            <div class="col-md-3"><label class="form-label small">Revalued</label>
+                                <select class="form-select" t-on-change="(ev) => this.edit('collateral.revalued', ev)">
+                                    <option value=""/>
+                                    <option t-foreach="[['EACH_REPEAT_LOAN', 'At each repeat loan'], ['YEARLY', 'Yearly'], ['NEVER', 'Never']]" t-as="m" t-key="m[0]" t-att-value="m[0]" t-att-selected="this.value('collateral.revalued') === m[0]" t-out="m[1]"/>
+                                </select></div>
+                            <div class="col-md-3"><label class="form-label small">Loan to value (%)</label>
+                                <input class="form-control" t-att-value="this.value('collateral.loanToValuePercent')" t-on-change="(ev) => this.edit('collateral.loanToValuePercent', ev)"/></div>
+                            <div class="col-12"><label class="form-label small">Never taken (comma separated, e.g. Cooking items, Bedding)</label>
+                                <input class="form-control" t-att-value="this.listText('collateral.neverTaken')" t-on-change="(ev) => this.editList('collateral.neverTaken', ev)"/></div>
+
+                            <!-- Documents -->
+                            <div class="col-12 mt-3"><strong>Documents required</strong>
+                                <t t-call="mfi_loan.LendingProductFindings"><t t-set="prefix" t-value="'documents'"/></t></div>
+                            <div class="col-12">
+                                <div t-foreach="this.documentTypes" t-as="m" t-key="m[0]" class="form-check form-check-inline">
+                                    <input type="checkbox" class="form-check-input" t-att-id="'doc_' + m[0]" t-att-checked="this.hasIn('documents', m[0])" t-on-change="() => this.toggleIn('documents', m[0])"/>
+                                    <label class="form-check-label" t-att-for="'doc_' + m[0]" t-out="m[1]"/>
+                                </div></div>
+                            <div class="col-12"><label class="form-label small">Other documents (codes, comma separated)</label>
+                                <input class="form-control" t-att-value="this.otherDocumentsText" t-on-change="(ev) => this.editOtherDocuments(ev)"/></div>
+
                             <p class="small text-muted col-12">Every other term (default rule, collateral, guarantors, limits by tier, cooling-off, documents…) is under All terms. Validate checks them all.</p>
                         </fieldset>
 
