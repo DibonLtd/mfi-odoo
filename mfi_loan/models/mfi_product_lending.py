@@ -72,11 +72,19 @@ class MfiProduct(models.Model):
     ], "Status", compute="_compute_mfi_lending_status", store=True,
         help="Active: new loans may use it. Otherwise the furthest a version has got: scheduled or approved "
         "(waiting for CBK's letter or its date), awaiting approval, or still a draft.")
+    mfi_active_version = fields.Char("Active version", compute="_compute_mfi_active_version",
+                                     help="The version new loans use, when one is active.")
     mfi_term_ids = fields.One2many("mfi.product.term", "product_id", "Terms offered", readonly=True,
                                    help="From the active version in the lending service.")
     mfi_offered = fields.Boolean("Offered", compute="_compute_mfi_offered", search="_search_mfi_offered",
                                  help="New loans may use it: its current version is ACTIVE in the lending "
                                  "service (every active loan type while the lending service is off).")
+
+    @api.depends("mfi_lending_version", "mfi_lending_version_state")
+    def _compute_mfi_active_version(self):
+        for loan_type in self:
+            active = loan_type.mfi_lending_version_state == "ACTIVE" and loan_type.mfi_lending_version
+            loan_type.mfi_active_version = f"v{loan_type.mfi_lending_version}" if active else False
 
     @api.depends("mfi_lending_product_id", "mfi_lending_version_state", "mfi_lending_in_progress")
     def _compute_mfi_lending_status(self):
@@ -188,6 +196,22 @@ class MfiProduct(models.Model):
                            "mfi_lending_in_progress": f"v{version.get('version')} {version.get('state')}",
                            "mfi_lending_synced_at": fields.Datetime.now()})
         return self.action_mfi_lending_versions(version["id"])
+
+    @api.model
+    def _cron_mfi_lending_refresh_products(self):
+        """Keep the loan types' state, active version and terms current, so a version approved to the
+        end is picked up without anyone opening it. Only with a service account: with token exchange
+        every call is made as the signed-in person and a scheduled job has none (as for the clients'
+        status); then opening a loan type or Load products refreshes it."""
+        auth_mode = self.env["ir.config_parameter"].sudo().get_str("mfi_lending_api.auth_mode") or "static"
+        if auth_mode == "token_exchange" or not self.env["ir.config_parameter"].sudo().get_bool(
+                "mfi_lending_api.enabled"):
+            return
+        linked = self.sudo().with_context(active_test=False).search([("mfi_lending_product_id", "!=", False)])
+        for loan_type in linked:
+            result = Products(self.sudo().env).product(loan_type.mfi_lending_product_id)
+            if result.get("ok"):
+                loan_type._note_product(result["product"])
 
     def action_mfi_lending_refresh(self):
         for loan_type in self.filtered("mfi_lending_product_id"):

@@ -453,3 +453,30 @@ class TestPostedFromTheQuote(TransactionCase):
                          fields.Date.from_string("2026-12-29"))
         payout = loan.move_ids.filtered(lambda m: m.mfi_kind == "disbursement")
         self.assertTrue(payout)
+
+
+@tagged("post_install", "-at_install")
+class TestLoanTypesCron(TransactionCase):
+
+    def test_cron_picks_up_the_newly_active_version(self):
+        from odoo.addons.mfi_loan.services.lending_products import Products
+        params = self.env["ir.config_parameter"].sudo()
+        params.set_bool(PREFIX + "enabled", True)
+        params.set_str(PREFIX + "auth_mode", "static")
+        loan_type = self.env["mfi.product"].create({
+            "name": "Versioned", "mfi_lending_product_id": "p-v", "mfi_lending_version": 1,
+            "mfi_lending_version_state": "ACTIVE", "mfi_lending_in_progress": "v2 APPROVED"})
+        self.assertEqual(loan_type.mfi_active_version, "v1")
+        product = {"id": "p-v", "name": "Versioned",
+                   "currentVersion": {"id": "v-2", "version": 2, "state": "ACTIVE"},
+                   "versions": [{"id": "v-2", "version": 2, "state": "ACTIVE"},
+                                {"id": "v-1", "version": 1, "state": "SUPERSEDED"}]}
+        with patch.object(Products, "product", lambda self, product_id: {"ok": True, "product": product}), \
+                patch.object(Products, "version", lambda self, version_id: {"ok": False}):
+            self.env["mfi.product"]._cron_mfi_lending_refresh_products()
+        self.assertEqual(loan_type.mfi_active_version, "v2")
+        self.assertFalse(loan_type.mfi_lending_in_progress)
+        params.set_str(PREFIX + "auth_mode", "token_exchange")  # no person: the job does nothing
+        loan_type.mfi_lending_version = 9
+        self.env["mfi.product"]._cron_mfi_lending_refresh_products()
+        self.assertEqual(loan_type.mfi_lending_version, 9)

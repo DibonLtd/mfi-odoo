@@ -22,6 +22,7 @@
             <field name="max_amount" position="after">
                 <field name="mfi_lending_product_id" column_invisible="True"/>
                 <field name="mfi_lending_version" string="Version" optional="hide" invisible="not mfi_lending_product_id"/>
+                <field name="mfi_active_version" optional="show"/>
                 <field name="mfi_lending_status" string="State" widget="badge" optional="show"
                        decoration-success="mfi_lending_status == 'ACTIVE'"
                        decoration-info="mfi_lending_status in ('APPROVED', 'SCHEDULED')"
