@@ -76,6 +76,8 @@ class MfiLendingCommand(models.Model):
         "What was sent", readonly=True,
         help="The request's fields, values masked: shows what was missing or empty, never personal data.")
     field = fields.Char("Field named", readonly=True, help="The field the service named in its refusal.")
+    detail = fields.Text("Service's message", readonly=True,
+                         help="The lending service's own explanation of its refusal, as it sent it.")
     user_id = fields.Many2one("res.users", "By", readonly=True, index=True)
 
     # ------------------------------------------------------------------
@@ -104,7 +106,8 @@ class MfiLendingCommand(models.Model):
                 if error.code == "request_in_progress" and waits:
                     self._sleep(waits.pop(0))
                     continue
-                self._close(row_id, "refused", error.status, error.code, error.trace_id, field=error.field)
+                self._close(row_id, "refused", error.status, error.code, error.trace_id, field=error.field,
+                            detail=error.detail)
                 raise
             except LendingUnavailable as error:
                 self._close(row_id, "unavailable", error.status, error.code, error.trace_id)
@@ -158,11 +161,12 @@ class MfiLendingCommand(models.Model):
             return row.id, row.idempotency_key
 
     @api.model
-    def _close(self, row_id, state, http_status, code, trace_id, lending_ref=None, field=None):
+    def _close(self, row_id, state, http_status, code, trace_id, lending_ref=None, field=None, detail=None):
         try:
             with self.env.registry.cursor() as cr:
                 values = {"state": state, "http_status": http_status or 0,
-                          "code": code or False, "trace_id": trace_id or False, "field": field or False}
+                          "code": code or False, "trace_id": trace_id or False, "field": field or False,
+                          "detail": detail or False}
                 if lending_ref:
                     values["lending_ref"] = lending_ref
                 self._own_env(cr)[self._name].browse(row_id).write(values)

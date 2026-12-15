@@ -12,6 +12,7 @@ trace id: never a body, a name or a number (D-012).
 import json
 import logging
 import secrets
+import threading
 import time
 from dataclasses import dataclass, field
 from urllib.parse import urlencode, urlparse
@@ -37,10 +38,22 @@ class TransportResponse:
     content: bytes
 
 
+_connections = threading.local()
+
+
+def _http():
+    """One keep-alive connection pool per Odoo worker thread: each call then skips a new TLS
+    handshake (a document upload makes three calls in a row)."""
+    pool = getattr(_connections, "session", None)
+    if pool is None:
+        pool = _connections.session = requests.Session()
+    return pool
+
+
 def requests_transport(method, url, headers, body, timeout):
     """The real network. Tests swap ``LendingClient.transport`` for a fake."""
     try:
-        response = requests.request(method, url, headers=headers, data=body, timeout=timeout,
+        response = _http().request(method, url, headers=headers, data=body, timeout=timeout,
                                     allow_redirects=False)
     except requests.Timeout:
         raise LendingUnavailable("timeout") from None

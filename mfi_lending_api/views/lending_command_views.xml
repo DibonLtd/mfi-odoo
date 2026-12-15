@@ -45,6 +45,8 @@
                             <field name="attempts"/>
                         </group>
                     </group>
+                    <label for="detail" invisible="not detail"/>
+                    <field name="detail" nolabel="1" invisible="not detail"/>
                     <label for="request_preview"/>
                     <field name="request_preview" widget="code" options="{'mode': 'json'}" nolabel="1"/>
                 </sheet>

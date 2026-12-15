@@ -1,6 +1,6 @@
 {
     "name": "Keycloak users from Odoo",
-    "version": "20.0.2.3.4",
+    "version": "20.0.2.3.5",
     "summary": "Staff users and access roles defined in Odoo, carried to Keycloak; Keycloak-only sign-in",
     "description": """
 Odoo is the one place staff access is set up (DECISIONS D-027):
@@ -29,5 +29,8 @@ Everything is off until switched on in Settings. See docs/lending-api/KEYCLOAK-U
         "views/res_users_views.xml",
         "views/res_config_settings_views.xml",
     ],
+    "assets": {
+        "web.assets_backend": ["auth_keycloak_users/static/src/js/session_expired.js"],
+    },
     "installable": True,
 }
