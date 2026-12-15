@@ -1,6 +1,7 @@
 """Products and applications over the lending service (contract draft.9), against the stub."""
 
 import base64
+import json
 from unittest.mock import patch
 
 from odoo import fields
@@ -279,6 +280,25 @@ class TestLendingInOdooModels(LendingSetup):
             "document_ids": [(0, 0, {"kind": "mpesa_statement", "file": PDF, "file_name": "statement.pdf"})],
         })
 
+    def test_decision_posted_as_the_approver(self):
+        """Approved by someone else: the chatter names them, not whoever pressed Refresh."""
+        self.stub()
+        loan = self._linked_loan()
+        loan.action_mfi_lending_create()
+        loan.sudo().with_context(mfi_lending_sync=True).mfi_lending_state = "IN_APPROVAL"
+        approver = self.env["res.users"].create({"name": "Rehema Approver", "login": "rehema-approver",
+                                                 "oauth_uid": "kc-rehema"})
+        loan.with_user(self.officer)._mfi_note_application({
+            "state": "APPROVED",
+            "decision": {"outcome": "APPROVED", "comment": None, "approvers": [
+                {"subject": "kc-rehema", "name": "Rehema A."},
+                {"subject": "kc-unknown", "name": "Outside Approver"}]}})
+        self.assertEqual(loan.mfi_lending_state, "APPROVED")
+        notes = loan.message_ids.filtered(lambda m: "by " in (m.body or "") and "Approved" in (m.body or ""))
+        self.assertEqual(notes.author_id & approver.partner_id, approver.partner_id)
+        self.assertTrue(any("Outside Approver" in m.body for m in notes))
+        self.assertNotIn(self.officer.partner_id, notes.author_id)
+
     def test_only_documents_the_service_takes_are_sent(self):
         """The service refuses a type that is not on the loan type's checklist (invalid Document type):
         an Odoo-only document stays in Odoo."""
@@ -290,7 +310,10 @@ class TestLendingInOdooModels(LendingSetup):
         self.assertIn("MPESA_STATEMENT", loan.mfi_lending_documents.split(","))
         loan.action_mfi_lending_send_documents()
         sent = loan.document_ids.filtered("lending_document_id")
-        self.assertEqual(sorted(sent.mapped("kind")), ["mpesa_statement", "national_id"])  # as ID_DOCUMENT
+        self.assertEqual(sent.mapped("kind"), ["mpesa_statement"])  # ID_DOCUMENT isn't on this checklist
+        from ..models.mfi_loan_lending import _document_type  # noqa: PLC0415
+        self.assertEqual([_document_type(k) for k in ("national_id", "passport_photo", "kra_certificate")],
+                         ["ID_DOCUMENT", "CLIENT_PHOTO", "KRA_PIN_CERTIFICATE"])
 
     def test_loan_application_through_the_lending_service(self):
         self.stub()
@@ -317,6 +340,22 @@ class TestLendingInOdooModels(LendingSetup):
         loan.action_mfi_lending_submit()
         self.assertEqual(loan.mfi_lending_state, "IN_APPROVAL")
         self.assertTrue(loan.message_ids.filtered(lambda m: "Submitted for approval" in (m.body or "")))
+
+    def test_agreement_printed_from_the_offer(self):
+        """After approval the agreement is printed from the offer: its terms code and reference on it,
+        the approved schedule, no ID numbers."""
+        self.stub()
+        loan = self._linked_loan()
+        loan.action_mfi_lending_create()
+        action = loan.with_user(self.officer).action_mfi_offer_agreement()
+        self.assertEqual(action["report_name"], "mfi_loan.report_mfi_offer_agreement")
+        offer = json.loads(loan.mfi_offer_json)
+        html = self.env["ir.actions.report"]._render_qweb_html(
+            "mfi_loan.report_mfi_offer_agreement", loan.ids)[0].decode()
+        self.assertIn(offer["termsCode"], html)
+        self.assertIn(offer["reference"], html)
+        self.assertIn("Repayment schedule", html)
+        self.assertNotIn(self.amani.mfi_id_number or "no-id", html)
 
     def test_offer_signed_copy_and_withdraw(self):
         self.stub()

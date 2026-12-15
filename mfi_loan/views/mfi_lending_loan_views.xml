@@ -18,7 +18,7 @@
                 <attribute name="invisible">not can_approve or mfi_lending_application_id</attribute>
             </button>
             <button name="action_generate_agreement" position="attributes">
-                <attribute name="invisible">state not in ('draft', 'pending_information') or mfi_lending_application_id</attribute>
+                <attribute name="invisible">state not in ('draft', 'pending_information') or mfi_lending_application_id or mfi_lending_product_linked</attribute>
             </button>
             <header position="inside">
                 <field name="mfi_lending_application_id" invisible="1"/>
@@ -38,6 +38,8 @@
                         invisible="not mfi_lending_can_submit"/>
                 <button name="action_mfi_lending_send_documents" type="object" string="Send documents"
                         invisible="not mfi_lending_application_id or mfi_lending_state != 'DRAFT'"/>
+                <button name="action_mfi_offer_agreement" type="object" string="Download agreement" icon="fa-download"
+                        invisible="not mfi_lending_can_sign"/>
                 <button name="action_mfi_lending_offer" type="object" string="Record signed copy" class="oe_highlight"
                         invisible="not mfi_lending_can_sign"/>
                 <button name="action_mfi_lending_withdraw" type="object" string="Withdraw"

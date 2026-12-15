@@ -68,6 +68,8 @@ class MfiLoan(models.Model):
     mfi_lending_state = fields.Selection(APPLICATION_STATES, "In the lending service", readonly=True, copy=False,
                                          tracking=True, index=True)
     mfi_lending_actions = fields.Char(readonly=True, copy=False, help="What the lending service offers now.")
+    mfi_offer_json = fields.Text("Offer (as printed)", readonly=True, copy=False,
+                                 help="The offer the agreement was last printed from.")
     mfi_lending_missing = fields.Char("Still needed", readonly=True, copy=False,
                                       help="The checklist items the lending service still needs.")
     mfi_lending_documents = fields.Char(
@@ -336,6 +338,21 @@ class MfiLoan(models.Model):
             loan._mfi_note_application(result["application"])
         return True
 
+    def _mfi_decided_by(self, application, state):
+        """When the application has just been approved or declined: each approver, as (their Odoo
+        partner, or an empty one when no user has their Keycloak id; their name)."""
+        decision = application.get("decision") or {}
+        if state == self.mfi_lending_state or state not in ("APPROVED", "DECLINED") \
+                or decision.get("outcome") != state:
+            return []
+        Users = self.env["res.users"].sudo().with_context(active_test=False)
+        decided = []
+        for approver in decision.get("approvers") or []:
+            user = approver.get("subject") and Users.search([("oauth_uid", "=", approver["subject"])], limit=1)
+            partner = user.partner_id if user else self.env["res.partner"]
+            decided.append((partner, partner.name or approver.get("name") or self.env._("an approver")))
+        return decided
+
     def _mfi_note_application(self, application):
         self.ensure_one()
         missing = [item.get("item") for item in application.get("checklist") or []
@@ -359,7 +376,25 @@ class MfiLoan(models.Model):
                           mfi_quote_total=_amount(quote.get("totalRepayable")),
                           mfi_quote_net=_amount(quote.get("netPayout")),
                           mfi_quote_apr=quote.get("apr") or False)
-        self.sudo().with_context(mfi_lending_sync=True).write(values)
+        decided = self._mfi_decided_by(application, values["mfi_lending_state"])
+        if decided:
+            # An approval or decline: the change is posted as the approvers', not as whoever's
+            # Refresh (or action) happened to notice it.
+            before = dict(self._fields["mfi_lending_state"]._description_selection(self.env)).get(
+                self.mfi_lending_state, self.mfi_lending_state or "")
+            self.sudo().with_context(mfi_lending_sync=True, mail_notrack=True).write(values)
+            after = dict(self._fields["mfi_lending_state"]._description_selection(self.env)).get(
+                self.mfi_lending_state, self.mfi_lending_state)
+            comment = (application.get("decision") or {}).get("comment")
+            for partner, name in decided:
+                body = self.env._("%(before)s → %(after)s in the lending service, by %(name)s.",
+                                  before=before, after=after, name=name)
+                if comment:
+                    body = f"{body} {comment}"
+                self.sudo().message_post(body=body, author_id=partner.id if partner else False,
+                                         message_type="notification", subtype_xmlid="mail.mt_note")
+        else:
+            self.sudo().with_context(mfi_lending_sync=True).write(values)
         by_id = {g["id"]: g for g in application.get("guarantors") or []}
         for guarantor in self.guarantor_line_ids.filtered("lending_guarantor_id"):
             guarantor._mfi_note(by_id.get(guarantor.lending_guarantor_id))
@@ -373,6 +408,8 @@ class MfiLoan(models.Model):
         """The documents the lending service takes on an application: its checklist's, and collateral
         evidence tied to a pledged item. The rest (a signed application form, an NTSA report...)
         stay in Odoo: the service refuses any other type."""
+        if not self.mfi_lending_documents and self.mfi_lending_application_id:
+            self.action_mfi_lending_refresh()  # a loan from before the checklist was kept
         checklist = set(filter(None, (self.mfi_lending_documents or "").split(",")))
         return self.document_ids.filtered(lambda d: d.file and not d.lending_document_id and (
             _document_type(d.kind) in checklist
@@ -410,6 +447,42 @@ class MfiLoan(models.Model):
         self.ensure_one()
         return {"type": "ir.actions.act_window", "res_model": "mfi.lending.withdraw", "view_mode": "form",
                 "target": "new", "context": {"default_loan_id": self.id}}
+
+    def action_mfi_offer_agreement(self):
+        """After approval: the loan agreement on the approved terms (the offer), to print, sign by
+        hand and record with Record signed copy. Its terms code and reference are on every page."""
+        self.ensure_one()
+        offer = _raise(self._mfi_desk().offer(self.mfi_lending_application_id))["offer"]
+        if not self._mfi_offer_document(offer, "LOAN_AGREEMENT"):
+            raise UserError(self.env._("The offer has no loan agreement to print yet. Press Refresh and try again."))
+        self.sudo().with_context(mfi_lending_sync=True).mfi_offer_json = json.dumps(offer)
+        return self.env.ref("mfi_loan.action_report_mfi_offer_agreement").report_action(self)
+
+    @staticmethod
+    def _mfi_offer_document(offer, kind):
+        return next((d for d in (offer or {}).get("documents") or [] if d.get("kind") == kind), None)
+
+    def _mfi_offer_agreement(self):
+        """For the report: the offer and its loan agreement's terms, amounts as numbers."""
+        offer = json.loads(self.mfi_offer_json or "{}")
+        terms = (self._mfi_offer_document(offer, "LOAN_AGREEMENT") or {}).get("terms") or {}
+        quote = terms.get("quote") or {}
+        loan = terms.get("loan") or {}
+        rate = terms.get("interestRate") or {}
+        return {
+            "offer": offer, "terms": terms, "quote": quote,
+            "amount": _amount(loan.get("amount")),
+            "term": "%s %s" % ((loan.get("term") or {}).get("length") or "",
+                               ((loan.get("term") or {}).get("unit") or "").lower() + "s"),
+            "frequency": (loan.get("repaymentFrequency") or "").lower(),
+            "rate": "%s%% per %s" % (rate.get("percent") or "", (rate.get("per") or "").lower()) if rate else "",
+            "totals": {k: _amount(v) for k, v in (quote.get("totals") or {}).items()},
+            "charges": [dict(c, amount=_amount(c.get("amount")), excise=_amount(c.get("exciseDuty")))
+                        for c in (quote.get("charges") or []) + (quote.get("thirdPartyCosts") or [])],
+            "instalments": [dict(i, total=_amount(i.get("total")), principal=_amount(i.get("principal")),
+                                 interest=_amount(i.get("interest")), fees=_amount(i.get("fees")))
+                            for i in quote.get("instalments") or []],
+        }
 
     def action_mfi_lending_offer(self):
         self.ensure_one()

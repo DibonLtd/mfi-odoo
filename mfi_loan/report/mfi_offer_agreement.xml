@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- After approval in the lending service: the loan agreement on the approved terms (the offer).
+         The facts are the service's; the wording is Odoo's (counsel to approve it). -->
+    <record id="action_report_mfi_offer_agreement" model="ir.actions.report">
+        <field name="name">Loan agreement (approved terms)</field>
+        <field name="model">mfi.loan</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">mfi_loan.report_mfi_offer_agreement</field>
+        <field name="print_report_name">'Loan agreement - %s' % object.name</field>
+    </record>
+
+    <template id="report_mfi_offer_agreement">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="loan">
+                <t t-set="a" t-value="loan._mfi_offer_agreement()"/>
+                <t t-set="currency" t-value="loan.currency_id"/>
+                <t t-call="web.basic_layout">
+                    <div class="header small border-bottom">
+                        <strong t-out="loan.company_id.name"/>
+                        <span class="float-end">Reference <t t-out="a['offer'].get('reference')"/> ·
+                            Terms code <t t-out="a['offer'].get('termsCode')"/></span>
+                    </div>
+                    <div class="page">
+                        <div class="text-end small d-none">
+                            Reference <strong t-out="a['offer'].get('reference')"/> ·
+                            Terms code <strong t-out="a['offer'].get('termsCode')"/>
+                        </div>
+                        <h2>Loan agreement <span t-field="loan.name"/></h2>
+                        <p>
+                            Between <strong t-out="a['terms'].get('institution') or loan.company_id.name"/> (the lender)
+                            and <strong t-out="a['terms'].get('borrower') or loan.partner_id.name"/> (the borrower).
+                        </p>
+                        <table class="table table-sm">
+                            <tr><th>Amount lent</th>
+                                <td t-out="a['amount']" t-options="{'widget': 'monetary', 'display_currency': currency}"/></tr>
+                            <tr><th>Term</th><td>
+                                <t t-out="a['term']"/>, repaid <t t-out="a['frequency']"/></td></tr>
+                            <tr t-if="a['rate']"><th>Interest rate</th><td t-out="a['rate']"/></tr>
+                            <tr t-if="a['terms'].get('purpose')"><th>Purpose</th><td t-out="a['terms'].get('purpose')"/></tr>
+                            <tr t-if="a['terms'].get('datesFrom')"><th>Payout expected on</th><td t-out="a['terms'].get('datesFrom')"/></tr>
+                            <tr t-if="a['terms'].get('loanOfficer')"><th>Loan officer</th><td t-out="a['terms'].get('loanOfficer')"/></tr>
+                        </table>
+
+                        <h4>Cost of the loan</h4>
+                        <table class="table table-sm">
+                            <tr t-foreach="[('interest', 'Interest'), ('charges', 'Fees'), ('exciseDuty', 'Excise duty'),
+                                            ('thirdPartyCosts', 'Third-party costs'), ('totalCostOfCredit', 'Total cost of credit'),
+                                            ('totalRepayable', 'Total repayable'), ('netPayout', 'Paid out to you')]" t-as="row">
+                                <t t-if="row[0] in a['totals']">
+                                    <th t-out="row[1]"/>
+                                    <td class="text-end" t-out="a['totals'][row[0]]"
+                                        t-options="{'widget': 'monetary', 'display_currency': currency}"/>
+                                </t>
+                            </tr>
+                            <tr t-if="a['quote'].get('apr')"><th>APR</th><td class="text-end"><t t-out="a['quote'].get('apr')"/>%</td></tr>
+                        </table>
+
+                        <t t-if="a['charges']">
+                            <h4>Fees and costs</h4>
+                            <table class="table table-sm">
+                                <thead><tr><th>Fee</th><th>How it is paid</th><th class="text-end">Amount</th><th class="text-end">Excise duty</th></tr></thead>
+                                <tbody>
+                                    <tr t-foreach="a['charges']" t-as="fee">
+                                        <td t-out="fee.get('label') or fee.get('name')"/>
+                                        <td t-out="{'UPFRONT': 'Paid before payout', 'DEDUCTED_AT_DISBURSEMENT': 'Deducted from the payout',
+                                                   'IN_SCHEDULE': 'In the instalments'}.get(fee.get('taken'), fee.get('taken'))"/>
+                                        <td class="text-end" t-out="fee['amount']" t-options="{'widget': 'monetary', 'display_currency': currency}"/>
+                                        <td class="text-end" t-out="fee['excise']" t-options="{'widget': 'monetary', 'display_currency': currency}"/>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </t>
+
+                        <h4>Repayment schedule</h4>
+                        <table class="table table-sm">
+                            <thead><tr><th>#</th><th>Due</th><th class="text-end">Principal</th><th class="text-end">Interest</th>
+                                <th class="text-end">Fees</th><th class="text-end">Total</th></tr></thead>
+                            <tbody>
+                                <tr t-foreach="a['instalments']" t-as="i">
+                                    <td t-out="i.get('number')"/>
+                                    <td t-out="i.get('dueDate')"/>
+                                    <td class="text-end" t-out="i['principal']" t-options="{'widget': 'monetary', 'display_currency': currency}"/>
+                                    <td class="text-end" t-out="i['interest']" t-options="{'widget': 'monetary', 'display_currency': currency}"/>
+                                    <td class="text-end" t-out="i['fees']" t-options="{'widget': 'monetary', 'display_currency': currency}"/>
+                                    <td class="text-end" t-out="i['total']" t-options="{'widget': 'monetary', 'display_currency': currency}"/>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <t t-set="company" t-value="loan.company_id"/>
+                        <h4>How to repay</h4>
+                        <ul>
+                            <li t-if="company.mfi_repay_paybill">M-Pesa: Paybill <strong t-out="company.mfi_repay_paybill"/>,
+                                account <strong t-out="loan.name"/></li>
+                            <li t-if="company.mfi_repay_bank_account_number">Bank: <t t-out="company.mfi_repay_bank_name"/>,
+                                <t t-out="company.mfi_repay_bank_account_name"/>, account
+                                <t t-out="company.mfi_repay_bank_account_number"/>, reference <t t-out="loan.name"/></li>
+                        </ul>
+                        <p t-if="a['terms'].get('coolingOffDays')">
+                            You may cancel this loan within <t t-out="a['terms'].get('coolingOffDays')"/> days of signing.
+                        </p>
+                        <p class="small">This offer is valid until <t t-out="(a['offer'].get('expiresAt') or '')[:10]"/>.</p>
+
+                        <div class="row mt-5" style="page-break-inside: avoid;">
+                            <div class="col-4">Borrower<br/><br/>____________________<br/>Date: ________</div>
+                            <div class="col-4">Loan officer<br/><br/>____________________<br/>Date: ________</div>
+                            <div class="col-4">For the lender<br/><br/>____________________<br/>Date: ________</div>
+                        </div>
+                    </div>
+                    <div class="footer small text-center">
+                        Reference <t t-out="a['offer'].get('reference')"/> · Terms code <t t-out="a['offer'].get('termsCode')"/>
+                        · Page <span class="page"/> of <span class="topage"/>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

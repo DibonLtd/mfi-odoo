@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="mfi_loan_view_form_sign" model="ir.ui.view">
+        <field name="name">mfi.loan.form.sign</field>
+        <field name="model">mfi.loan</field>
+        <field name="inherit_id" ref="mfi_loan.mfi_loan_view_form_lending"/>
+        <field name="arch" type="xml">
+            <button name="action_mfi_offer_agreement" position="attributes">
+                <attribute name="invisible">not mfi_lending_can_sign or mfi_signing != 'manual'</attribute>
+            </button>
+            <button name="action_mfi_offer_agreement" position="after">
+                <button name="action_mfi_send_for_signature" type="object" string="Send for e-signature"
+                        icon="fa-pencil-square-o"
+                        invisible="not mfi_lending_can_sign or mfi_signing != 'odoo_sign' or mfi_sign_request_id"/>
+                <field name="mfi_sign_request_id" invisible="1"/>
+            </button>
+            <field name="mfi_lending_offer_expires" position="before">
+                <field name="mfi_signing" invisible="not mfi_lending_product_linked"
+                       readonly="mfi_sign_request_id"/>
+                <field name="mfi_sign_state" invisible="not mfi_sign_request_id"/>
+            </field>
+        </field>
+    </record>
+</odoo>
