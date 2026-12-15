@@ -281,15 +281,38 @@ class MfiLoan(models.Model):
             raise UserError(self.env._("Enter what the loan is for (Purpose) first."))
         if not self.mfi_term_id:
             raise UserError(self.env._("Choose the term: one the loan type %s offers.", self.product_id.name))
-        result = _raise(self._mfi_desk().create(self.partner_id, self._mfi_lending_product(),
-                                                purpose=self.mfi_purpose, **self._mfi_loan_terms()))
-        application = result["application"]
+        result = self._mfi_desk().create(self.partner_id, self._mfi_lending_product(),
+                                         purpose=self.mfi_purpose, **self._mfi_loan_terms())
+        error = result.get("error") or {}
+        if not result.get("ok") and error.get("code") == "application_already_open" \
+                and error.get("existingApplicationId"):
+            return self._mfi_adopt_application(error["existingApplicationId"])
+        application = _raise(result)["application"]
         self.sudo().mfi_lending_application_id = application["id"]
         for guarantor in self.guarantor_line_ids.filtered(lambda g: not g.lending_guarantor_id):
             guarantor._mfi_push()
         for item in self.chattel_ids.filtered(lambda c: not c.lending_item_id):
             item._mfi_push()
         self.message_post(body=self.env._("Created in the lending service."))
+        return self.action_mfi_lending_refresh()
+
+    def _mfi_adopt_application(self, application_id):
+        """The client already has an application open in the lending service (one per client): link
+        it to this loan when no other loan holds it, else say which loan to continue."""
+        holder = self.sudo().search([("mfi_lending_application_id", "=", application_id), ("id", "!=", self.id)],
+                                    limit=1)
+        if holder:
+            raise UserError(self.env._(
+                "%(client)s already has an application open in the lending service, on loan %(loan)s. "
+                "Continue that loan, or withdraw its application first.",
+                client=self.partner_id.name, loan=holder.name))
+        self.sudo().mfi_lending_application_id = application_id
+        for guarantor in self.guarantor_line_ids.filtered(lambda g: not g.lending_guarantor_id):
+            guarantor._mfi_push()
+        for item in self.chattel_ids.filtered(lambda c: not c.lending_item_id):
+            item._mfi_push()
+        self.message_post(body=self.env._(
+            "Linked to the application already open for %s in the lending service.", self.partner_id.name))
         return self.action_mfi_lending_refresh()
 
     def action_mfi_lending_refresh(self):

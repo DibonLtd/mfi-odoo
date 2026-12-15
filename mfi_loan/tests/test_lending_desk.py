@@ -185,6 +185,21 @@ class TestLendingApplications(LendingSetup):
         else:
             self.assertTrue(wizard.result)
 
+    def test_an_application_already_open_is_linked_not_refused(self):
+        self.stub(createApplication="application_already_open")
+        loan_type = self.env["mfi.product"].create({"name": "Biashara O", "mfi_lending_product_id": PRODUCT,
+                                                    "mfi_lending_version_state": "ACTIVE"})
+        term = self.env["mfi.product.term"].create({"product_id": loan_type.id, "length": 30, "unit": "DAY",
+                                                   "frequency": "DAILY"})
+        self.amani.sudo().mfi_lending_client_id = self.amani.mfi_lending_client_id or "c-amani"
+        loan = self.env["mfi.loan"].create({"partner_id": self.amani.id, "product_id": loan_type.id,
+                                            "principal": 10000, "mfi_purpose": "Stock", "mfi_term_id": term.id})
+        loan.action_mfi_lending_create()
+        self.assertTrue(loan.mfi_lending_application_id)  # the open one, linked
+        other = loan.copy({"mfi_purpose": "Stock"})
+        with self.assertRaises(UserError):
+            other.action_mfi_lending_create()  # held by the first loan: continue that one
+
     def test_collateral_documents_submit_withdraw(self):
         self.stub()
         item = self.desk("add_collateral", application_id=APP, values={

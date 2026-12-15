@@ -14,7 +14,8 @@ export const VERSION_STATES = {
     DECLINED: [_t("Declined"), "danger"],
     SCHEDULED: [_t("Scheduled"), "warning"],
     ACTIVE: [_t("Active"), "success"],
-    SUPERSEDED: [_t("Superseded"), "light"],
+    SUPERSEDED: [_t("Superseded"), "dark"],
+    FAILED: [_t("Failed"), "danger"],
 };
 const FREQUENCIES = ["DAILY", "WEEKLY", "MONTHLY", "AT_MATURITY"];
 const PERIODS = ["DAY", "WEEK", "MONTH", "YEAR", "TERM"];

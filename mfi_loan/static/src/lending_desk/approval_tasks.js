@@ -16,7 +16,7 @@ const REQUEST_STATES = {
     WITHDRAWN: [_t("Withdrawn"), "secondary"],
 };
 const STEP_STATES = {
-    WAITING: [_t("Waiting"), "light"],
+    WAITING: [_t("Waiting"), "secondary"],
     OPEN: [_t("Open"), "primary"],
     COMPLETE: [_t("Complete"), "success"],
     DECLINED: [_t("Declined"), "danger"],
