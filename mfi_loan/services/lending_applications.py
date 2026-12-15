@@ -15,6 +15,12 @@ from odoo.addons.mfi_lending_api.services import LendingError
 from ..models import rules
 from .lending_desk import LendingDesk, money
 
+
+def _e164(phone):
+    """A Kenyan number as E.164 (+2547…), as the contract asks; anything else as typed."""
+    msisdn = rules.kenyan_msisdn(phone)
+    return f"+{msisdn}" if msisdn else phone
+
 ID_TYPES = {"national_id": "NATIONAL_ID", "alien_id": "ALIEN_ID", "passport": "PASSPORT"}
 
 
@@ -101,7 +107,7 @@ class Applications(LendingDesk):
             body = {"firstName": values.get("firstName"), "middleName": values.get("middleName") or None,
                     "lastName": values.get("lastName"), "idType": ID_TYPES.get(values.get("idType"), "NATIONAL_ID"),
                     "idNumber": values.get("idNumber"), "dateOfBirth": values.get("dateOfBirth"),
-                    "phone": values.get("phone"), "relationship": values.get("relationship"),
+                    "phone": _e164(values.get("phone")), "relationship": values.get("relationship"),
                     "consentToChecks": bool(values.get("consentToChecks"))}
             response = self._run("addGuarantor", body,
                                  lambda key: self.client.add_guarantor(application_id, body, idempotency_key=key),
@@ -110,6 +116,8 @@ class Applications(LendingDesk):
         return self._do("application.update", run)
 
     def update_guarantor(self, application_id, guarantor_id, patch):
+        if patch.get("phone"):
+            patch = dict(patch, phone=_e164(patch["phone"]))
         return self._do("application.update", lambda: {
             "guarantor": self.client.update_guarantor(application_id, guarantor_id, patch).data})
 

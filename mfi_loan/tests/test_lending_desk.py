@@ -3,7 +3,7 @@
 import base64
 from unittest.mock import patch
 
-from odoo.tests import TransactionCase, tagged
+from odoo.tests import Form, TransactionCase, tagged
 
 from odoo.addons.mfi_lending_api.services import LendingClient
 from odoo.addons.mfi_lending_api.services.config import PREFIX
@@ -114,6 +114,25 @@ class TestLendingApplications(LendingSetup):
         refused = self.desk("quote", product_id=PRODUCT, **self.loan(amount=999999))
         self.assertEqual(refused["error"]["code"], "amount_out_of_range")
         self.assertIn("Limit", refused["error"]["message"])
+
+    def test_loan_terms_and_quote_come_from_the_loan_type(self):
+        """A loan type active in the lending service offers its version's terms; the loan's figures
+        are the service's quote (its rate and fees), not Odoo's own pricing."""
+        self.stub()
+        loan_type = self.env["mfi.product"].create({
+            "name": "Biashara", "mfi_lending_product_id": PRODUCT, "mfi_lending_version_state": "ACTIVE",
+            "mfi_lending_version_id": "a9c4e2f1-3b7d-4e8a-9c6f-1d2e3f4a5b6c"})
+        loan_type.with_user(self.officer)._sync_terms()
+        self.assertTrue(loan_type.mfi_term_ids)
+        term = loan_type.mfi_term_ids[0]
+        with Form(self.env["mfi.loan"].with_user(self.officer)) as form:
+            form.partner_id = self.amani
+            form.product_id = loan_type
+            form.mfi_term_id = term
+            form.principal = 10000
+            self.assertTrue(form.mfi_quote_total)
+            self.assertTrue(form.mfi_quote_apr)
+        self.assertEqual(form.record._mfi_loan_terms()["term_length"], term.length)
 
     def test_create_needs_a_client_in_the_lending_service(self):
         self.stub()
@@ -340,3 +359,29 @@ class TestMenuGuide(TransactionCase):
             self.env["mfi.lending.desk"].products("product", {"product_id": "p-trade"})
         self.assertEqual(loan_type.mfi_lending_status, "ACTIVE")
         self.assertFalse(loan_type.mfi_lending_in_progress)
+
+
+@tagged("post_install", "-at_install")
+class TestOneGuarantee(TransactionCase):
+
+    def test_a_person_guarantees_one_borrower_at_a_time(self):
+        from odoo.exceptions import ValidationError
+        Partner = self.env["res.partner"]
+        product = self.env.ref("mfi_loan.product_chattels")
+        first = Partner.create({"name": "First Borrower"})
+        second = Partner.create({"name": "Second Borrower"})
+        loan = self.env["mfi.loan"].create({"partner_id": first.id, "product_id": product.id, "principal": 5000,
+                                            "guarantor_name": "Zawadi", "guarantor_id_number": "2345 6789"})
+        with self.assertRaises(ValidationError):
+            self.env["mfi.loan"].create({"partner_id": second.id, "product_id": product.id, "principal": 5000,
+                                         "guarantor_name": "Zawadi", "guarantor_id_number": "23456789"})
+        with self.assertRaises(ValidationError):
+            self.env["mfi.loan.guarantor"].create({
+                "loan_id": self.env["mfi.loan"].create({"partner_id": second.id, "product_id": product.id,
+                                                        "principal": 5000}).id,
+                "first_name": "Zawadi", "last_name": "M", "id_number": "23456789",
+                "date_of_birth": "1990-01-01", "phone": "0712345678"})
+        # The same borrower's next loan may keep the guarantor; a closed loan frees them.
+        self.env["mfi.loan"].create({"partner_id": first.id, "product_id": product.id, "principal": 5000,
+                                     "guarantor_name": "Zawadi", "guarantor_id_number": "23456789"})
+        loan.sudo().write({"state": "rejected"})

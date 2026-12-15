@@ -55,6 +55,33 @@
                 <field name="mfi_lending_state" widget="statusbar" invisible="not mfi_lending_application_id"
                        statusbar_visible="DRAFT,IN_APPROVAL,APPROVED,SIGNED,DISBURSED"/>
             </field>
+            <!-- A loan type in the lending service: its terms and its quote, not Odoo's own pricing -->
+            <field name="term" position="attributes">
+                <attribute name="invisible">mfi_lending_product_linked</attribute>
+            </field>
+            <field name="term" position="after">
+                <field name="mfi_term_id" options="{'no_create': True, 'no_open': True}"
+                       invisible="not mfi_lending_product_linked"
+                       required="mfi_lending_product_linked and state == 'draft'"
+                       readonly="mfi_lending_application_id or state not in ('draft', 'pending_information')"/>
+            </field>
+            <xpath expr="//group[@name='quote']" position="attributes">
+                <attribute name="invisible">mfi_lending_product_linked</attribute>
+            </xpath>
+            <xpath expr="//group[@name='quote']" position="after">
+                <group string="Quote (from the lending service)" invisible="not mfi_lending_product_linked">
+                    <field name="mfi_quote_interest"/>
+                    <field name="mfi_quote_charges"/>
+                    <field name="mfi_quote_excise"/>
+                    <field name="mfi_quote_total"/>
+                    <field name="mfi_quote_instalment"/>
+                    <field name="mfi_quote_count"/>
+                    <field name="mfi_quote_net"/>
+                    <field name="mfi_quote_apr"/>
+                    <field name="mfi_quote_fees" invisible="not mfi_quote_fees"/>
+                    <field name="mfi_quote_at" invisible="not mfi_quote_at"/>
+                </group>
+            </xpath>
             <xpath expr="//notebook/page[@name='security']" position="before">
                 <page string="Lending service" name="mfi_lending">
                     <div class="alert alert-light" role="status" invisible="mfi_lending_product_linked or mfi_lending_application_id">
@@ -75,14 +102,6 @@
                             <field name="mfi_lending_state" invisible="not mfi_lending_application_id"/>
                             <field name="mfi_lending_offer_expires" invisible="not mfi_lending_offer_expires"/>
                             <field name="mfi_lending_synced_at" invisible="not mfi_lending_synced_at"/>
-                        </group>
-                        <group string="Quote (lending service)">
-                            <field name="mfi_quote_instalment"/>
-                            <field name="mfi_quote_count"/>
-                            <field name="mfi_quote_total"/>
-                            <field name="mfi_quote_net"/>
-                            <field name="mfi_quote_apr"/>
-                            <field name="mfi_quote_at"/>
                         </group>
                     </group>
                     <separator string="Guarantors"/>

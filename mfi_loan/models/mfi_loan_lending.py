@@ -16,7 +16,7 @@ on a schedule, as clients keep a temporary copy (D-004).
 """
 
 from odoo import api, fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
 
 from ..services.lending_applications import Applications
 from .rules import TERMS
@@ -63,6 +63,13 @@ class MfiLoan(models.Model):
                                           help="The approval engine's request deciding this application (My tasks).")
     mfi_purpose = fields.Char("Purpose", tracking=True, help="What the loan is for.")
     # The lending service's quote (its own calculator), kept for the form and reports
+    mfi_term_id = fields.Many2one(
+        "mfi.product.term", "Term", tracking=True, domain="[('product_id', '=', product_id)]",
+        help="One of the terms the loan type offers in the lending service, with its repayment frequency.")
+    mfi_quote_interest = fields.Monetary("Interest", readonly=True, copy=False)
+    mfi_quote_charges = fields.Monetary("Fees", readonly=True, copy=False, help="Every fee, as the loan type sets them.")
+    mfi_quote_excise = fields.Monetary("Excise duty", readonly=True, copy=False)
+    mfi_quote_fees = fields.Text("Fees in the quote", readonly=True, copy=False)
     mfi_quote_instalment = fields.Monetary("Instalment", readonly=True, copy=False)
     mfi_quote_count = fields.Integer("Instalments", readonly=True, copy=False)
     mfi_quote_total = fields.Monetary("Total repayable (quote)", readonly=True, copy=False)
@@ -95,10 +102,36 @@ class MfiLoan(models.Model):
         return Applications(self.env)
 
     def _mfi_loan_terms(self):
-        """Odoo's loan as the contract's loan terms: daily instalments over the term's days."""
+        """The loan as the contract's loan terms: the term chosen from the loan type's offer, else
+        Odoo's own term as daily instalments over its days."""
         self.ensure_one()
+        if self.mfi_term_id:
+            return {"amount": self.principal, "term_length": self.mfi_term_id.length,
+                    "term_unit": self.mfi_term_id.unit, "frequency": self.mfi_term_id.frequency}
         return {"amount": self.principal, "term_length": TERMS.get(self.term, 30), "term_unit": "DAY",
                 "frequency": "DAILY"}
+
+    @api.onchange("product_id")
+    def _onchange_mfi_term_product(self):
+        if self.mfi_term_id and self.mfi_term_id.product_id != self.product_id:
+            self.mfi_term_id = False
+        if not self.mfi_term_id and len(self.product_id.mfi_term_ids) == 1:
+            self.mfi_term_id = self.product_id.mfi_term_ids
+
+    @api.onchange("product_id", "principal", "mfi_term_id", "partner_id")
+    def _onchange_mfi_lending_quote(self):
+        """The cost from the lending service as the officer types: its calculator, the loan type's
+        rate and fees. Nothing is changed in the service."""
+        if self.mfi_lending_application_id or not self.product_id.mfi_lending_product_id \
+                or not self.mfi_term_id or self.principal <= 0:
+            return None
+        result = self._mfi_desk().quote(self.product_id.mfi_lending_product_id, client_id=(
+            self.partner_id.sudo().mfi_lending_client_id or None), **self._mfi_loan_terms())
+        if not result.get("ok"):
+            self.update(self._mfi_quote_values({}))
+            return {"warning": {"title": self.env._("No quote"), "message": result["error"]["message"]}}
+        self.update(self._mfi_quote_values(result["quote"]))
+        return None
 
     def _mfi_lending_product(self):
         product_id = self.product_id.mfi_lending_product_id
@@ -122,17 +155,37 @@ class MfiLoan(models.Model):
         self._mfi_note_quote(result["quote"])
         return True
 
+    @api.constrains("guarantor_id_number", "partner_id", "state")
+    def _check_one_guarantee_odoo(self):
+        for loan in self.filtered(lambda l: l.state in OPEN_LOAN_STATES):
+            check_one_guarantee(self.env, loan.guarantor_id_number, loan, loan.guarantor_name)
+
     def _mfi_note_quote(self, quote):
+        self.sudo().write(self._mfi_quote_values(quote))
+
+    def _mfi_quote_values(self, quote):
+        """A quote (Quote) as the loan's quote fields; an empty quote clears them."""
         totals = quote.get("totals") or {}
         instalments = quote.get("instalments") or []
-        self.sudo().write({
+        lines = []
+        for charge in (quote.get("charges") or []) + (quote.get("thirdPartyCosts") or []):
+            excise = _amount(charge.get("exciseDuty"))
+            taken = {"UPFRONT": self.env._("paid upfront"), "DEDUCTED_AT_DISBURSEMENT": self.env._("deducted"),
+                     "IN_SCHEDULE": self.env._("in the instalments")}.get(charge.get("taken"), "")
+            lines.append(f"{charge.get('label') or charge.get('name')}: {_amount(charge.get('amount')):,.2f}"
+                         + (f" + {excise:,.2f} excise" if excise else "") + (f" ({taken})" if taken else ""))
+        return {
+            "mfi_quote_interest": _amount(totals.get("interest")),
+            "mfi_quote_charges": _amount(totals.get("charges")),
+            "mfi_quote_excise": _amount(totals.get("exciseDuty")),
+            "mfi_quote_fees": "\n".join(lines) or False,
             "mfi_quote_instalment": _amount(instalments[0].get("total")) if instalments else 0.0,
             "mfi_quote_count": quote.get("instalmentCount") or len(instalments),
             "mfi_quote_total": _amount(totals.get("totalRepayable")),
             "mfi_quote_net": _amount(totals.get("netPayout")),
             "mfi_quote_apr": quote.get("apr") or False,
-            "mfi_quote_at": fields.Datetime.now(),
-        })
+            "mfi_quote_at": fields.Datetime.now() if quote else False,
+        }
 
     def action_mfi_lending_create(self):
         """Open the application in the lending service, with the guarantors and collateral
@@ -142,6 +195,8 @@ class MfiLoan(models.Model):
             return self.action_mfi_lending_refresh()
         if not self.mfi_purpose:
             raise UserError(self.env._("Enter what the loan is for (Purpose) first."))
+        if not self.mfi_term_id:
+            raise UserError(self.env._("Choose the term: one the loan type %s offers.", self.product_id.name))
         result = _raise(self._mfi_desk().create(self.partner_id, self._mfi_lending_product(),
                                                 purpose=self.mfi_purpose, **self._mfi_loan_terms()))
         application = result["application"]
@@ -247,6 +302,31 @@ class MfiLoan(models.Model):
                 continue
 
 
+OPEN_LOAN_STATES = ("draft", "pending_information", "pending_approval", "approved", "active")
+
+
+def _id_key(number):
+    return "".join((number or "").split()).upper()
+
+
+def check_one_guarantee(env, id_number, loan, name=""):
+    """A person guarantees one borrower at a time: refused when the same ID number guarantees
+    another borrower's open loan (Odoo's guarantor fields or the lending service's guarantors).
+    The lending service checks it too (guaranteesAtOnce, guarantor_not_eligible)."""
+    key = _id_key(id_number)
+    if not key:
+        return
+    Loan = env["mfi.loan"].sudo()
+    others = Loan.search([("state", "in", OPEN_LOAN_STATES), ("id", "!=", loan.id),
+                          ("partner_id", "!=", loan.partner_id.id)])
+    for other in others:
+        numbers = {_id_key(other.guarantor_id_number)} | {_id_key(g.id_number) for g in other.guarantor_line_ids}
+        if key in numbers:
+            raise ValidationError(env._(
+                "%(name)s already guarantees %(borrower)s's loan %(loan)s: a person guarantees one borrower "
+                "at a time.", name=name or env._("This guarantor"), borrower=other.partner_id.name, loan=other.name))
+
+
 class MfiLoanGuarantor(models.Model):
     _name = "mfi.loan.guarantor"
     _description = "Guarantor of a loan application"
@@ -272,6 +352,11 @@ class MfiLoanGuarantor(models.Model):
     def _compute_display_name(self):
         for guarantor in self:
             guarantor.display_name = " ".join(filter(None, (guarantor.first_name, guarantor.last_name)))
+
+    @api.constrains("id_number", "loan_id")
+    def _check_one_guarantee(self):
+        for g in self.sudo():
+            check_one_guarantee(self.env, g.id_number, g.loan_id, g.display_name)
 
     def _values(self):
         g = self.sudo()

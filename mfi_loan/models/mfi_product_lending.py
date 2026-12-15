@@ -23,6 +23,38 @@ def _amount(money):
         return 0.0
 
 
+UNITS = {"DAY": ("day", "days"), "WEEK": ("week", "weeks"), "MONTH": ("month", "months")}
+
+
+class MfiProductTerm(models.Model):
+    """A term and repayment frequency the loan type's active version offers (term.allowed x
+    repaymentFrequency.allowed), read from the lending service: what a loan may choose."""
+    _name = "mfi.product.term"
+    _description = "Term offered by a loan type"
+    _order = "product_id, unit_order, length, frequency"
+
+    product_id = fields.Many2one("mfi.product", required=True, ondelete="cascade", index=True)
+    length = fields.Integer(required=True)
+    unit = fields.Selection([("DAY", "Days"), ("WEEK", "Weeks"), ("MONTH", "Months")], required=True)
+    unit_order = fields.Integer(compute="_compute_unit_order", store=True)
+    frequency = fields.Selection([("DAILY", "Daily"), ("WEEKLY", "Weekly"), ("MONTHLY", "Monthly"),
+                                  ("AT_MATURITY", "At maturity")], required=True)
+
+    @api.depends("unit")
+    def _compute_unit_order(self):
+        for term in self:
+            term.unit_order = list(UNITS).index(term.unit) if term.unit in UNITS else 9
+
+    @api.depends("length", "unit", "frequency")
+    def _compute_display_name(self):
+        labels = dict(self._fields["frequency"].selection)
+        for term in self:
+            one, many = UNITS.get(term.unit, (term.unit, term.unit))
+            term.display_name = self.env._("%(length)s %(unit)s, repaid %(frequency)s",
+                                           length=term.length, unit=one if term.length == 1 else many,
+                                           frequency=(labels.get(term.frequency) or "").lower())
+
+
 class MfiProduct(models.Model):
     _inherit = "mfi.product"
 
@@ -40,6 +72,8 @@ class MfiProduct(models.Model):
     ], "Status", compute="_compute_mfi_lending_status", store=True,
         help="Active: new loans may use it. Otherwise the furthest a version has got: scheduled or approved "
         "(waiting for CBK's letter or its date), awaiting approval, or still a draft.")
+    mfi_term_ids = fields.One2many("mfi.product.term", "product_id", "Terms offered", readonly=True,
+                                   help="From the active version in the lending service.")
     mfi_offered = fields.Boolean("Offered", compute="_compute_mfi_offered", search="_search_mfi_offered",
                                  help="New loans may use it: its current version is ACTIVE in the lending "
                                  "service (every active loan type while the lending service is off).")
@@ -122,6 +156,7 @@ class MfiProduct(models.Model):
                 loan_type = self.sudo().create({"name": summary["name"]})
                 added += 1
             loan_type._note_summary(summary)
+            loan_type._sync_terms()
         return {"type": "ir.actions.client", "tag": "display_notification", "params": {
             "type": "success", "next": {"type": "ir.actions.client", "tag": "soft_reload"},
             "message": self.env._("%(linked)s loan types linked, %(added)s added from the lending service.",
@@ -167,6 +202,26 @@ class MfiProduct(models.Model):
         in_progress = next((v for v in product.get("versions") or []
                             if v.get("state") in ("DRAFT", "SUBMITTED", "APPROVED", "SCHEDULED")), None)
         self._note_summary(dict(product, versionInProgress=in_progress))
+        self._sync_terms()
+
+    def _sync_terms(self):
+        """The terms and frequencies the active version offers, as the loan's choices. A failure to
+        read keeps the last ones: the quote and the application are checked by the service anyway."""
+        for loan_type in self.filtered(lambda t: t.mfi_lending_version_state == "ACTIVE" and t.mfi_lending_version_id):
+            result = Products(self.env).version(loan_type.mfi_lending_version_id)
+            if not result.get("ok"):
+                continue
+            terms = (result["version"].get("terms") or {})
+            allowed = (terms.get("term") or {}).get("allowed") or []
+            frequencies = (terms.get("repaymentFrequency") or {}).get("allowed") or []
+            wanted = {(t.get("length"), t.get("unit"), f) for t in allowed for f in frequencies
+                      if t.get("length") and t.get("unit") in UNITS}
+            have = {(t.length, t.unit, t.frequency): t for t in loan_type.sudo().mfi_term_ids}
+            (loan_type.sudo().mfi_term_ids.filtered(
+                lambda t: (t.length, t.unit, t.frequency) not in wanted)).unlink()
+            self.env["mfi.product.term"].sudo().create([
+                {"product_id": loan_type.id, "length": length, "unit": unit, "frequency": frequency}
+                for length, unit, frequency in sorted(wanted - set(have))])
 
     def action_mfi_lending_versions(self, version_id=None):
         """The Product versions screen: versions, terms, validate, preview, approval, activation."""

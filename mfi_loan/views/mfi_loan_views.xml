@@ -91,7 +91,7 @@
                             <field name="principal" readonly="state not in ('draft', 'pending_information')"/>
                             <field name="term" readonly="state not in ('draft', 'pending_information')"/>
                         </group>
-                        <group string="Quote">
+                        <group string="Quote" name="quote">
                             <field name="daily_rate"/>
                             <field name="term_days"/>
                             <field name="interest"/>
