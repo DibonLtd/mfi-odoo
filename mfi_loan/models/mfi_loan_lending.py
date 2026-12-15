@@ -279,7 +279,7 @@ class MfiLoan(models.Model):
             return self.action_mfi_lending_refresh()
         if not self.mfi_purpose:
             raise UserError(self.env._("Enter what the loan is for (Purpose) first."))
-        if not self.mfi_term_id:
+        if not self.mfi_term_id and self.product_id.mfi_term_ids:
             raise UserError(self.env._("Choose the term: one the loan type %s offers.", self.product_id.name))
         result = self._mfi_desk().create(self.partner_id, self._mfi_lending_product(),
                                          purpose=self.mfi_purpose, **self._mfi_loan_terms())

@@ -271,7 +271,7 @@ class TestLendingInOdooModels(LendingSetup):
         self.amani.mfi_lending_push()
         return self.env["mfi.loan"].with_user(self.officer).create({
             "partner_id": self.amani.id, "product_id": loan_type.id, "principal": 10000, "term": "one_month",
-            "mfi_purpose": "Stock",
+            "mfi_term_id": loan_type.mfi_term_ids[:1].id, "mfi_purpose": "Stock",
             "guarantor_line_ids": [(0, 0, {"first_name": "Baraka", "last_name": "Mwangi", "id_number": "23456789",
                                            "date_of_birth": "1985-03-02", "phone": "+254711222333",
                                            "relationship": "Brother", "consent_to_checks": True})],

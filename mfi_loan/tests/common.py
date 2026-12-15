@@ -52,9 +52,11 @@ class MfiCase(TransactionCase):
 
     def _new_loan(self, principal=10000, by=None, term="one_month", product=None, client=None):
         product = product or self.chattels
+        client = client or self.client
         vals = {
-            "partner_id": (client or self.client).id, "product_id": product.id, "principal": principal,
-            "term": term, "guarantor_name": "Guarantor", "guarantor_id_number": "87654321",
+            "partner_id": client.id, "product_id": product.id, "principal": principal,
+            # one guarantor per borrower: a person guarantees one borrower at a time
+            "term": term, "guarantor_name": "Guarantor", "guarantor_id_number": f"8{client.id:07d}",
             "guarantor_phone": "0722000000",
             "document_ids": [(0, 0, {"kind": "mpesa_statement", "file": FILE, "file_name": "statement.pdf"})],
         }

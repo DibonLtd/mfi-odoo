@@ -96,7 +96,28 @@ class LendingClient:
             headers["X-Stub-Example"] = self.cfg.stub_example
         return headers
 
-    def _call(self, method, template, path, *, body=None, content_type=JSON, query=None,
+    def _call(self, method, template, path, **kwargs):
+        try:
+            return self._send(method, template, path, **kwargs)
+        except LendingRefusal as error:
+            if error.status == 401:
+                self._sign_out()
+            raise
+
+    def _sign_out(self):
+        """The lending service no longer accepts the person's Keycloak sign-in: end the Odoo session
+        so the browser goes back to the sign-in page instead of showing an error."""
+        if self.cfg.auth_mode != "token_exchange":
+            return  # a service account or static token: an administrator's problem, not the person's
+        from odoo.http import SessionExpiredException, request  # noqa: PLC0415
+
+        if not request or not getattr(request, "session", None) or not request.session.uid:
+            return
+        _logger.info("lending sign-in refused: ending the Odoo session of uid %s", request.session.uid)
+        request.session.logout(keep_db=True)
+        raise SessionExpiredException("Your sign-in has expired. Sign in again.")
+
+    def _send(self, method, template, path, *, body=None, content_type=JSON, query=None,
               idempotency_key=None, if_match=None):
         if method == "POST" and not idempotency_key:
             # validate, preview and quote change nothing and the contract asks no key, but the live
