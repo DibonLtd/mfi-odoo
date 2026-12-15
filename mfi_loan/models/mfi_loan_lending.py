@@ -15,6 +15,9 @@ on a schedule, as clients keep a temporary copy (D-004).
   shows the lending service's quote and state instead.
 """
 
+import json
+from datetime import date as Date
+
 from odoo import api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
@@ -66,6 +69,11 @@ class MfiLoan(models.Model):
     mfi_term_id = fields.Many2one(
         "mfi.product.term", "Term", tracking=True, domain="[('product_id', '=', product_id)]",
         help="One of the terms the loan type offers in the lending service, with its repayment frequency.")
+    mfi_quote_json = fields.Text("Quote (as received)", readonly=True, copy=False,
+                                 help="The lending service's quote the loan's figures and its accounting come from.")
+    mfi_schedule_count = fields.Integer("Instalments (schedule)", readonly=True, copy=False)
+    mfi_schedule_every = fields.Integer("Days between instalments", readonly=True, copy=False)
+    mfi_schedule_first = fields.Integer("Days to the first instalment", readonly=True, copy=False)
     mfi_quote_interest = fields.Monetary("Interest", readonly=True, copy=False)
     mfi_quote_charges = fields.Monetary("Fees", readonly=True, copy=False, help="Every fee, as the loan type sets them.")
     mfi_quote_excise = fields.Monetary("Excise duty", readonly=True, copy=False)
@@ -160,8 +168,83 @@ class MfiLoan(models.Model):
         for loan in self.filtered(lambda l: l.state in OPEN_LOAN_STATES):
             check_one_guarantee(self.env, loan.guarantor_id_number, loan, loan.guarantor_name)
 
+    def action_mfi_add_guarantor(self):
+        self.ensure_one()
+        return {"type": "ir.actions.act_window", "res_model": "mfi.lending.guarantor.add", "view_mode": "form",
+                "target": "new", "name": self.env._("Add a guarantor"), "context": {"default_loan_id": self.id}}
+
     def _mfi_note_quote(self, quote):
         self.sudo().write(self._mfi_quote_values(quote))
+        self.filtered(lambda l: l.state in ("draft", "pending_information"))._mfi_apply_quote()
+
+    # ------------------------------------------------------------------
+    # The loan's figures from the lending service's quote (LA-94)
+    # ------------------------------------------------------------------
+
+    def _mfi_priced_by_lending(self):
+        return self.filtered(lambda l: l.product_id.mfi_lending_product_id and l.mfi_quote_json)
+
+    def _reprice(self):
+        """A loan type in the lending service is priced by its quote, not Odoo's rate and fee table."""
+        by_lending = self._mfi_priced_by_lending()
+        super(MfiLoan, self - by_lending)._reprice()
+        by_lending.filtered(lambda l: l.state in ("draft", "pending_information"))._mfi_apply_quote()
+
+    def _mfi_apply_quote(self):
+        """Interest, total, instalments, schedule and fees (with excise and when each is taken)
+        from the stored quote: what the loan shows and what disbursement posts."""
+        taken = {"UPFRONT": "upfront", "DEDUCTED_AT_DISBURSEMENT": "deducted", "IN_SCHEDULE": "schedule"}
+        for loan in self.sudo():
+            quote = json.loads(loan.mfi_quote_json or "{}")
+            if not quote:
+                continue
+            totals = quote.get("totals") or {}
+            instalments = quote.get("instalments") or []
+            count = quote.get("instalmentCount") or len(instalments) or 1
+            dues = [Date.fromisoformat(i["dueDate"]) for i in instalments if i.get("dueDate")]
+            quoted_on = Date.fromisoformat((quote.get("fetchedAt") or "")[:10]) if quote.get("fetchedAt") else None
+            every = (dues[1] - dues[0]).days if len(dues) > 1 else 0
+            first = (dues[0] - quoted_on).days if dues and quoted_on else 0
+            if every <= 0:
+                every = {"DAILY": 1, "WEEKLY": 7, "MONTHLY": 30}.get(
+                    ((quote.get("loan") or {}).get("repaymentFrequency")), 1)
+            if first <= 0:
+                first = every
+            if count == 1 and dues and quoted_on:
+                first = every = max((dues[0] - quoted_on).days, 1)
+            lines = [(5, 0, 0)]
+            for charge in quote.get("charges") or []:
+                amount = _amount(charge.get("amount"))
+                if not amount:
+                    continue
+                lines.append((0, 0, {
+                    "name": charge.get("label") or charge.get("name") or loan.env._("Fee"),
+                    "product_ref": charge.get("name"), "amount": amount,
+                    "excise": _amount(charge.get("exciseDuty")),
+                    "timing": taken.get(charge.get("taken"), "deducted"),
+                }))
+            loan.write({
+                "interest": _amount(totals.get("interest")),
+                "total_repayable": _amount(totals.get("totalRepayable")),
+                "installment": _amount(instalments[0].get("total")) if instalments else 0.0,
+                "term_days": first + every * (count - 1),
+                "daily_rate": 0.0,
+                "mfi_schedule_count": count,
+                "mfi_schedule_every": every,
+                "mfi_schedule_first": first,
+                "fee_line_ids": lines,
+            })
+
+    def _mfi_post_loan(self, method, reference, date):
+        """Disbursing a loan of the lending service: post the application's own figures, read again
+        so they are the ones the client signed."""
+        if self.mfi_lending_application_id:
+            result = self._mfi_desk().application_quote(self.mfi_lending_application_id)
+            if result.get("ok"):
+                self.sudo().write(self._mfi_quote_values(result["quote"]))
+        if self._mfi_priced_by_lending():
+            self._mfi_apply_quote()
+        return super()._mfi_post_loan(method, reference, date)
 
     def _mfi_quote_values(self, quote):
         """A quote (Quote) as the loan's quote fields; an empty quote clears them."""
@@ -185,6 +268,7 @@ class MfiLoan(models.Model):
             "mfi_quote_net": _amount(totals.get("netPayout")),
             "mfi_quote_apr": quote.get("apr") or False,
             "mfi_quote_at": fields.Datetime.now() if quote else False,
+            "mfi_quote_json": json.dumps(quote) if quote else False,
         }
 
     def action_mfi_lending_create(self):
@@ -347,6 +431,25 @@ class MfiLoanGuarantor(models.Model):
     consent_state = fields.Selection([("NOT_ASKED", "Not asked"), ("CODE_SENT", "Code sent"), ("GIVEN", "Given")],
                                      "Consent", readonly=True, copy=False, default="NOT_ASKED")
     consent_given_at = fields.Datetime(readonly=True, copy=False)
+    status = fields.Selection([
+        ("pending", "Not checked yet"), ("correction", "Correction needed"), ("failed", "Not verified"),
+        ("verified", "Verified"), ("consent", "Consent given"),
+    ], compute="_compute_status", help="The lending service's identity check, then the guarantor's consent by code.")
+
+    @api.depends("verification", "consent_state")
+    def _compute_status(self):
+        for guarantor in self:
+            outcome = (guarantor.verification or "").split(" ")[0]
+            if guarantor.consent_state == "GIVEN":
+                guarantor.status = "consent"
+            elif outcome == "PASSED":
+                guarantor.status = "verified"
+            elif outcome == "CORRECTION_NEEDED":
+                guarantor.status = "correction"
+            elif outcome:
+                guarantor.status = "failed"
+            else:
+                guarantor.status = "pending"
 
     @api.depends("first_name", "last_name")
     def _compute_display_name(self):

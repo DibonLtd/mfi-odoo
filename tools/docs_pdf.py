@@ -136,7 +136,7 @@ UAT = [
        "Details filled from the list.")]),
     ("H. Products (lending service)",
      "The lending service serves products. Credit manager signed in.",
-     [("H1", "Load products", "Configuration → Products → Loan types → Load products from the lending service.",
+     [("H1", "Load products", "Configuration → Products → Loan types → Load products.",
        "Each product linked or added, with version, state and rate."),
       ("H2", "New version", "Loan type → Versions → New version.", "A draft, copied from the current terms."),
       ("H3", "Edit and save terms", "Change the rate and a fee → Save.", "Saved; the change shows after Refresh."),
@@ -219,7 +219,7 @@ def build_guide(out):
         Paragraph("Products", H2),
         Paragraph("For the credit manager and head office.", SMALL),
         Paragraph("Link the loan types", H3),
-        Paragraph("Microfinance → Configuration → Products → <b>Loan types</b> → <b>Load products from the lending service</b>. "
+        Paragraph("Microfinance → Configuration → Products → <b>Loan types</b> → <b>Load products</b>. "
                   "Each product appears as a loan type, with its version, state and rate.", BODY),
         Paragraph("Start a new product", H3),
         Paragraph("On a loan type, click <b>Create in lending service</b>. Its limits and daily rate become the first "

@@ -71,7 +71,7 @@
 
                 <t t-call="mfi_loan.LendingError" error="this.state.error"/>
 
-                <div t-if="this.state.loading and !this.client" class="text-muted">Reading from the lending service…</div>
+                <div t-if="this.state.loading and !this.client" class="text-muted">Loading…</div>
 
                 <!-- Under compliance review: nothing more is shown (no tipping off) -->
                 <div t-if="this.held" class="alert alert-warning" role="status">
@@ -322,7 +322,7 @@
                     </button>
                 </div>
                 <t t-call="mfi_loan.LendingError" error="this.state.error"/>
-                <p class="small text-muted">Read live from the lending service, personal details masked. Clients created in Odoo open their onboarding.</p>
+                <p class="small text-muted">Personal details masked. Clients created in Odoo open their onboarding.</p>
                 <div class="alert alert-warning" role="status" t-if="this.state.coreUnavailable">
                     Kapu Core could not be read: active clients show no name or ID this time. The other rows are complete. Read again shortly.
                 </div>

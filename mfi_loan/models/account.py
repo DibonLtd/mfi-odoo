@@ -32,6 +32,7 @@ ACCOUNTS = {
     "fee": ("Loan fee income", "income", "4110"),
     "penalty": ("Default interest income", "income", "4120"),
     "bad_debt": ("Loans written off", "expense", "6900"),
+    "excise": ("Excise duty on loan fees payable", "liability_current", "2210"),
 }
 # method -> (journal name, code, type)
 JOURNALS = {
@@ -124,6 +125,31 @@ class AccountPaymentTerm(models.Model):
 
     mfi_daily_days = fields.Integer("Daily instalments", readonly=True, index="btree_not_null",
                                     help="Made for loans: one equal instalment a day for this many days.")
+    mfi_schedule_key = fields.Char("Loan schedule", readonly=True, index="btree_not_null",
+                                   help="Made for loans: COUNT x every N days (the lending service's schedule).")
+
+    @api.model
+    def _mfi_schedule(self, count, every, company, first=None):
+        """Equal instalments: ``count`` of them, ``every`` days apart, the first ``first`` days after
+        disbursement (``every`` by default). Daily from the next day is the same as _mfi_daily."""
+        first = every if first is None else first
+        if every == 1 and first == 1:
+            return self._mfi_daily(count, company)
+        key = f"{count}x{every}+{first}"
+        term = self.search([("mfi_schedule_key", "=", key), ("company_id", "in", (False, company.id))], limit=1)
+        if term:
+            return term
+        share = round(100.0 / count, 6)
+        lines = [Command.create({"value": "percent", "value_amount": share, "nb_days": first + every * i})
+                 for i in range(count - 1)]
+        lines.append(Command.create({"value": "percent", "value_amount": round(100.0 - share * (count - 1), 6),
+                                     "nb_days": first + every * (count - 1)}))
+        return self.sudo().create({
+            "name": self.env._("%(count)s instalments, every %(every)s days", count=count, every=every),
+            "mfi_schedule_key": key,
+            "display_on_invoice": True,
+            "line_ids": [Command.clear(), *lines],
+        })
 
     @api.model
     def _mfi_daily(self, days, company):
@@ -152,6 +178,8 @@ class ResCompany(models.Model):
     mfi_fee_account_id = fields.Many2one("account.account", "Fee income account")
     mfi_penalty_account_id = fields.Many2one("account.account", "Default interest account")
     mfi_bad_debt_account_id = fields.Many2one("account.account", "Write-off account")
+    mfi_excise_account_id = fields.Many2one("account.account", "Excise duty payable account",
+                                            help="Excise duty on fees, collected for KRA (loan types priced by the lending service).")
     mfi_loan_journal_id = fields.Many2one("account.journal", "Loans journal", domain=[("type", "=", "sale")])
     mfi_mpesa_journal_id = fields.Many2one("account.journal", "M-Pesa journal", domain=[("type", "=", "bank")])
     mfi_bank_journal_id = fields.Many2one("account.journal", "Bank journal", domain=[("type", "=", "bank")])
@@ -211,6 +239,7 @@ class ResCompany(models.Model):
             fee=company.mfi_fee_account_id,
             penalty=company.mfi_penalty_account_id,
             bad_debt=company.mfi_bad_debt_account_id,
+            excise=company.mfi_excise_account_id,
             loan_journal=company.mfi_loan_journal_id,
             journals={"mpesa": company.mfi_mpesa_journal_id, "bank": company.mfi_bank_journal_id,
                       "cash": company.mfi_cash_journal_id},

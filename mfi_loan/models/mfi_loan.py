@@ -164,11 +164,14 @@ class MfiLoan(models.Model):
     # Computations
     # ------------------------------------------------------------------
 
-    @api.depends("principal", "fee_line_ids.amount", "fee_line_ids.timing")
+    @api.depends("principal", "fee_line_ids.amount", "fee_line_ids.excise", "fee_line_ids.timing")
     def _compute_fee_totals(self):
         for loan in self:
-            upfront = sum(loan.fee_line_ids.filtered(lambda f: f.timing == "upfront").mapped("amount"))
-            deducted = sum(loan.fee_line_ids.filtered(lambda f: f.timing == "deducted").mapped("amount"))
+            def total(timing):
+                lines = loan.fee_line_ids.filtered(lambda f: f.timing == timing)
+                return sum(lines.mapped("amount")) + sum(lines.mapped("excise"))
+            upfront = total("upfront")
+            deducted = total("deducted")
             loan.upfront_total = r2(upfront)
             loan.deducted_total = r2(deducted)
             loan.total_charges = r2(upfront + deducted)
@@ -340,7 +343,10 @@ class MfiLoan(models.Model):
             problems.append(self.env._("Missing client documents: %s", self.partner_id.mfi_documents_missing))
         if self._statement_missing():
             problems.append(self.env._("Attach a fresh M-Pesa or bank statement (6 months) to this application"))
-        if not (self.guarantor_name and self.guarantor_id_number and self.guarantor_phone):
+        if self.product_id.mfi_lending_product_id:
+            if not self.guarantor_line_ids:
+                problems.append(self.env._("Add the guarantor (Guarantor and security)"))
+        elif not (self.guarantor_name and self.guarantor_id_number and self.guarantor_phone):
             problems.append(self.env._("Guarantor name, ID number and phone are required"))
         category = self.product_id.category
         if category == "chattels":
@@ -562,8 +568,7 @@ class MfiLoan(models.Model):
             "journal_id": accounting.loan_journal.id,
             "invoice_date": date,
             "date": date,
-            "invoice_payment_term_id": self.env["account.payment.term"]._mfi_daily(
-                self.term_days, self.company_id).id,
+            "invoice_payment_term_id": self._mfi_payment_term().id,
             "payment_reference": self.name,
             "ref": self.name,
             "mfi_loan_id": self.id,
@@ -577,10 +582,12 @@ class MfiLoan(models.Model):
                 Command.create({
                     "product_id": interest_product.id,
                     "name": self.env._("Interest: %(days)s days at %(rate)s%% a day",
-                                       days=self.term_days, rate=f"{self.daily_rate * 100:g}"),
+                                       days=self.term_days, rate=f"{self.daily_rate * 100:g}")
+                    if self.daily_rate else self.env._("Interest: %s days", self.term_days),
                     "quantity": 1, "price_unit": self.interest,
                     "account_id": accounting.interest.id, "tax_ids": [Command.clear()],
                 }),
+                *self._mfi_fee_invoice_lines(self.fee_line_ids.filtered(lambda f: f.timing == "schedule"), accounting),
             ],
         })
         invoice.action_post()
@@ -602,7 +609,8 @@ class MfiLoan(models.Model):
         if deducted:
             fee_lines = [Command.create({
                 "account_id": accounting.principal.id, "partner_id": self.partner_id.id,
-                "name": self.env._("Fees deducted from the payout"), "debit": sum(deducted.mapped("amount")),
+                "name": self.env._("Fees deducted from the payout"),
+                "debit": sum(deducted.mapped("amount")) + sum(deducted.mapped("excise")),
             })]
             for fee in deducted:
                 product = fee.fee_id._mfi_product() if fee.fee_id else False
@@ -611,6 +619,11 @@ class MfiLoan(models.Model):
                     "product_id": product and product.id,
                     "partner_id": self.partner_id.id, "name": fee.name, "credit": fee.amount,
                 }))
+                if fee.excise:
+                    fee_lines.append(Command.create({
+                        "account_id": accounting.excise.id, "partner_id": self.partner_id.id,
+                        "name": self.env._("Excise duty: %s", fee.name), "credit": fee.excise,
+                    }))
             Move.create({
                 "move_type": "entry", "journal_id": accounting.loan_journal.id, "date": date,
                 "ref": self.env._("%s: fees deducted", self.name),
@@ -621,6 +634,31 @@ class MfiLoan(models.Model):
         self.move_ids.line_ids.filtered(
             lambda l: l.account_id == accounting.principal and not l.reconciled and l.parent_state == "posted"
         ).reconcile()
+
+    def _mfi_payment_term(self):
+        """Daily over the term (Odoo's pricing), or the lending service's schedule when it priced the loan."""
+        Term = self.env["account.payment.term"]
+        if self.mfi_schedule_count:
+            return Term._mfi_schedule(self.mfi_schedule_count, self.mfi_schedule_every or 1,
+                                      self.company_id, self.mfi_schedule_first or None)
+        return Term._mfi_daily(self.term_days, self.company_id)
+
+    def _mfi_fee_invoice_lines(self, fees, accounting):
+        """Invoice lines for fees: each fee to its income account, its excise duty to the excise account."""
+        lines = []
+        for fee in fees:
+            product = fee.fee_id._mfi_product() if fee.fee_id else False
+            lines.append(Command.create({
+                "product_id": product and product.id, "name": fee.name, "quantity": 1, "price_unit": fee.amount,
+                "account_id": (product and product.property_account_income_id or accounting.fee).id,
+                "tax_ids": [Command.clear()],
+            }))
+            if fee.excise:
+                lines.append(Command.create({
+                    "name": self.env._("Excise duty: %s", fee.name), "quantity": 1, "price_unit": fee.excise,
+                    "account_id": accounting.excise.id, "tax_ids": [Command.clear()],
+                }))
+        return lines
 
     def _mfi_post_upfront_fees(self, date):
         """Fees paid before approval (with their reference): an invoice of the fee
@@ -634,13 +672,7 @@ class MfiLoan(models.Model):
             "journal_id": accounting.loan_journal.id, "invoice_date": date, "date": date,
             "ref": self.name, "payment_reference": self.upfront_fee_ref or self.name,
             "mfi_loan_id": self.id, "mfi_kind": "fee",
-            "invoice_line_ids": [Command.create({
-                "product_id": fee.fee_id._mfi_product().id if fee.fee_id else False,
-                "name": fee.name, "quantity": 1, "price_unit": fee.amount,
-                "account_id": (fee.fee_id._mfi_product().property_account_income_id
-                               if fee.fee_id else accounting.fee).id,
-                "tax_ids": [Command.clear()],
-            }) for fee in upfront],
+            "invoice_line_ids": self._mfi_fee_invoice_lines(upfront, accounting),
         })
         invoice.action_post()
         payment = self.env["account.payment"].sudo().create({
@@ -898,7 +930,10 @@ class MfiLoanFee(models.Model):
     name = fields.Char(required=True)
     currency_id = fields.Many2one(related="loan_id.currency_id")
     amount = fields.Monetary(required=True)
-    timing = fields.Selection([("upfront", "Paid upfront"), ("deducted", "Deducted from payout")], required=True)
+    timing = fields.Selection([("upfront", "Paid upfront"), ("deducted", "Deducted from payout"),
+                               ("schedule", "In the instalments")], required=True)
+    excise = fields.Monetary("Excise duty", help="On top of the fee, collected for KRA (from the lending service's quote).")
+    product_ref = fields.Char("Lending service fee", help="The fee's name in the lending service's quote.")
 
 
 class MfiLoanChattel(models.Model):

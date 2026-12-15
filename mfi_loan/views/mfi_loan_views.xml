@@ -110,7 +110,7 @@
                     <notebook>
                         <page string="Guarantor and security" name="security">
                             <group>
-                                <group string="Guarantor">
+                                <group string="Guarantor" name="guarantor">
                                     <field name="guarantor_name" readonly="state not in ('draft', 'pending_information')"/>
                                     <field name="guarantor_id_number" readonly="state not in ('draft', 'pending_information')"/>
                                     <field name="guarantor_phone" widget="phone" readonly="state not in ('draft', 'pending_information')"/>

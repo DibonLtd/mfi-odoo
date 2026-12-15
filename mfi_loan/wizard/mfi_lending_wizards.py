@@ -4,7 +4,7 @@ consent code, withdrawing, and recording a signed copy of the offer."""
 from odoo import api, fields, models
 from odoo.exceptions import UserError
 
-from ..models.mfi_loan_lending import _raise
+from ..models.mfi_loan_lending import ID_TYPES, _raise
 from ..services.lending_applications import Applications
 
 SIGNED_KINDS = [("LOAN_AGREEMENT", "Loan agreement"), ("KID_ACKNOWLEDGEMENT", "KID acknowledgement"),
@@ -32,6 +32,49 @@ class MfiLendingConsent(models.TransientModel):
         self.guarantor_id.action_send_consent_code()
         return {"type": "ir.actions.act_window", "res_model": self._name, "res_id": self.id, "view_mode": "form",
                 "target": "new"}
+
+
+class MfiLendingGuarantorAdd(models.TransientModel):
+    """Add a guarantor in one go: their details are checked by the lending service (identity
+    register), then the consent code goes to their phone. The loan's list shows the result."""
+    _name = "mfi.lending.guarantor.add"
+    _description = "Add and verify a guarantor"
+
+    loan_id = fields.Many2one("mfi.loan", required=True, readonly=True)
+    first_name = fields.Char(required=True)
+    middle_name = fields.Char()
+    last_name = fields.Char(required=True)
+    id_type = fields.Selection(ID_TYPES, default="national_id", required=True)
+    id_number = fields.Char("ID number", required=True)
+    date_of_birth = fields.Date(required=True)
+    phone = fields.Char(required=True, help="The guarantor's own phone, never the borrower's: the consent code goes to it.")
+    relationship = fields.Char(required=True, help="To the borrower.")
+    consent_to_checks = fields.Boolean("The guarantor agrees to the identity checks")
+    result = fields.Text(readonly=True)
+
+    def action_verify(self):
+        self.ensure_one()
+        if not self.consent_to_checks:
+            raise UserError(self.env._("The guarantor must agree to the identity checks first."))
+        loan = self.loan_id
+        if not loan.mfi_lending_application_id:
+            loan.action_mfi_lending_create()  # the guarantor is checked on the application
+        guarantor = self.env["mfi.loan.guarantor"].create({
+            "loan_id": loan.id, "first_name": self.first_name, "middle_name": self.middle_name,
+            "last_name": self.last_name, "id_type": self.id_type, "id_number": self.id_number,
+            "date_of_birth": self.date_of_birth, "phone": self.phone, "relationship": self.relationship,
+            "consent_to_checks": True,
+        })
+        loan.message_post(body=self.env._("Guarantor %(name)s added: %(status)s.", name=guarantor.display_name,
+                                          status=dict(guarantor._fields["status"].selection)[guarantor.status]))
+        if guarantor.status == "verified":
+            return guarantor.action_send_consent_code()
+        self.result = self.env._(
+            "%(name)s was added but is not verified yet (%(check)s). Correct the details on the loan's list, "
+            "or remove them and add another guarantor.", name=guarantor.display_name,
+            check=guarantor.verification or self.env._("no answer from the identity check"))
+        return {"type": "ir.actions.act_window", "res_model": self._name, "res_id": self.id, "view_mode": "form",
+                "target": "new", "name": self.env._("Add a guarantor")}
 
 
 class MfiLendingWithdraw(models.TransientModel):

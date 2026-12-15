@@ -69,17 +69,18 @@
                 <attribute name="invisible">mfi_lending_product_linked</attribute>
             </xpath>
             <xpath expr="//group[@name='quote']" position="after">
-                <group string="Quote (from the lending service)" invisible="not mfi_lending_product_linked">
-                    <field name="mfi_quote_interest"/>
-                    <field name="mfi_quote_charges"/>
-                    <field name="mfi_quote_excise"/>
-                    <field name="mfi_quote_total"/>
-                    <field name="mfi_quote_instalment"/>
-                    <field name="mfi_quote_count"/>
-                    <field name="mfi_quote_net"/>
-                    <field name="mfi_quote_apr"/>
-                    <field name="mfi_quote_fees" invisible="not mfi_quote_fees"/>
-                    <field name="mfi_quote_at" invisible="not mfi_quote_at"/>
+                <group string="Quote" name="lending_quote" invisible="not mfi_lending_product_linked">
+                    <field name="mfi_quote_json" invisible="1" force_save="1"/>
+                    <field name="mfi_quote_interest" force_save="1"/>
+                    <field name="mfi_quote_charges" force_save="1"/>
+                    <field name="mfi_quote_excise" force_save="1"/>
+                    <field name="mfi_quote_total" force_save="1"/>
+                    <field name="mfi_quote_instalment" force_save="1"/>
+                    <field name="mfi_quote_count" force_save="1"/>
+                    <field name="mfi_quote_net" force_save="1"/>
+                    <field name="mfi_quote_apr" force_save="1"/>
+                    <field name="mfi_quote_fees" invisible="not mfi_quote_fees" force_save="1"/>
+                    <field name="mfi_quote_at" invisible="not mfi_quote_at" force_save="1"/>
                 </group>
             </xpath>
             <xpath expr="//notebook/page[@name='security']" position="before">
@@ -87,7 +88,7 @@
                     <div class="alert alert-light" role="status" invisible="mfi_lending_product_linked or mfi_lending_application_id">
                         <strong>Not linked yet.</strong> This loan type isn't linked to a lending service product, so the loan is
                         decided in Odoo as before. To decide it in the lending service: Microfinance → Configuration → Products → Loan types →
-                        <em>Load products from the lending service</em> (it answers once the lending service serves products).
+                        <em>Load products</em>.
                     </div>
                     <div class="alert alert-info" role="status"
                          invisible="mfi_lending_application_id or mfi_lending_client_ready or not mfi_lending_product_linked">
@@ -104,28 +105,41 @@
                             <field name="mfi_lending_synced_at" invisible="not mfi_lending_synced_at"/>
                         </group>
                     </group>
-                    <separator string="Guarantors"/>
-                    <field name="guarantor_line_ids" readonly="not mfi_lending_can_update">
-                        <list editable="bottom">
-                            <field name="first_name"/>
-                            <field name="middle_name" optional="show"/>
-                            <field name="last_name"/>
-                            <field name="id_type" optional="hide"/>
-                            <field name="id_number"/>
-                            <field name="date_of_birth"/>
-                            <field name="phone" widget="phone"/>
-                            <field name="relationship" optional="show"/>
-                            <field name="consent_to_checks"/>
-                            <field name="verification" optional="show"/>
-                            <field name="consent_state" widget="badge" decoration-success="consent_state == 'GIVEN'"
-                                   decoration-info="consent_state == 'CODE_SENT'"/>
-                            <field name="lending_guarantor_id" column_invisible="True"/>
-                            <button name="action_send_consent_code" type="object" string="Ask consent" icon="oi-phone"
-                                    invisible="not lending_guarantor_id or consent_state == 'GIVEN'"
-                                    confirm="Have you explained the loan to the guarantor: whose it is, how much, what they could owe, and that they may refuse? The SMS names no one; sending records that you did."/>
-                        </list>
-                    </field>
                 </page>
+            </xpath>
+            <!-- Guarantors: one place. A loan type in the lending service takes its guarantors here (checked
+                 and asked for consent there); otherwise Odoo's single guarantor, as before. -->
+            <xpath expr="//page[@name='security']/group" position="before">
+                    <div class="d-flex align-items-center" invisible="not mfi_lending_product_linked">
+                    <h5 class="mb-0">Guarantors</h5>
+                    <button name="action_mfi_add_guarantor" type="object" string="Add guarantor" icon="fa-user-plus"
+                            class="btn-link ms-auto" invisible="not mfi_lending_can_update"/>
+                </div>
+                <field name="guarantor_line_ids" readonly="not mfi_lending_can_update" invisible="not mfi_lending_product_linked">
+                    <list create="0" editable="bottom">
+                        <field name="status" widget="badge" decoration-success="status in ('verified', 'consent')"
+                               decoration-warning="status == 'correction'" decoration-danger="status == 'failed'"/>
+                        <field name="first_name"/>
+                        <field name="middle_name" optional="show"/>
+                        <field name="last_name"/>
+                        <field name="id_type" optional="hide"/>
+                        <field name="id_number"/>
+                        <field name="date_of_birth"/>
+                        <field name="phone" widget="phone"/>
+                        <field name="relationship" optional="show"/>
+                        <field name="consent_to_checks" column_invisible="True"/>
+                        <field name="verification" optional="hide"/>
+                        <field name="consent_state" widget="badge" decoration-success="consent_state == 'GIVEN'"
+                               decoration-info="consent_state == 'CODE_SENT'"/>
+                        <field name="lending_guarantor_id" column_invisible="True"/>
+                        <button name="action_send_consent_code" type="object" string="Ask consent" icon="oi-phone"
+                                invisible="not lending_guarantor_id or consent_state == 'GIVEN'"
+                                confirm="Have you explained the loan to the guarantor: whose it is, how much, what they could owe, and that they may refuse? The SMS names no one; sending records that you did."/>
+                    </list>
+                </field>
+            </xpath>
+            <xpath expr="//group[@name='guarantor']" position="attributes">
+                <attribute name="invisible">mfi_lending_product_linked</attribute>
             </xpath>
             <!-- Security: any collateral type once the loan is in the lending service -->
             <field name="chattel_ids" position="attributes">
@@ -171,6 +185,38 @@
                     <button name="action_confirm" type="object" string="Confirm consent" class="btn-primary"/>
                     <button name="action_resend" type="object" string="Send a new code" class="btn-secondary"/>
                     <button special="cancel" string="Later" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="mfi_lending_guarantor_add_view_form" model="ir.ui.view">
+        <field name="name">mfi.lending.guarantor.add.form</field>
+        <field name="model">mfi.lending.guarantor.add</field>
+        <field name="arch" type="xml">
+            <form string="Add a guarantor">
+                <div class="alert alert-warning" role="alert" invisible="not result"><field name="result"/></div>
+                <p class="text-muted">The guarantor's ID is checked against the register, then a consent code is
+                    texted to their own phone for them to read out.</p>
+                <group>
+                    <group>
+                        <field name="loan_id"/>
+                        <field name="first_name"/>
+                        <field name="middle_name"/>
+                        <field name="last_name"/>
+                        <field name="relationship" placeholder="e.g. Brother, Business partner"/>
+                    </group>
+                    <group>
+                        <field name="id_type"/>
+                        <field name="id_number"/>
+                        <field name="date_of_birth"/>
+                        <field name="phone" widget="phone"/>
+                        <field name="consent_to_checks"/>
+                    </group>
+                </group>
+                <footer>
+                    <button name="action_verify" type="object" string="Verify" class="btn-primary"/>
+                    <button special="cancel" string="Cancel" class="btn-secondary"/>
                 </footer>
             </form>
         </field>

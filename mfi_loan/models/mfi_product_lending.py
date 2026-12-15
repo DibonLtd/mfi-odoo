@@ -64,7 +64,7 @@ class MfiProduct(models.Model):
     mfi_lending_version_state = fields.Char("Version state", readonly=True, copy=False)
     mfi_lending_in_progress = fields.Char("Version in progress", readonly=True, copy=False,
                                           help="A version being drafted or approved, if any.")
-    mfi_lending_rate = fields.Char("Interest rate (lending service)", readonly=True, copy=False)
+    mfi_lending_rate = fields.Char("Interest rate", readonly=True, copy=False)
     mfi_lending_synced_at = fields.Datetime("Read from the lending service", readonly=True, copy=False)
     mfi_lending_status = fields.Selection([
         ("ACTIVE", "Active"), ("SCHEDULED", "Scheduled"), ("APPROVED", "Approved"), ("SUBMITTED", "Awaiting approval"),

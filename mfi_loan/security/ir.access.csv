@@ -65,3 +65,4 @@ access_mfi_loan_category_user,mfi.loan.category user,mfi.loan.category,mfi_loan.
 access_mfi_loan_category_admin,mfi.loan.category admin,mfi.loan.category,mfi_loan.group_mfi_admin,crud,
 access_mfi_product_term_user,mfi.product.term user,mfi.product.term,mfi_loan.group_mfi_user,r,
 access_mfi_product_term_admin,mfi.product.term admin,mfi.product.term,mfi_loan.group_mfi_admin,crud,
+access_mfi_lending_guarantor_add,mfi.lending.guarantor.add,mfi.lending.guarantor.add,mfi_loan.group_mfi_user,crud,

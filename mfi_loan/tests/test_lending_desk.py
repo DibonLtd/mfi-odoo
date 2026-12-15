@@ -3,6 +3,8 @@
 import base64
 from unittest.mock import patch
 
+from odoo import fields
+from odoo.exceptions import UserError
 from odoo.tests import Form, TransactionCase, tagged
 
 from odoo.addons.mfi_lending_api.services import LendingClient
@@ -159,6 +161,29 @@ class TestLendingApplications(LendingSetup):
         refused = self.desk("add_guarantor", application_id=APP, values={"firstName": "X"})
         self.assertEqual(refused["error"]["code"], "guarantor_not_eligible")
         self.assertTrue(refused["error"]["reason"])
+
+    def test_add_guarantor_popup_verifies_then_asks_consent(self):
+        self.stub()
+        loan_type = self.env["mfi.product"].create({"name": "Biashara G", "mfi_lending_product_id": PRODUCT,
+                                                    "mfi_lending_version_state": "ACTIVE"})
+        loan = self.env["mfi.loan"].create({"partner_id": self.amani.id, "product_id": loan_type.id,
+                                            "principal": 10000})
+        loan.sudo().mfi_lending_application_id = APP
+        wizard = self.env["mfi.lending.guarantor.add"].create({
+            "loan_id": loan.id, "first_name": "Baraka", "last_name": "Mwangi", "id_number": "34567891",
+            "date_of_birth": "1985-03-02", "phone": "0711 222 333", "relationship": "Brother"})
+        with self.assertRaises(UserError):
+            wizard.action_verify()  # agreeing to the checks comes first
+        wizard.consent_to_checks = True
+        action = wizard.action_verify()
+        guarantor = loan.guarantor_line_ids
+        self.assertEqual(len(guarantor), 1)
+        self.assertTrue(guarantor.lending_guarantor_id)
+        if guarantor.status == "verified":
+            self.assertEqual(action["res_model"], "mfi.lending.consent")  # the code box opens
+            self.assertEqual(guarantor.consent_state, "CODE_SENT")
+        else:
+            self.assertTrue(wizard.result)
 
     def test_collateral_documents_submit_withdraw(self):
         self.stub()
@@ -385,3 +410,46 @@ class TestOneGuarantee(TransactionCase):
         self.env["mfi.loan"].create({"partner_id": first.id, "product_id": product.id, "principal": 5000,
                                      "guarantor_name": "Zawadi", "guarantor_id_number": "23456789"})
         loan.sudo().write({"state": "rejected"})
+
+
+@tagged("post_install", "-at_install")
+class TestPostedFromTheQuote(TransactionCase):
+    """LA-94: a loan type in the lending service posts the quote's figures at disbursement."""
+
+    def test_disbursement_posts_the_quote(self):
+        import json
+        loan_type = self.env["mfi.product"].create({"name": "Biashara Q", "mfi_lending_product_id": "p-q",
+                                                    "mfi_lending_version_state": "ACTIVE"})
+        borrower = self.env["res.partner"].create({"name": "Quoted Borrower"})
+        quote = {
+            "fetchedAt": "2026-12-15T08:00:00Z",
+            "loan": {"repaymentFrequency": "WEEKLY"},
+            "instalmentCount": 2,
+            "instalments": [
+                {"dueDate": "2026-12-22", "total": {"amount": "5150.00"}},
+                {"dueDate": "2026-12-29", "total": {"amount": "5150.00"}},
+            ],
+            "charges": [
+                {"name": "application", "label": "Application fee", "amount": {"amount": "500.00"},
+                 "exciseDuty": {"amount": "100.00"}, "taken": "DEDUCTED_AT_DISBURSEMENT"},
+                {"name": "insurance", "label": "Insurance", "amount": {"amount": "100.00"},
+                 "exciseDuty": {"amount": "0.00"}, "taken": "IN_SCHEDULE"},
+            ],
+            "totals": {"interest": {"amount": "200.00"}, "totalRepayable": {"amount": "10300.00"}},
+        }
+        loan = self.env["mfi.loan"].create({"partner_id": borrower.id, "product_id": loan_type.id,
+                                            "principal": 10000, "mfi_quote_json": json.dumps(quote)})
+        self.assertEqual((loan.interest, loan.mfi_schedule_count, loan.mfi_schedule_every, loan.term_days),
+                         (200.0, 2, 7, 14))
+        self.assertEqual(loan.net_disbursement, 9400.0)  # 10,000 - (500 + 100 excise)
+        loan.sudo().write({"state": "approved"})
+        loan.sudo()._mfi_post_loan("bank", "REF123", fields.Date.from_string("2026-12-15"))
+        accounting = loan.company_id._mfi_accounting()
+        excise = loan.move_ids.line_ids.filtered(lambda l: l.account_id == accounting.excise)
+        self.assertEqual(sum(excise.mapped("credit")), 100.0)
+        invoice = loan.invoice_id
+        self.assertEqual(invoice.amount_total, 10300.0)  # principal + interest + fee in the instalments
+        self.assertEqual(sorted(invoice.line_ids.filtered("date_maturity").mapped("date_maturity"))[-1],
+                         fields.Date.from_string("2026-12-29"))
+        payout = loan.move_ids.filtered(lambda m: m.mfi_kind == "disbursement")
+        self.assertTrue(payout)
