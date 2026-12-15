@@ -109,12 +109,13 @@ class LendingClient:
         so the browser goes back to the sign-in page instead of showing an error."""
         if self.cfg.auth_mode != "token_exchange":
             return  # a service account or static token: an administrator's problem, not the person's
-        from odoo.http import SessionExpiredException, request  # noqa: PLC0415
+        from odoo.http import request  # noqa: PLC0415
+        from odoo.http.session import SessionExpiredException, logout  # noqa: PLC0415
 
         if not request or not getattr(request, "session", None) or not request.session.uid:
             return
         _logger.info("lending sign-in refused: ending the Odoo session of uid %s", request.session.uid)
-        request.session.logout(keep_db=True)
+        logout(request.session, keep_db=True)
         raise SessionExpiredException("Your sign-in has expired. Sign in again.")
 
     def _send(self, method, template, path, *, body=None, content_type=JSON, query=None,
