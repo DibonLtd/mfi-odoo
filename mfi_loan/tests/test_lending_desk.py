@@ -284,12 +284,13 @@ class TestLendingInOdooModels(LendingSetup):
         an Odoo-only document stays in Odoo."""
         self.stub()
         loan = self._linked_loan()
-        loan.document_ids = [(0, 0, {"kind": "signed_form", "file": PDF, "file_name": "form.pdf"})]
+        loan.document_ids = [(0, 0, {"kind": "signed_form", "file": PDF, "file_name": "form.pdf"}),
+                             (0, 0, {"kind": "national_id", "file": PDF, "file_name": "id.pdf"})]
         loan.action_mfi_lending_create()
-        self.assertIn("MPESA_STATEMENT", loan.product_id.mfi_lending_documents.split(","))
+        self.assertIn("MPESA_STATEMENT", loan.mfi_lending_documents.split(","))
         loan.action_mfi_lending_send_documents()
         sent = loan.document_ids.filtered("lending_document_id")
-        self.assertEqual(sent.mapped("kind"), ["mpesa_statement"])
+        self.assertEqual(sorted(sent.mapped("kind")), ["mpesa_statement", "national_id"])  # as ID_DOCUMENT
 
     def test_loan_application_through_the_lending_service(self):
         self.stub()

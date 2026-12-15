@@ -21,6 +21,7 @@ from datetime import date as Date
 from odoo import api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
+from ..services.lending import DOCUMENT_TYPES
 from ..services.lending_applications import Applications
 from .rules import TERMS
 
@@ -48,6 +49,11 @@ def _amount(money):
 COLLATERAL_EVIDENCE = {"COLLATERAL_PHOTO", "LOGBOOK", "VALUATION_REPORT", "TITLE_DEED"}
 
 
+def _document_type(kind):
+    """The lending service's name for an Odoo document kind (National ID is ID_DOCUMENT...)."""
+    return DOCUMENT_TYPES.get(kind) or kind.upper()
+
+
 def _raise(result):
     """A service result that failed, as Odoo's own error message."""
     if not result.get("ok"):
@@ -64,6 +70,10 @@ class MfiLoan(models.Model):
     mfi_lending_actions = fields.Char(readonly=True, copy=False, help="What the lending service offers now.")
     mfi_lending_missing = fields.Char("Still needed", readonly=True, copy=False,
                                       help="The checklist items the lending service still needs.")
+    mfi_lending_documents = fields.Char(
+        "Documents asked", readonly=True, copy=False,
+        help="The document types on the application's checklist, comma separated: with collateral "
+             "evidence, the only ones the lending service takes.")
     mfi_lending_offer_expires = fields.Datetime("Offer valid until", readonly=True, copy=False)
     mfi_lending_synced_at = fields.Datetime("Read from the lending service", readonly=True, copy=False)
     mfi_approval_request_id = fields.Char("Approval request", readonly=True, copy=False, index=True,
@@ -335,6 +345,9 @@ class MfiLoan(models.Model):
             "mfi_lending_state": application.get("state"),
             "mfi_lending_actions": ",".join(application.get("actions") or []),
             "mfi_lending_missing": ", ".join(filter(None, missing)) or False,
+            "mfi_lending_documents": ",".join(
+                item["item"].split(":", 1)[1] for item in application.get("checklist") or []
+                if str(item.get("item") or "").startswith("document:")) or False,
             "mfi_lending_offer_expires": fields.Datetime.to_datetime(
                 (application.get("offerExpiresAt") or "").replace("T", " ").replace("Z", "")[:19]) or False,
             "mfi_lending_synced_at": fields.Datetime.now(),
@@ -357,16 +370,13 @@ class MfiLoan(models.Model):
                     items[item.lending_item_id].get("countedValue"))
 
     def _mfi_documents_to_send(self):
-        """The documents the lending service takes on an application: the loan type's checklist, and
-        collateral evidence tied to a pledged item. The rest (a signed application form, an NTSA
-        report...) stay in Odoo: the service refuses any other type."""
-        loan_type = self.product_id
-        if not loan_type.mfi_lending_documents:
-            loan_type._sync_terms()
-        checklist = set(filter(None, (loan_type.mfi_lending_documents or "").split(",")))
+        """The documents the lending service takes on an application: its checklist's, and collateral
+        evidence tied to a pledged item. The rest (a signed application form, an NTSA report...)
+        stay in Odoo: the service refuses any other type."""
+        checklist = set(filter(None, (self.mfi_lending_documents or "").split(",")))
         return self.document_ids.filtered(lambda d: d.file and not d.lending_document_id and (
-            d.kind.upper() in checklist
-            or (d.kind.upper() in COLLATERAL_EVIDENCE and d.mfi_collateral_id.lending_item_id)))
+            _document_type(d.kind) in checklist
+            or (_document_type(d.kind) in COLLATERAL_EVIDENCE and d.mfi_collateral_id.lending_item_id)))
 
     def action_mfi_lending_submit(self):
         self.ensure_one()
@@ -383,7 +393,7 @@ class MfiLoan(models.Model):
         sent = 0
         for document in self._mfi_documents_to_send():
             result = _raise(self._mfi_desk().upload_document(
-                self.mfi_lending_application_id, document.kind.upper(), bytes(document.file),
+                self.mfi_lending_application_id, _document_type(document.kind), bytes(document.file),
                 document.file.mimetype, collateral_item_id=document.mfi_collateral_id.lending_item_id or None))
             document.sudo().with_context(mfi_lending_sync=True).lending_document_id = result["document"]["documentId"]
             sent += 1

@@ -65,10 +65,6 @@ class MfiProduct(models.Model):
     mfi_lending_in_progress = fields.Char("Version in progress", readonly=True, copy=False,
                                           help="A version being drafted or approved, if any.")
     mfi_lending_rate = fields.Char("Interest rate", readonly=True, copy=False)
-    mfi_lending_documents = fields.Char(
-        "Documents checklist", readonly=True, copy=False,
-        help="The document types the active version asks for, comma separated: the ones the lending "
-             "service accepts on an application, with collateral evidence.")
     mfi_lending_synced_at = fields.Datetime("Read from the lending service", readonly=True, copy=False)
     mfi_lending_status = fields.Selection([
         ("ACTIVE", "Active"), ("SCHEDULED", "Scheduled"), ("APPROVED", "Approved"), ("SUBMITTED", "Awaiting approval"),
@@ -242,9 +238,6 @@ class MfiProduct(models.Model):
             terms = (result["version"].get("terms") or {})
             allowed = (terms.get("term") or {}).get("allowed") or []
             frequencies = (terms.get("repaymentFrequency") or {}).get("allowed") or []
-            checklist = ",".join(terms.get("documents") or [])
-            if loan_type.mfi_lending_documents != checklist:
-                loan_type.sudo().mfi_lending_documents = checklist
             wanted = {(t.get("length"), t.get("unit"), f) for t in allowed for f in frequencies
                       if t.get("length") and t.get("unit") in UNITS}
             have = {(t.length, t.unit, t.frequency): t for t in loan_type.sudo().mfi_term_ids}
