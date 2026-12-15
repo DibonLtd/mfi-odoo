@@ -119,7 +119,12 @@
                                     <input type="checkbox" class="form-check-input" t-att-id="'freq_' + f" t-att-checked="this.hasFrequency(f)" t-on-change="() => this.toggleFrequency(f)"/>
                                     <label class="form-check-label" t-att-for="'freq_' + f" t-out="f"/>
                                 </div>
-                                <t t-call="mfi_loan.LendingProductFindings"><t t-set="prefix" t-value="'repaymentFrequency'"/></t></div>
+                                <t t-call="mfi_loan.LendingProductFindings"><t t-set="prefix" t-value="'repaymentFrequency'"/></t>
+                                <label class="form-label small mt-2">First instalment due</label>
+                                <select class="form-select" t-on-change="(ev) => this.edit('repaymentFrequency.firstDue', ev)">
+                                    <option value=""/>
+                                    <option t-foreach="[['DAY_AFTER_DISBURSEMENT', 'The day after disbursement'], ['ONE_PERIOD_AFTER_DISBURSEMENT', 'One period after disbursement']]" t-as="m" t-key="m[0]" t-att-value="m[0]" t-att-selected="this.value('repaymentFrequency.firstDue') === m[0]" t-out="m[1]"/>
+                                </select></div>
                             <div class="col-md-3"><label class="form-label small">Interest rate (%)</label>
                                 <input class="form-control" t-att-class="{ 'is-invalid': this.bad('interestRate.percent') }" t-att-value="this.value('interestRate.percent')" t-on-change="(ev) => this.edit('interestRate.percent', ev)"/>
                                 <t t-call="mfi_loan.LendingProductFindings"><t t-set="prefix" t-value="'interestRate'"/></t></div>
@@ -169,6 +174,27 @@
                             <div class="col-md-3"><label class="form-label small">Rounding (decimals, 0–6)</label>
                                 <input type="number" min="0" max="6" class="form-control" t-att-class="{ 'is-invalid': this.bad('roundingDecimals') }" t-att-value="this.value('roundingDecimals')" t-on-change="(ev) => this.edit('roundingDecimals', ev, 'int')"/>
                                 <t t-call="mfi_loan.LendingProductFindings"><t t-set="prefix" t-value="'roundingDecimals'"/></t></div>
+                            <div class="col-md-3"><label class="form-label small">Default interest on</label>
+                                <select class="form-select" t-on-change="(ev) => this.edit('defaultInterest.base', ev)">
+                                    <option value=""/>
+                                    <option t-foreach="[['OVERDUE_INSTALMENTS', 'Overdue instalments'], ['PRINCIPAL_OUTSTANDING', 'Principal outstanding']]" t-as="m" t-key="m[0]" t-att-value="m[0]" t-att-selected="this.value('defaultInterest.base') === m[0]" t-out="m[1]"/>
+                                </select></div>
+                            <div class="col-md-3"><label class="form-label small">In default when</label>
+                                <select class="form-select" t-on-change="(ev) => this.edit('default.rule', ev)">
+                                    <option value=""/>
+                                    <option t-foreach="[['EACH_MISSED_INSTALMENT', 'Each missed instalment'], ['DAYS_AFTER_LAST_DUE_DATE', 'Days after the last due date'], ['DAY_FROM_DISBURSEMENT', 'Day from disbursement']]" t-as="m" t-key="m[0]" t-att-value="m[0]" t-att-selected="this.value('default.rule') === m[0]" t-out="m[1]"/>
+                                </select></div>
+                            <div class="col-md-3"><label class="form-label small">… days</label>
+                                <input type="number" class="form-control" t-att-value="this.value('default.days')" t-on-change="(ev) => this.edit('default.days', ev, 'int')"/></div>
+                            <div class="col-md-3"><label class="form-label small">Cooling-off (days)</label>
+                                <input type="number" class="form-control" t-att-value="this.value('coolingOff.days')" t-on-change="(ev) => this.edit('coolingOff.days', ev, 'int')"/></div>
+                            <div class="col-md-6"><label class="form-label small">On withdrawal in the cooling-off</label>
+                                <input class="form-control" t-att-value="this.value('coolingOff.onWithdrawal')" t-on-change="(ev) => this.edit('coolingOff.onWithdrawal', ev)"/></div>
+                            <div class="col-md-3"><label class="form-label small d-block">Languages</label>
+                                <div t-foreach="[['en', 'English'], ['sw', 'Kiswahili']]" t-as="m" t-key="m[0]" class="form-check form-check-inline">
+                                    <input type="checkbox" class="form-check-input" t-att-id="'lang_' + m[0]" t-att-checked="this.hasIn('languages', m[0])" t-on-change="() => this.toggleIn('languages', m[0])"/>
+                                    <label class="form-check-label" t-att-for="'lang_' + m[0]" t-out="m[1]"/>
+                                </div></div>
                             <div class="col-md-3"><label class="form-label small">Loans at once</label>
                                 <input type="number" class="form-control" t-att-class="{ 'is-invalid': this.bad('loansAtOnce') }" t-att-value="this.value('loansAtOnce')" t-on-change="(ev) => this.edit('loansAtOnce', ev, 'int')"/></div>
                             <div class="col-md-9"><label class="form-label small">Purposes (comma separated)</label>
@@ -178,13 +204,16 @@
                                 <div class="d-flex align-items-center mb-1"><strong>Fees</strong>
                                     <button type="button" class="btn btn-link btn-sm ms-auto" t-on-click="() => this.addFee()">Add a fee</button></div>
                                 <table class="table table-sm align-middle">
-                                    <thead><tr><th>Name</th><th>Label</th><th>Amount (KES)</th><th>% of principal</th><th>Taken</th><th>Paid by</th><th>Received by</th><th>Excise</th><th/></tr></thead>
+                                    <thead><tr><th>Name</th><th>Label</th><th>Amount (KES)</th><th>% of principal</th><th>Applies to</th><th>Taken</th><th>Paid by</th><th>Received by</th><th>Excise</th><th>Refundable</th><th>At cost</th><th/></tr></thead>
                                     <tbody>
                                         <tr t-foreach="this.fees" t-as="fee" t-key="fee_index">
                                             <td><input class="form-control form-control-sm" t-att-value="fee.name" t-on-change="(ev) => this.editFee(fee_index, 'name', ev)"/></td>
                                             <td><input class="form-control form-control-sm" t-att-value="fee.label" t-on-change="(ev) => this.editFee(fee_index, 'label', ev)"/></td>
-                                            <td><input type="number" class="form-control form-control-sm" t-att-value="fee.amount?.amount" t-on-change="(ev) => this.editFee(fee_index, 'amount', ev)"/></td>
+                                            <td><input type="number" class="form-control form-control-sm" t-att-value="fee.amount?.amount" t-att-placeholder="fee.bands?.length ? 'By amount bands' : ''" t-on-change="(ev) => this.editFee(fee_index, 'amount', ev)"/></td>
                                             <td><input class="form-control form-control-sm" t-att-value="fee.percentOfPrincipal or ''" t-on-change="(ev) => this.editFee(fee_index, 'percentOfPrincipal', ev)"/></td>
+                                            <td><select class="form-select form-select-sm" t-on-change="(ev) => this.editFee(fee_index, 'appliesTo', ev)">
+                                                <option t-foreach="[['EVERY_LOAN', 'Every loan'], ['FIRST_LOAN', 'First loan'], ['REPEAT_LOAN', 'Repeat loan'], ['ONCE_PER_CLIENT', 'Once per client']]" t-as="m" t-key="m[0]" t-att-value="m[0]" t-att-selected="fee.appliesTo === m[0]" t-out="m[1]"/>
+                                            </select></td>
                                             <td><select class="form-select form-select-sm" t-on-change="(ev) => this.editFee(fee_index, 'taken', ev)">
                                                 <option t-foreach="['UPFRONT', 'DEDUCTED_AT_DISBURSEMENT', 'IN_SCHEDULE']" t-as="m" t-key="m" t-att-value="m" t-att-selected="fee.taken === m" t-out="m"/>
                                             </select></td>
@@ -193,6 +222,8 @@
                                                 <option t-foreach="this.parties" t-as="m" t-key="m" t-att-value="m" t-att-selected="fee[side] === m" t-out="m"/>
                                             </select></td>
                                             <td><input type="checkbox" class="form-check-input" t-att-checked="fee.exciseDuty" t-on-change="(ev) => this.editFee(fee_index, 'exciseDuty', ev)"/></td>
+                                            <td><input type="checkbox" class="form-check-input" t-att-checked="fee.refundable" t-on-change="(ev) => this.editFee(fee_index, 'refundable', ev)"/></td>
+                                            <td><input type="checkbox" class="form-check-input" t-att-checked="fee.atCost" t-on-change="(ev) => this.editFee(fee_index, 'atCost', ev)"/></td>
                                             <td><button type="button" class="btn btn-link btn-sm text-danger" t-on-click="() => this.removeFee(fee_index)">Remove</button></td>
                                         </tr>
                                     </tbody>

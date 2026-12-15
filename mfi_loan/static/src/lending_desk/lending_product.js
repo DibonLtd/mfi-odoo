@@ -272,7 +272,7 @@ export class MfiLendingProduct extends Component {
     }
 
     addFee() {
-        this.state.terms.fees = [...this.fees, { name: "", label: "", appliesTo: "EVERY_LOAN", amount: { amount: "0.00", currency: "KES" }, taken: "UPFRONT", payer: "BORROWER", receiver: "INSTITUTION", exciseDuty: true }];
+        this.state.terms.fees = [...this.fees, { name: "", label: "", appliesTo: "EVERY_LOAN", amount: { amount: "0.00", currency: "KES" }, taken: "UPFRONT", payer: "BORROWER", receiver: "INSTITUTION", exciseDuty: true, refundable: false, atCost: false }];
         this.touched();
     }
 
@@ -285,8 +285,8 @@ export class MfiLendingProduct extends Component {
         const fee = this.fees[index];
         if (key === "amount") {
             fee.amount = { amount: Number(ev.target.value || 0).toFixed(2), currency: "KES" };
-        } else if (key === "exciseDuty") {
-            fee.exciseDuty = ev.target.checked;
+        } else if (["exciseDuty", "refundable", "atCost"].includes(key)) {
+            fee[key] = ev.target.checked;
         } else if (key === "percentOfPrincipal") {
             fee.percentOfPrincipal = ev.target.value || null;
         } else {
