@@ -15,7 +15,12 @@
             <field name="max_amount" position="after">
                 <field name="mfi_lending_product_id" column_invisible="True"/>
                 <field name="mfi_lending_version" string="Version" optional="show" invisible="not mfi_lending_product_id"/>
-                <field name="mfi_lending_version_state" string="Lending service" optional="show"/>
+                <field name="mfi_lending_status" widget="badge" optional="show"
+                       decoration-success="mfi_lending_status == 'ACTIVE'"
+                       decoration-info="mfi_lending_status in ('APPROVED', 'SCHEDULED')"
+                       decoration-warning="mfi_lending_status == 'SUBMITTED'"
+                       decoration-danger="mfi_lending_status in ('DECLINED', 'FAILED')"/>
+                <field name="mfi_lending_version_state" string="Current version state" optional="hide"/>
                 <field name="mfi_lending_in_progress" optional="show"/>
                 <field name="mfi_lending_rate" optional="hide"/>
                 <button name="action_mfi_lending_versions" type="object" string="Versions" icon="oi-launch"

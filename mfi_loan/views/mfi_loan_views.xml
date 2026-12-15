@@ -81,13 +81,13 @@
                     <field name="product_category" invisible="1"/>
                     <group>
                         <group string="Application">
-                            <field name="partner_id" readonly="state not in ('draft', 'pending_information')"
+                            <field name="partner_id" readonly="state not in ('draft', 'pending_information') or context.get('default_partner_id')"
                                    context="{'default_is_mfi_client': True}"/>
-                            <field name="lead_id" readonly="state not in ('draft', 'pending_information')"
+                            <field name="lead_id" invisible="1" readonly="state not in ('draft', 'pending_information')"
                                    domain="[('type', '=', 'opportunity'), ('partner_id', '=', partner_id)]"
                                    options="{'no_create': True}" groups="sales_team.group_sale_salesman"/>
                             <field name="product_id" readonly="state not in ('draft', 'pending_information')"
-                                   options="{'no_create': True}"/>
+                                   domain="[('mfi_offered', '=', True)]" options="{'no_create': True}"/>
                             <field name="principal" readonly="state not in ('draft', 'pending_information')"/>
                             <field name="term" readonly="state not in ('draft', 'pending_information')"/>
                         </group>

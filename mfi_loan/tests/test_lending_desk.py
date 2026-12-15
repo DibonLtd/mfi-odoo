@@ -3,9 +3,10 @@
 import base64
 from unittest.mock import patch
 
-from odoo.tests import tagged
+from odoo.tests import TransactionCase, tagged
 
 from odoo.addons.mfi_lending_api.services import LendingClient
+from odoo.addons.mfi_lending_api.services.config import PREFIX
 from odoo.addons.mfi_lending_api.services.errors import LendingRefusal
 
 from .test_lending import PDF, LendingSetup
@@ -282,3 +283,34 @@ class TestLendingInOdooModels(LendingSetup):
         params.set_str("mfi_lending_api.auth_mode", "static")
         self.env["mfi.loan"]._cron_mfi_lending_refresh()
         self.assertGreater(len(transport.calls), before)
+
+
+@tagged("post_install", "-at_install")
+class TestOfferedLoanTypes(TransactionCase):
+
+    def test_only_active_versions_are_offered(self):
+        Product = self.env["mfi.product"]
+        live = Product.create({"name": "Live", "mfi_lending_version_state": "ACTIVE"})
+        draft = Product.create({"name": "Drafting", "mfi_lending_version_state": "DRAFT"})
+        params = self.env["ir.config_parameter"].sudo()
+        params.set_bool(PREFIX + "enabled", False)
+        self.assertTrue(draft.mfi_offered)  # lending service off: every active loan type
+        params.set_bool(PREFIX + "enabled", True)
+        offered = Product.search([("mfi_offered", "=", True)])
+        self.assertIn(live, offered)
+        self.assertNotIn(draft, offered)
+        self.assertIn(draft, Product.search([("mfi_offered", "=", False)]))
+
+    def test_status_shows_how_far_a_loan_type_got(self):
+        Product = self.env["mfi.product"]
+        cases = {
+            ("p1", "ACTIVE", "v2 DRAFT"): "ACTIVE",
+            ("p2", False, "v1 SUBMITTED"): "SUBMITTED",
+            ("p3", False, "v1 APPROVED"): "APPROVED",
+            ("p4", False, "v1 DRAFT"): "DRAFT",
+            (False, False, False): "none",
+        }
+        for (product, state, in_progress), expected in cases.items():
+            loan_type = Product.create({"name": f"T {expected} {product}", "mfi_lending_product_id": product,
+                                        "mfi_lending_version_state": state, "mfi_lending_in_progress": in_progress})
+            self.assertEqual(loan_type.mfi_lending_status, expected, (product, state, in_progress))

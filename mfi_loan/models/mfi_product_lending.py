@@ -12,6 +12,7 @@ from odoo.exceptions import UserError
 
 from ..services.lending_products import Products
 from . import rules
+from .crm_lead import lending_used
 from .rules import TERMS
 
 
@@ -33,6 +34,44 @@ class MfiProduct(models.Model):
                                           help="A version being drafted or approved, if any.")
     mfi_lending_rate = fields.Char("Interest rate (lending service)", readonly=True, copy=False)
     mfi_lending_synced_at = fields.Datetime("Read from the lending service", readonly=True, copy=False)
+    mfi_lending_status = fields.Selection([
+        ("ACTIVE", "Active"), ("SCHEDULED", "Scheduled"), ("APPROVED", "Approved"), ("SUBMITTED", "Awaiting approval"),
+        ("DRAFT", "Draft"), ("DECLINED", "Declined"), ("FAILED", "Failed"), ("none", "Not in lending service"),
+    ], "Status", compute="_compute_mfi_lending_status", store=True,
+        help="Active: new loans may use it. Otherwise the furthest a version has got: scheduled or approved "
+        "(waiting for CBK's letter or its date), awaiting approval, or still a draft.")
+    mfi_offered = fields.Boolean("Offered", compute="_compute_mfi_offered", search="_search_mfi_offered",
+                                 help="New loans may use it: its current version is ACTIVE in the lending "
+                                 "service (every active loan type while the lending service is off).")
+
+    @api.depends("mfi_lending_product_id", "mfi_lending_version_state", "mfi_lending_in_progress")
+    def _compute_mfi_lending_status(self):
+        for loan_type in self:
+            if loan_type.mfi_lending_version_state == "ACTIVE":
+                loan_type.mfi_lending_status = "ACTIVE"
+            elif not loan_type.mfi_lending_product_id:
+                loan_type.mfi_lending_status = "none"
+            else:
+                word = (loan_type.mfi_lending_in_progress or "").split(" ")[-1].upper()
+                state = word or loan_type.mfi_lending_version_state or "DRAFT"
+                known = dict(self._fields["mfi_lending_status"].selection)
+                loan_type.mfi_lending_status = state if state in known else "DRAFT"
+
+    def _compute_mfi_offered(self):
+        used = lending_used(self.env)
+        for loan_type in self:
+            loan_type.mfi_offered = loan_type.active and (
+                not used or loan_type.mfi_lending_version_state == "ACTIVE")
+
+    def _search_mfi_offered(self, operator, value):
+        if operator not in ("=", "!=") or not isinstance(value, bool):
+            return NotImplemented
+        domain = [("active", "=", True)]
+        if lending_used(self.env):
+            domain.append(("mfi_lending_version_state", "=", "ACTIVE"))
+        offered = self.with_context(active_test=False)._search(domain)
+        positive = (operator == "=") == value
+        return [("id", "in" if positive else "not in", offered)]
 
     _mfi_lending_product_unique = models.Constraint(
         "unique(mfi_lending_product_id)", "Another loan type is linked to this lending service product.")
