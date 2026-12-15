@@ -12,18 +12,25 @@
                             display="always" groups="mfi_loan.group_mfi_admin,mfi_loan.group_mfi_head_office,mfi_loan.group_mfi_credit_manager"/>
                 </header>
             </xpath>
+            <!-- Name, state, Edit and Active only: the terms live on the lending service's versions. -->
+            <field name="category_id" position="attributes"><attribute name="optional">hide</attribute></field>
+            <field name="daily_rate" position="attributes"><attribute name="optional">hide</attribute></field>
+            <field name="penalty_rate" position="attributes"><attribute name="optional">hide</attribute></field>
+            <field name="min_interest_days" position="attributes"><attribute name="optional">hide</attribute></field>
+            <field name="min_amount" position="attributes"><attribute name="optional">hide</attribute></field>
+            <field name="max_amount" position="attributes"><attribute name="optional">hide</attribute></field>
             <field name="max_amount" position="after">
                 <field name="mfi_lending_product_id" column_invisible="True"/>
-                <field name="mfi_lending_version" string="Version" optional="show" invisible="not mfi_lending_product_id"/>
-                <field name="mfi_lending_status" widget="badge" optional="show"
+                <field name="mfi_lending_version" string="Version" optional="hide" invisible="not mfi_lending_product_id"/>
+                <field name="mfi_lending_status" string="State" widget="badge" optional="show"
                        decoration-success="mfi_lending_status == 'ACTIVE'"
                        decoration-info="mfi_lending_status in ('APPROVED', 'SCHEDULED')"
                        decoration-warning="mfi_lending_status == 'SUBMITTED'"
                        decoration-danger="mfi_lending_status in ('DECLINED', 'FAILED')"/>
                 <field name="mfi_lending_version_state" string="Current version state" optional="hide"/>
-                <field name="mfi_lending_in_progress" optional="show"/>
+                <field name="mfi_lending_in_progress" optional="hide"/>
                 <field name="mfi_lending_rate" optional="hide"/>
-                <button name="action_mfi_lending_versions" type="object" string="Versions" icon="oi-launch"
+                <button name="action_mfi_lending_versions" type="object" string="Edit" icon="fa-pencil"
                         invisible="not mfi_lending_product_id"/>
                 <button name="action_mfi_lending_create" type="object" string="Create in lending service"
                         invisible="mfi_lending_product_id or not id"
