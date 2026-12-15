@@ -44,12 +44,16 @@ class KeycloakOnlyLogin(OpenIDLogin):
     def _straight_to_keycloak(self, kw, response):
         """The Keycloak provider's sign-in address, when Odoo's login page would only show its button.
         None for the administrators' way in (?login_form=1), a posted form, an error to show, someone
-        already signed in, Keycloak sign-in only off, or anything but exactly one provider shown. The
+        already signed in, Keycloak sign-in only off, a caller that is not a browser asking for a page
+        (a deploy's or monitor's health check gets the page, 200, not a redirect), or anything but
+        exactly one provider shown. The
         address is the one the page's button would carry (auth_oidc: this attempt's PKCE and nonce, and
         the page asked for afterwards in its state)."""
         if not getattr(response, "is_qweb", False) or request.httprequest.method != "GET":
             return None
         if kw.get("login_form") or kw.get("error") or kw.get("oauth_error") or request.session.uid:
+            return None
+        if "text/html" not in request.httprequest.headers.get("Accept", ""):
             return None
         if not request.env["ir.config_parameter"].sudo().get_bool(SSO_ONLY_PARAM):
             return None

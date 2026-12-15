@@ -14,6 +14,8 @@ from ..services.keycloak_admin import PREFIX, SSO_ONLY_PARAM
 PASSWORD = "Str0ng-enough-pass!"
 
 
+BROWSER = {"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}
+
 @tagged("post_install", "-at_install")
 class TestSsoOnly(HttpCase):
 
@@ -79,7 +81,9 @@ class TestSsoOnly(HttpCase):
         response = self.url_open("/web/login", allow_redirects=False)
         self.assertEqual(response.status_code, 200)  # Keycloak sign-in only off: Odoo's page, as before
         self._sso_only()
-        response = self.url_open("/web/login?redirect=/odoo/action-mfi", allow_redirects=False)
+        # A health check (no browser, no text/html asked) gets Odoo's page: deploys check /web/login.
+        self.assertEqual(self.url_open("/web/login", allow_redirects=False).status_code, 200)
+        response = self.url_open("/web/login?redirect=/odoo/action-mfi", allow_redirects=False, headers=BROWSER)
         self.assertEqual(response.status_code, 303)
         location = urlsplit(response.headers["Location"])
         self.assertEqual(f"{location.scheme}://{location.netloc}{location.path}",
@@ -90,7 +94,7 @@ class TestSsoOnly(HttpCase):
         self.assertTrue(query["nonce"])
         self.assertIn("action-mfi", query["state"])  # auth_oauth keeps it, URL-quoted, in the state
         for stays in ("/web/login?login_form=1", "/web/login?oauth_error=2"):
-            self.assertEqual(self.url_open(stays, allow_redirects=False).status_code, 200, stays)
+            self.assertEqual(self.url_open(stays, allow_redirects=False, headers=BROWSER).status_code, 200, stays)
 
 
 @tagged("post_install", "-at_install")
@@ -137,8 +141,17 @@ class TestKeycloakSignOut(HttpCase):
         """Odoo 20's Log out is a fetch() that follows redirects and then moves the page. A cross-site
         redirect to Keycloak fails that fetch (no CORS), so the fetch must end on Odoo's own page, and the
         page's own navigation go on to Keycloak's end-session address."""
-        session = self.authenticate("staff-sso", PASSWORD)
-        session[keys.PROVIDER] = self.provider.id
+        provider = self.env["auth.oauth.provider"].create({
+            "name": "Test SSO", "flow": "id_token_code", "client_id": "odoo", "enabled": True,
+            "auth_endpoint": "https://sso.example.invalid/realms/staff/protocol/openid-connect/auth",
+            "token_endpoint": "https://sso.example.invalid/realms/staff/protocol/openid-connect/token",
+            "body": "Sign in with Keycloak",
+        })
+        self.env["res.users"].with_context(no_reset_password=True, keycloak_skip=True).create({
+            "name": "Staff Member", "login": "staff-menu", "password": PASSWORD,
+            "group_ids": [(6, 0, [self.env.ref("base.group_user").id])]})
+        session = self.authenticate("staff-menu", PASSWORD)
+        session[keys.PROVIDER] = provider.id
         session[keys.ID_TOKEN] = "the.id.token"
         session_store().save(session)
         fetch = {"Sec-Fetch-Mode": "same-origin"}
