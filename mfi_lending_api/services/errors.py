@@ -147,6 +147,7 @@ class LendingRefusal(LendingError):
     def __init__(self, status, problem):
         problem = problem or {}
         self.status = status
+        self.sign_in_expired = False
         self.code = problem.get("code") or "unknown"
         self.field = problem.get("field")
         self.trace_id = problem.get("traceId")

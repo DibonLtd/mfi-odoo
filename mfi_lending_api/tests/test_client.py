@@ -328,8 +328,8 @@ class TestLendingConfig(LendingCase):
         self.assertEqual(post.call_count, 1)
 
     def test_refused_sign_in_ends_the_odoo_session(self):
-        """The person's Keycloak sign-in is no longer accepted: Odoo signs them out, and the web client
-        then shows the sign-in page instead of an error."""
+        """The person's Keycloak sign-in has ended: the web client is told the session expired (it
+        then signs out and shows the sign-in page); a refused service account or token is not."""
         from odoo import http  # noqa: PLC0415
         from odoo.http.session import SessionExpiredException  # noqa: PLC0415
 
@@ -338,18 +338,14 @@ class TestLendingConfig(LendingCase):
         session = type("S", (dict,), {"uid": self.env.uid})()  # signed in, but not through Keycloak
         fake = type("Q", (), {"session": session})()
         client = LendingClient(self.env, session=session, cfg=cfg)
-        with patch.object(http, "request", fake), patch("odoo.http.session.logout") as logout:
-            with self.assertRaises(SessionExpiredException):
-                client._call("GET", "/v1/clients", "/v1/clients")
-        logout.assert_called_once_with(session, keep_db=True)
+        with patch.object(http, "request", fake), self.assertRaises(SessionExpiredException):
+            client._call("GET", "/v1/clients", "/v1/clients")
         # a service account refused is the administrator's problem: the person stays signed in
         cfg = self._cfg(auth_mode="static", base_url="https://lending.test")
         client = LendingClient(self.env, cfg=cfg)
         client.transport = lambda *a: TransportResponse(401, {}, b'{"code":"unauthenticated"}')
-        with patch.object(http, "request", fake), patch("odoo.http.session.logout") as logout:
-            with self.assertRaises(LendingRefusal):
-                client._call("GET", "/v1/clients", "/v1/clients")
-        logout.assert_not_called()
+        with patch.object(http, "request", fake), self.assertRaises(LendingRefusal):
+            client._call("GET", "/v1/clients", "/v1/clients")
 
     def test_test_connection_button(self):
         self.stub()

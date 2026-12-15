@@ -32,6 +32,13 @@ _service_tokens = {}
 _service_tokens_lock = threading.Lock()
 
 
+def _signed_out(detail, code="unauthenticated"):
+    """The person's own Keycloak sign-in is missing or over: signing in again fixes it."""
+    error = LendingRefusal(401, {"code": code, "detail": detail})
+    error.sign_in_expired = True
+    return error
+
+
 def _post_token(cfg, data):
     body = _post_token_body(cfg, data)
     return body["access_token"], time.time() + int(body.get("expires_in") or 60)
@@ -108,7 +115,7 @@ class TokenExchange:
         if cached and cached.get("expires", 0) - EXPIRY_MARGIN > time.time():
             return cached["token"]
         if not self.session.get(SUBJECT_TOKEN_KEY):
-            raise LendingRefusal(401, {"code": "sso_required", "detail": "no Keycloak sign-in in this session"})
+            raise _signed_out("no Keycloak sign-in in this session", "sso_required")
         client_secret = secret("client_secret")
         if not client_secret:
             raise LendingNotConfigured("the client secret (kapu_lending_client_secret in odoo.conf)")
@@ -132,12 +139,12 @@ class TokenExchange:
         is about to expire (Keycloak's are short-lived: access-keycloak S22)."""
         subject = self.session.get(SUBJECT_TOKEN_KEY)
         if not subject:
-            raise LendingRefusal(401, {"code": "sso_required", "detail": "no Keycloak sign-in in this session"})
+            raise _signed_out("no Keycloak sign-in in this session", "sso_required")
         if self.session.get(SUBJECT_EXPIRES_KEY, 0) - EXPIRY_MARGIN > time.time():
             return subject
         refresh = self.session.get(SUBJECT_REFRESH_KEY)
         if not refresh:
-            raise LendingRefusal(401, {"code": "unauthenticated", "detail": "Keycloak sign-in expired"})
+            raise _signed_out("Keycloak sign-in expired")
         try:
             body = _post_token_body(self.cfg, {
                 "grant_type": "refresh_token",
@@ -145,11 +152,11 @@ class TokenExchange:
                 "client_secret": client_secret,
                 "refresh_token": refresh,
             })
-        except LendingRefusal:
+        except LendingRefusal as error:
             # The Keycloak session has ended: the person signs in again.
             for key in (SUBJECT_TOKEN_KEY, SUBJECT_REFRESH_KEY, SUBJECT_EXPIRES_KEY):
                 self.session.pop(key, None)
-            raise
+            raise _signed_out(error.detail) from None
         self.session[SUBJECT_TOKEN_KEY] = body["access_token"]
         self.session[SUBJECT_REFRESH_KEY] = body.get("refresh_token") or refresh
         self.session[SUBJECT_EXPIRES_KEY] = time.time() + int(body.get("expires_in") or 60)

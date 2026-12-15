@@ -113,22 +113,25 @@ class LendingClient:
         try:
             return self._send(method, template, path, **kwargs)
         except LendingRefusal as error:
-            if error.status == 401:
+            if getattr(error, "sign_in_expired", False):
+                # Only when signing in again fixes it. A fresh token refused (by the exchange or by
+                # the lending service) is a set-up problem: signing out would only loop.
                 self._sign_out()
             raise
 
     def _sign_out(self):
-        """The lending service no longer accepts the person's Keycloak sign-in: end the Odoo session
-        so the browser goes back to the sign-in page instead of showing an error."""
+        """The person's Keycloak sign-in has ended: tell the web client, which signs them out and
+        shows the sign-in page instead of an error."""
         if self.cfg.auth_mode != "token_exchange":
             return  # a service account or static token: an administrator's problem, not the person's
         from odoo.http import request  # noqa: PLC0415
-        from odoo.http.session import SessionExpiredException, logout  # noqa: PLC0415
+        from odoo.http.session import SessionExpiredException  # noqa: PLC0415
 
         if not request or getattr(request, "session", None) is None or not request.session.uid:
             return
-        _logger.info("lending sign-in refused: ending the Odoo session of uid %s", request.session.uid)
-        logout(request.session, keep_db=True)
+        # The page then goes through Sign out (auth_keycloak_users), which ends the Keycloak
+        # session too: otherwise Keycloak would sign the person straight back in.
+        _logger.info("lending sign-in expired: signing out uid %s", request.session.uid)
         raise SessionExpiredException("Your sign-in has expired. Sign in again.")
 
     def _send(self, method, template, path, *, body=None, content_type=JSON, query=None,

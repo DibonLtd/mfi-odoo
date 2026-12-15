@@ -279,6 +279,18 @@ class TestLendingInOdooModels(LendingSetup):
             "document_ids": [(0, 0, {"kind": "mpesa_statement", "file": PDF, "file_name": "statement.pdf"})],
         })
 
+    def test_only_documents_the_service_takes_are_sent(self):
+        """The service refuses a type that is not on the loan type's checklist (invalid Document type):
+        an Odoo-only document stays in Odoo."""
+        self.stub()
+        loan = self._linked_loan()
+        loan.document_ids = [(0, 0, {"kind": "signed_form", "file": PDF, "file_name": "form.pdf"})]
+        loan.action_mfi_lending_create()
+        self.assertIn("MPESA_STATEMENT", loan.product_id.mfi_lending_documents.split(","))
+        loan.action_mfi_lending_send_documents()
+        sent = loan.document_ids.filtered("lending_document_id")
+        self.assertEqual(sent.mapped("kind"), ["mpesa_statement"])
+
     def test_loan_application_through_the_lending_service(self):
         self.stub()
         loan = self._linked_loan()

@@ -44,6 +44,10 @@ def _amount(money):
         return 0.0
 
 
+# Evidence the lending service takes for a pledged item whatever the checklist says.
+COLLATERAL_EVIDENCE = {"COLLATERAL_PHOTO", "LOGBOOK", "VALUATION_REPORT", "TITLE_DEED"}
+
+
 def _raise(result):
     """A service result that failed, as Odoo's own error message."""
     if not result.get("ok"):
@@ -352,9 +356,21 @@ class MfiLoan(models.Model):
                 item.sudo().with_context(mfi_lending_sync=True).counted_value = _amount(
                     items[item.lending_item_id].get("countedValue"))
 
+    def _mfi_documents_to_send(self):
+        """The documents the lending service takes on an application: the loan type's checklist, and
+        collateral evidence tied to a pledged item. The rest (a signed application form, an NTSA
+        report...) stay in Odoo: the service refuses any other type."""
+        loan_type = self.product_id
+        if not loan_type.mfi_lending_documents:
+            loan_type._sync_terms()
+        checklist = set(filter(None, (loan_type.mfi_lending_documents or "").split(",")))
+        return self.document_ids.filtered(lambda d: d.file and not d.lending_document_id and (
+            d.kind.upper() in checklist
+            or (d.kind.upper() in COLLATERAL_EVIDENCE and d.mfi_collateral_id.lending_item_id)))
+
     def action_mfi_lending_submit(self):
         self.ensure_one()
-        if self.document_ids.filtered(lambda d: d.file and not d.lending_document_id):
+        if self._mfi_documents_to_send():
             self.action_mfi_lending_send_documents()
         result = _raise(self._mfi_desk().submit(self.mfi_lending_application_id))
         self._mfi_note_application(result["application"])
@@ -365,7 +381,7 @@ class MfiLoan(models.Model):
         """The loan's documents not yet in the lending service: each to its upload address."""
         self.ensure_one()
         sent = 0
-        for document in self.document_ids.filtered(lambda d: d.file and not d.lending_document_id):
+        for document in self._mfi_documents_to_send():
             result = _raise(self._mfi_desk().upload_document(
                 self.mfi_lending_application_id, document.kind.upper(), bytes(document.file),
                 document.file.mimetype, collateral_item_id=document.mfi_collateral_id.lending_item_id or None))
